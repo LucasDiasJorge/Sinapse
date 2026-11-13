@@ -53,8 +53,9 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 
 - **Área principal e subcategorias.** São 16 áreas de computação (Algoritmos, Linguagens, Web, Mobile, Engenharia de Software, Arquitetura & System Design, Banco de Dados, IA & ML, Dados & Analytics, DevOps & Cloud, Sistemas & Redes, Segurança, Ferramentas, Carreira, Games, Outros), cada uma com subcategorias e palavras-chave. O título pesa mais que a URL, a descrição e o texto. Ao corrigir a área de um item, a fonte (canal do YouTube, autor ou site) passa a puxar aquela área nos próximos salvamentos.
 - **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em Estudado ou Descartável volta para A estudar. Descartáveis somem das listas, mas continuam salvos.
+- **↺ Reiniciar progresso.** No topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
 - **Triagem** (<kbd>I</kbd> importante, <kbd>L</kbd> depois, <kbd>Enter</kbd> estudar agora, <kbd>D</kbd> descartável, <kbd>→</kbd> pular): um item por vez, para processar o que você salvou sem pensar muito.
-- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade e ações em lote (inclusive **⚡ Dias cansados**).
+- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
 
 ### Estudar na tela principal
 

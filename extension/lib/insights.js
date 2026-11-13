@@ -87,6 +87,15 @@ export function withStatus(item, status, settings, now = Date.now()) {
   return next;
 }
 
+export const hasProgress = (item) =>
+  item.status === 'doing' || item.status === 'done' || item.lessons.some((l) => l.done) || Object.values(item.progress).some((v) => v > 0);
+
+/** Zera o progresso para estudar do começo; notas, destaques, materiais e flashcards ficam. Descartáveis continuam descartáveis. */
+export function withProgressReset(item, settings) {
+  const next = { ...item, progress: { percent: 0, position: 0, scroll: 0, page: 0 }, lessons: item.lessons.map((l) => ({ ...l, done: false })) };
+  return item.status === 'discarded' ? next : withStatus(next, 'todo', settings);
+}
+
 export function studySecondsLastDays(studyLog, days = 7, now = new Date()) {
   let total = 0;
   for (let i = 0; i < days; i++) {

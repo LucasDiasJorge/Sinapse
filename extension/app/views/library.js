@@ -5,7 +5,7 @@ import { STATUSES, TYPES } from '../../lib/taxonomy.js';
 import { sortByPriority, isReviewDue, isQuick, isForgotten, withStatus } from '../../lib/insights.js';
 import { normalizeText, debounce, uniqueStrings } from '../../lib/util.js';
 import { confirmDialog, promptDialog, toast } from '../ui.js';
-import { createProjectFromItems } from '../actions.js';
+import { createProjectFromItems, resetProgressWithFeedback } from '../actions.js';
 import { openAddDialog } from '../add.js';
 
 const PAGE = 120;
@@ -166,6 +166,7 @@ export function render(view, route) {
       <button class="btn btn-sm" type="button" data-bulk="done" ${selected.size ? '' : 'disabled'}>✓ Estudado</button>
       <button class="btn btn-sm" type="button" data-bulk="doing" ${selected.size ? '' : 'disabled'}>◐ Estudando</button>
       <button class="btn btn-sm" type="button" data-bulk="todo" ${selected.size ? '' : 'disabled'}>○ A estudar</button>
+      <button class="btn btn-sm" type="button" data-bulk="reset" ${selected.size ? '' : 'disabled'} title="Zera posição, página, rolagem e aulas e volta para A estudar">↺ Reiniciar progresso</button>
       <button class="btn btn-sm" type="button" data-bulk="important" ${selected.size ? '' : 'disabled'}>★ Importante</button>
       <button class="btn btn-sm" type="button" data-bulk="tired" ${selected.size ? '' : 'disabled'} title="Associar aos dias cansados">⚡ Dias cansados</button>
       <button class="btn btn-sm" type="button" data-bulk="discarded" ${selected.size ? '' : 'disabled'}>🗑 Descartável</button>
@@ -271,6 +272,8 @@ export function render(view, route) {
     if (['done', 'doing', 'todo', 'discarded'].includes(action)) {
       for (const id of ids) await store.updateItem(id, (cur) => withStatus(cur, action, store.settings()));
       toast(`${ids.length} item(ns) atualizado(s).`, { type: 'ok' });
+    } else if (action === 'reset') {
+      await resetProgressWithFeedback(ids);
     } else if (action === 'important') {
       for (const id of ids) await store.updateItem(id, { important: true, triaged: true });
       toast(`${ids.length} item(ns) marcado(s) como importante.`, { type: 'ok' });

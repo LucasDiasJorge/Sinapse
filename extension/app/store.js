@@ -1,5 +1,5 @@
 import * as db from '../lib/db.js';
-import { withStatus, nextReview } from '../lib/insights.js';
+import { withStatus, withProgressReset, nextReview } from '../lib/insights.js';
 import { hintKeyForItem } from '../lib/classifier.js';
 import { todayKey } from '../lib/util.js';
 
@@ -205,6 +205,8 @@ export const setStatus = (id, status, origin = '') => updateItem(id, (cur) => wi
 /** Liga/desliga um status: clicar de novo em "Estudado" ou "Descartável" volta para "A estudar". */
 export const toggleStatus = (id, status, origin = '') =>
   updateItem(id, (cur) => withStatus(cur, cur.status === status ? 'todo' : status, state.meta.settings), origin);
+
+export const resetProgress = (id, origin = '') => updateItem(id, (cur) => withProgressReset(cur, state.meta.settings), origin);
 
 export const toggleImportant = (id, origin = '') => updateItem(id, (cur) => ({ important: !cur.important, triaged: true }), origin);
 

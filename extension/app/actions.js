@@ -227,6 +227,35 @@ export async function changeStatusWithFeedback(id, status) {
   }
 }
 
+/**
+ * Reinicia o progresso dos itens, com desfazer. before() roda antes de cada escrita (ex.: parar o player para ele
+ * não gravar a posição antiga por cima) e after() depois (ex.: redesenhar o conteúdo).
+ */
+export async function resetProgressWithFeedback(ids, { before = () => {}, after = () => {} } = {}) {
+  const snapshot = ids.map(store.getItem).filter(Boolean);
+  if (!snapshot.length) return;
+  before();
+  for (const it of snapshot) await store.resetProgress(it.id, 'progress-reset');
+  after();
+  const undo = {
+    label: 'Desfazer',
+    onClick: async () => {
+      before();
+      for (const it of snapshot) {
+        const doneLessons = new Set(it.lessons.filter((l) => l.done).map((l) => l.id));
+        await store.updateItem(
+          it.id,
+          (cur) => ({ status: it.status, triaged: it.triaged, review: it.review, progress: it.progress, lessons: cur.lessons.map((l) => ({ ...l, done: doneLessons.has(l.id) })) }),
+          'progress-reset',
+        );
+      }
+      after();
+    },
+  };
+  const text = snapshot.length === 1 ? '↺ Progresso reiniciado: o estudo volta do começo.' : `↺ Progresso de ${snapshot.length} itens reiniciado.`;
+  toast(text, { type: 'ok', action: undo });
+}
+
 /** Salva links colados (um por linha), sem duplicar; vídeos ganham transcrição e artigos ganham texto. linkTo liga tudo a um tópico. */
 export async function addLinks(text, { linkTo = '' } = {}) {
   const urls = uniqueStrings(String(text).split(/[\s,]+/).filter((u) => isHttpUrl(u) && canCapture(u)));

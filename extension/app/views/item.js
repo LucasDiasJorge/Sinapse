@@ -8,12 +8,12 @@ import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce,
 import { parsePastedTranscript } from '../../lib/youtube.js';
 import { classify } from '../../lib/classifier.js';
 import { transcriptToText } from '../../lib/prompt.js';
-import { nextReview } from '../../lib/insights.js';
+import { nextReview, hasProgress } from '../../lib/insights.js';
 import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
 import { applyHighlights, flashText, clearHighlights, setSelectionHandler } from '../highlight.js';
 import { startFocus, isFocusing, stopFocus, onFocusChange } from '../focus.js';
 import { toast, confirmDialog, promptDialog, pickItems, chipsEditor } from '../ui.js';
-import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, openOriginal, changeStatusWithFeedback, createProjectFromItems, isPdfItem, isMediaItem, savePdfFromUrl } from '../actions.js';
+import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, openOriginal, changeStatusWithFeedback, resetProgressWithFeedback, createProjectFromItems, isPdfItem, isMediaItem, savePdfFromUrl } from '../actions.js';
 import { extraModes, extraDefaultMode, isExtraMode, renderExtraMode, leaveExtraMode, onExtraPaneClick, onExtraPaneChange, onTopicSubmit, goToPdfPage } from './item-extra.js';
 import { renderMaterialsTab, handleMaterialClick, handleMaterialChange, toggleTiredItem } from '../materials.js';
 
@@ -53,6 +53,7 @@ function renderHead(ctx) {
       <button class="btn btn-sm is-done${it.status === 'done' ? ' is-on' : ''}" type="button" data-head="done">✓ Estudado</button>
       <button class="btn btn-sm is-star${it.important ? ' is-on' : ''}" type="button" data-head="important">★ Importante</button>
       <button class="btn btn-sm is-discard${it.status === 'discarded' ? ' is-on' : ''}" type="button" data-head="discard">🗑 Descartável</button>
+      ${hasProgress(it) ? html`<button class="btn btn-sm" type="button" data-head="reset" title="Estudar de novo do começo: zera posição, página, rolagem e aulas e volta para A estudar. Notas, destaques e materiais ficam">↺ Reiniciar</button>` : ''}
       <button class="btn btn-sm is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="Associar aos dias cansados (aparece na lista de até 15 min)">⚡</button>
       <span class="divider"></span>
       <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="claude" title="Abre o Claude com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR Claude</button>
@@ -68,11 +69,23 @@ async function onHeadClick(ctx, event) {
   const action = button.dataset.head;
   if (action === 'done') await changeStatusWithFeedback(ctx.id, 'done');
   else if (action === 'discard') await changeStatusWithFeedback(ctx.id, 'discarded');
+  else if (action === 'reset') await resetProgressWithFeedback([ctx.id], { before: () => stopTracking(ctx), after: () => ctx.mode && ctx.rerender() });
   else if (action === 'important') await store.toggleImportant(ctx.id);
   else if (action === 'tired') await toggleTiredItem(ctx.id);
   else if (action === 'tldr') await runTldr(ctx.id, button.dataset.provider);
   else if (action === 'focus') (isFocusing(ctx.id) ? stopFocus : startFocus)(ctx.id);
   else if (action === 'original') await openOriginal(ctx.id);
+}
+
+/** Para o player e a leitura sem salvar, para a posição atual não voltar a ser gravada ao reiniciar ou desfazer. */
+function stopTracking(ctx) {
+  if (!ctx.mode) return;
+  ctx.player?.destroy();
+  ctx.player = null;
+  ctx.pendingSeek = null;
+  ctx.nearEndPrompted = false;
+  ctx.pdfStart = 0;
+  ctx.pane.replaceChildren();
 }
 
 // ---------- modos do conteúdo ----------
