@@ -1,0 +1,99 @@
+import { html } from '../lib/dom.js';
+import { typeById, statusById } from '../lib/taxonomy.js';
+import { faviconUrl, formatMinutes, hostOf, relativeTime } from '../lib/util.js';
+import { isReviewDue } from '../lib/insights.js';
+import * as store from './store.js';
+import { runTldr, changeStatusWithFeedback, openOriginal } from './actions.js';
+
+export function categoryChip(categoryId) {
+  const cat = store.category(categoryId);
+  return html`<span class="chip chip-cat" style="--cat:${cat.color}" title="${cat.name}">${cat.icon} ${cat.name}</span>`;
+}
+
+export function statusBadge(status) {
+  const s = statusById(status);
+  return html`<span class="badge badge-${s.id}">${s.icon} ${s.label}</span>`;
+}
+
+export const progressBar = (percent) =>
+  percent > 0 ? html`<div class="progress" title="${Math.round(percent)}% concluído"><span style="width:${Math.min(100, Math.round(percent))}%"></span></div>` : '';
+
+function thumb(item, cls) {
+  if (item.thumbnail) return html`<img class="${cls}" src="${item.thumbnail}" data-fallback="${faviconUrl(item.url, 32)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`;
+  return html`<span class="${cls} ${cls}-icon"><img src="${faviconUrl(item.url, 32)}" alt="" width="24" height="24" /></span>`;
+}
+
+export function quickActions(item) {
+  return html`
+    <button class="icon-btn is-done${item.status === 'done' ? ' is-on' : ''}" type="button" data-action="done" title="${item.status === 'done' ? 'Estudado (clique para desfazer)' : 'Marcar como estudado'}">✓</button>
+    <button class="icon-btn is-star${item.important ? ' is-on' : ''}" type="button" data-action="important" title="Importante">★</button>
+    <button class="icon-btn is-discard${item.status === 'discarded' ? ' is-on' : ''}" type="button" data-action="discard" title="${item.status === 'discarded' ? 'Descartável (clique para restaurar)' : 'Marcar como descartável'}">🗑</button>
+    <button class="icon-btn" type="button" data-action="tldr" title="TL;DR com IA (${store.settings().aiProvider === 'chatgpt' ? 'ChatGPT' : 'Claude'})">✨</button>`;
+}
+
+function metaLine(item) {
+  const type = typeById(item.type);
+  const parts = [item.source.author || item.source.siteName || hostOf(item.url)];
+  if (item.estimatedMinutes) parts.push(formatMinutes(item.estimatedMinutes));
+  parts.push(`salvo ${relativeTime(item.createdAt)}`);
+  return html`<span title="${type.label}">${type.icon}</span> ${parts.join(' · ')}`;
+}
+
+export function itemCard(item, { reasons = [], selectable = false, selected = false } = {}) {
+  const classes = ['card', `is-${item.status}`, item.important ? 'is-important' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+  return html`
+    <article class="${classes}" data-item-id="${item.id}">
+      ${selectable ? html`<label class="card-select" title="Selecionar"><input type="checkbox" data-select ${selected ? 'checked' : ''} /></label>` : ''}
+      <a class="card-media" href="#/item/${item.id}" tabindex="-1">${thumb(item, 'card-thumb')}</a>
+      <div class="card-body">
+        <div class="card-top">
+          ${categoryChip(item.category)} ${item.status !== 'todo' ? statusBadge(item.status) : ''}
+          ${isReviewDue(item) ? html`<span class="badge badge-doing">🔁 Revisar</span>` : ''}
+        </div>
+        <a class="card-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
+        <div class="card-meta">${metaLine(item)}</div>
+        ${item.subcategories.length ? html`<div class="chips">${item.subcategories.slice(0, 4).map((s) => html`<span class="chip">${s}</span>`)}</div>` : ''}
+        ${progressBar(item.progress.percent)}
+        ${reasons.length ? html`<div class="card-reasons">${reasons.join(' · ')}</div>` : ''}
+      </div>
+      <div class="card-actions">${quickActions(item)}</div>
+    </article>`;
+}
+
+export function miniRow(item, { note = '', extraActions = '' } = {}) {
+  return html`
+    <div class="mini is-${item.status}" data-item-id="${item.id}">
+      <a href="#/item/${item.id}" tabindex="-1">${thumb(item, 'mini-thumb')}</a>
+      <div class="grow">
+        <a class="mini-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
+        <div class="mini-meta">${metaLine(item)}${note ? html` · <strong>${note}</strong>` : ''}</div>
+        ${progressBar(item.progress.percent)}
+      </div>
+      <div class="mini-actions">${extraActions}${quickActions(item)}</div>
+    </div>`;
+}
+
+/** Delegação de eventos para os botões data-action dentro de [data-item-id]. */
+export function bindItemActions(root) {
+  const handler = async (event) => {
+    const button = event.target.closest('[data-action]');
+    if (!button || !root.contains(button)) return;
+    const holder = button.closest('[data-item-id]');
+    if (!holder) return;
+    const id = holder.dataset.itemId;
+    const action = button.dataset.action;
+    event.preventDefault();
+    if (action === 'done') await changeStatusWithFeedback(id, 'done');
+    else if (action === 'discard') await changeStatusWithFeedback(id, 'discarded');
+    else if (action === 'important') await store.toggleImportant(id);
+    else if (action === 'tldr') await runTldr(id);
+    else if (action === 'reviewed') await store.markReviewed(id);
+    else if (action === 'original') await openOriginal(id);
+  };
+  root.addEventListener('click', handler);
+  return () => root.removeEventListener('click', handler);
+}
+
+export function emptyState({ icon = '📭', title, text = '', actions = '' }) {
+  return html`<div class="empty"><div class="empty-icon">${icon}</div><h3>${title}</h3>${text ? html`<p class="muted">${text}</p>` : ''}${actions ? html`<div class="row row-wrap center">${actions}</div>` : ''}</div>`;
+}

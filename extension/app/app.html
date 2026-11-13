@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Estudoteca</title>
+    <link rel="icon" href="../icons/icon32.png" />
+    <link rel="stylesheet" href="../styles/base.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <a class="brand" href="#/painel"><img src="../icons/icon48.png" width="28" height="28" alt="" /><span>Estudoteca</span></a>
+        <button class="btn btn-primary quick-add" id="quick-add" type="button">＋ Adicionar links</button>
+        <nav class="nav" id="nav">
+          <a href="#/painel" data-route="painel"><span class="nav-icon">🏠</span>Painel</a>
+          <a href="#/biblioteca" data-route="biblioteca"><span class="nav-icon">📚</span>Biblioteca<em id="nav-count-all"></em></a>
+          <a href="#/triagem" data-route="triagem"><span class="nav-icon">🧹</span>Triagem<em id="nav-count-triage"></em></a>
+          <a href="#/grafo" data-route="grafo"><span class="nav-icon">🕸️</span>Grafo</a>
+          <a href="#/projetos" data-route="projetos"><span class="nav-icon">🚀</span>Projetos<em id="nav-count-projects"></em></a>
+          <a href="#/config" data-route="config"><span class="nav-icon">⚙️</span>Configurações</a>
+        </nav>
+        <div class="side-section">
+          <div class="side-title">Atalhos</div>
+          <a class="side-link" href="#/biblioteca?important=1">★ Importantes<em id="nav-count-important"></em></a>
+          <a class="side-link" href="#/biblioteca?status=doing">◐ Estudando<em id="nav-count-doing"></em></a>
+          <a class="side-link" href="#/biblioteca?review=1">🔁 Para revisar<em id="nav-count-review"></em></a>
+          <a class="side-link" href="#/biblioteca?quick=1">⚡ Rápidos (até 15 min)</a>
+          <a class="side-link" href="#/biblioteca?status=done">✓ Estudados</a>
+          <a class="side-link" href="#/biblioteca?status=discarded">🗑 Descartáveis</a>
+        </div>
+        <div class="side-section side-cats-section">
+          <div class="side-title">Áreas</div>
+          <div id="side-categories" class="side-cats"></div>
+        </div>
+        <div id="focus-widget" class="focus-widget" hidden></div>
+      </aside>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="selection-bar" class="selection-bar" hidden></div>
+    <dialog id="dialog" class="dialog"></dialog>
+    <script src="../lib/vendor/readability/Readability.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Estudoteca",
+  "version": "1.0.0",
+  "description": "Organize vídeos, cursos, artigos e documentação de computação: categorias, grafo, notas, transcrições e TL;DR com Claude ou ChatGPT.",
+  "minimum_chrome_version": "130",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "contextMenus",
+    "scripting",
+    "tabs",
+    "declarativeNetRequestWithHostAccess",
+    "favicon",
+    "clipboardWrite",
+    "notifications"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Estudoteca: salvar esta página",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+E" },
+      "description": "Abrir o popup da Estudoteca"
+    },
+    "quick-save": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Salvar a aba atual sem abrir o popup"
+    },
+    "open-app": {
+      "suggested_key": { "default": "Alt+Shift+O" },
+      "description": "Abrir a tela principal da Estudoteca"
+    }
+  }
+}

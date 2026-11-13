@@ -1,0 +1,83 @@
+import { DAY_MS, todayKey } from './util.js';
+
+export const QUICK_MINUTES = 15;
+export const FORGOTTEN_DAYS = 30;
+export const STALLED_DAYS = 7;
+
+export const isActive = (item) => item.status !== 'discarded';
+export const isReviewDue = (item, now = Date.now()) => item.status === 'done' && !!item.review?.nextAt && item.review.nextAt <= now;
+export const isQuick = (item) => item.status !== 'done' && isActive(item) && !!item.estimatedMinutes && item.estimatedMinutes <= QUICK_MINUTES;
+export const isForgotten = (item, now = Date.now()) => item.status === 'todo' && !item.openedAt && now - item.createdAt > FORGOTTEN_DAYS * DAY_MS;
+export const needsTriage = (item) => item.status === 'todo' && !item.triaged && !item.openedAt;
+
+export function stalledDays(item, now = Date.now()) {
+  if (item.status !== 'doing') return 0;
+  const last = Math.max(item.openedAt || 0, item.studiedAt || 0, item.createdAt || 0);
+  return Math.floor((now - last) / DAY_MS);
+}
+
+/** Pontua o que estudar a seguir e explica o porquê (motivos exibidos nos cartões). */
+export function priority(item, settings, now = Date.now()) {
+  if (!isActive(item)) return { score: -100, reasons: [] };
+  let score = 0;
+  const reasons = [];
+  if (isReviewDue(item, now)) {
+    score += 60;
+    reasons.push('Revisão pendente');
+  } else if (item.status === 'done') {
+    return { score: -50, reasons: [] };
+  }
+  if (item.important) {
+    score += 50;
+    reasons.push('Importante');
+  }
+  if (item.status === 'doing') {
+    score += 30;
+    reasons.push('Em andamento');
+  }
+  if (settings?.focusCategories?.includes(item.category)) {
+    score += 25;
+    reasons.push('Foco do momento');
+  }
+  if (item.progress?.percent > 0 && item.progress.percent < 100) score += item.progress.percent / 10;
+  if (isQuick(item)) {
+    score += 8;
+    reasons.push('Rápido');
+  }
+  score += Math.min(10, (now - item.createdAt) / (7 * DAY_MS));
+  return { score, reasons };
+}
+
+export function sortByPriority(items, settings, now = Date.now()) {
+  return items
+    .map((item) => ({ item, ...priority(item, settings, now) }))
+    .sort((a, b) => b.score - a.score);
+}
+
+export function nextReview(item, settings, now = Date.now()) {
+  const intervals = settings?.reviewIntervals?.length ? settings.reviewIntervals : [3, 7, 21, 60];
+  const stage = item.review ? item.review.stage + 1 : 0;
+  return stage < intervals.length ? { stage, nextAt: now + intervals[stage] * DAY_MS } : null;
+}
+
+/** Aplica a troca de status com seus efeitos: data de estudo, progresso e agenda de revisão. */
+export function withStatus(item, status, settings, now = Date.now()) {
+  const next = { ...item, status, triaged: true };
+  if (status === 'done' && item.status !== 'done') {
+    next.studiedAt = now;
+    next.progress = { ...item.progress, percent: 100 };
+    next.review = settings?.reviewEnabled ? nextReview({ ...item, review: null }, settings, now) : null;
+  }
+  if (status !== 'done') next.review = null;
+  return next;
+}
+
+export function studySecondsLastDays(studyLog, days = 7, now = new Date()) {
+  let total = 0;
+  for (let i = 0; i < days; i++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    total += Number(studyLog?.[todayKey(d)]) || 0;
+  }
+  return total;
+}

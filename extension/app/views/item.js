@@ -1,0 +1,1261 @@
+import { html, raw, copyText } from '../../lib/dom.js';
+import * as store from '../store.js';
+import { categoryChip, statusBadge, progressBar, emptyState } from '../components.js';
+import { STATUSES, TYPES, typeById } from '../../lib/taxonomy.js';
+import { renderMarkdown } from '../../lib/markdown.js';
+import { sanitizeHtml } from '../../lib/sanitize.js';
+import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce, throttle, uid, uniqueStrings, isHttpUrl, normalizeText, escapeHtml, wordCount } from '../../lib/util.js';
+import { parsePastedTranscript } from '../../lib/youtube.js';
+import { classify } from '../../lib/classifier.js';
+import { transcriptToText } from '../../lib/prompt.js';
+import { nextReview } from '../../lib/insights.js';
+import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
+import { applyHighlights, flashText, clearHighlights, setSelectionHandler } from '../highlight.js';
+import { startFocus, isFocusing, stopFocus, onFocusChange } from '../focus.js';
+import { toast, confirmDialog, promptDialog, pickItems, chipsEditor } from '../ui.js';
+import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, looksLikePdf, openOriginal, changeStatusWithFeedback, createProjectFromItems } from '../actions.js';
+
+// Preferências da sessão (sobrevivem à troca de item).
+const prefs = { side: 'notes', notesMode: 'edit', summaryMode: 'preview', follow: true, fontSize: null };
+const QUIET_ORIGINS = new Set(['notes', 'summary', 'player', 'scroll', 'open', 'focus', 'details', 'course', 'settings', 'hints']);
+const SIDE_TABS = [
+  ['notes', '📝 Notas'],
+  ['summary', '✨ Resumo IA'],
+  ['highlights', '🖍 Destaques'],
+  ['details', '⚙ Detalhes'],
+];
+
+// ---------- cabeçalho ----------
+
+function renderHead(ctx) {
+  const it = ctx.item();
+  if (!it) return;
+  const type = typeById(it.type);
+  const focusing = isFocusing(it.id);
+  ctx.view.querySelector('#head').innerHTML = String(html`
+    <a class="icon-btn" href="#/biblioteca" title="Voltar para a biblioteca">←</a>
+    <div class="grow study-title">
+      <div class="row row-wrap small">
+        ${categoryChip(it.category)}
+        ${it.subcategories.slice(0, 4).map((s) => html`<a class="chip" href="#/biblioteca?sub=${encodeURIComponent(s)}">${s}</a>`)}
+        <span class="muted">${type.icon} ${type.label}${it.estimatedMinutes ? ` · ${formatMinutes(it.estimatedMinutes)}` : ''} · ${it.source.author || it.source.siteName || hostOf(it.url)}</span>
+        ${statusBadge(it.status)}
+      </div>
+      <h1 title="${it.title}">${it.important ? html`<span class="star">★</span> ` : ''}${it.title}</h1>
+      ${progressBar(it.progress.percent)}
+    </div>
+    <div class="study-actions">
+      <button class="btn btn-sm is-done${it.status === 'done' ? ' is-on' : ''}" type="button" data-head="done">✓ Estudado</button>
+      <button class="btn btn-sm is-star${it.important ? ' is-on' : ''}" type="button" data-head="important">★ Importante</button>
+      <button class="btn btn-sm is-discard${it.status === 'discarded' ? ' is-on' : ''}" type="button" data-head="discard">🗑 Descartável</button>
+      <span class="divider"></span>
+      <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="claude" title="Abre o Claude com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR Claude</button>
+      <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="chatgpt" title="Abre o ChatGPT com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR ChatGPT</button>
+      <button class="btn btn-sm${focusing ? ' is-on' : ''}" type="button" data-head="focus" title="Sessão de foco com pausa">${focusing ? '■ Parar foco' : `⏱ Foco ${store.settings().focusMinutes} min`}</button>
+      <button class="btn btn-sm" type="button" data-head="original" title="Abrir o site original em uma nova aba" ${isHttpUrl(it.url) ? '' : 'disabled'}>↗ Original</button>
+    </div>`);
+}
+
+async function onHeadClick(ctx, event) {
+  const button = event.target.closest('[data-head]');
+  if (!button) return;
+  const action = button.dataset.head;
+  if (action === 'done') await changeStatusWithFeedback(ctx.id, 'done');
+  else if (action === 'discard') await changeStatusWithFeedback(ctx.id, 'discarded');
+  else if (action === 'important') await store.toggleImportant(ctx.id);
+  else if (action === 'tldr') await runTldr(ctx.id, button.dataset.provider);
+  else if (action === 'focus') (isFocusing(ctx.id) ? stopFocus : startFocus)(ctx.id);
+  else if (action === 'original') await openOriginal(ctx.id);
+}
+
+// ---------- modos do conteúdo ----------
+
+function modesFor(it) {
+  const modes = [];
+  if (it.video?.id) modes.push(['video', '🎬 Vídeo + transcrição']);
+  else if (it.video?.playlistId) modes.push(['video', '▶ Playlist']);
+  if (it.type === 'course') modes.push(['course', '🎓 Progresso do curso']);
+  if (!it.video) modes.push(['reader', '📖 Leitura']);
+  if (isHttpUrl(it.url)) modes.push(['web', '🌐 Página original']);
+  return modes;
+}
+
+function defaultMode(it) {
+  if (it.video) return 'video';
+  if (it.type === 'course') return 'course';
+  if ((looksLikePdf(it.url) && !it.hasArticle) || it.type === 'podcast') return 'web';
+  return 'reader';
+}
+
+function renderModeTabs(ctx) {
+  const modes = modesFor(ctx.item());
+  ctx.view.querySelector('#mode-tabs').innerHTML = String(
+    html`${modes.map(([id, label]) => html`<button type="button" class="tab${ctx.mode === id ? ' is-on' : ''}" data-mode="${id}">${label}</button>`)}`,
+  );
+}
+
+function setMode(ctx, mode) {
+  savePlayerProgress(ctx, true);
+  ctx.player?.destroy();
+  ctx.player = null;
+  ctx.blocks = [];
+  ctx.currentBlock = -1;
+  clearHighlights();
+  ctx.mode = mode;
+  renderModeTabs(ctx);
+  ctx.pane.scrollTop = 0;
+  ctx.pane.className = `study-pane mode-${mode}`;
+  if (mode === 'video') renderVideo(ctx);
+  else if (mode === 'course') renderCourse(ctx);
+  else if (mode === 'web') renderWeb(ctx);
+  else renderReader(ctx);
+}
+
+// ---------- vídeo + transcrição ----------
+
+function youtubeUrl(it, seconds = 0) {
+  if (!it.video?.id) return `https://www.youtube.com/playlist?list=${it.video?.playlistId || ''}`;
+  return `https://www.youtube.com/watch?v=${it.video.id}${seconds > 5 ? `&t=${Math.floor(seconds)}s` : ''}`;
+}
+
+function renderVideo(ctx) {
+  const it = ctx.item();
+  const video = it.video;
+  ctx.pane.innerHTML = String(html`
+    <div class="video-layout">
+      <div class="player-box" id="player-box"></div>
+      <div class="player-bar">
+        ${video.id
+          ? html`
+            <button class="btn btn-sm" type="button" data-pl="back" title="Voltar 10 segundos">⟲ 10s</button>
+            <button class="btn btn-sm" type="button" data-pl="fwd" title="Avançar 10 segundos">10s ⟳</button>
+            <select class="select-sm" data-pl="rate" title="Velocidade">${[0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => html`<option value="${String(r)}" ${r === 1 ? 'selected' : ''}>${String(r)}x</option>`)}</select>
+            <button class="btn btn-sm" type="button" data-pl="stamp" title="Insere o tempo atual nas notas">⏱ Anotar este momento</button>`
+          : ''}
+        <span class="spacer"></span>
+        <a class="btn btn-sm" href="${youtubeUrl(it, it.progress.position)}" target="_blank" rel="noopener noreferrer">↗ Abrir no YouTube</a>
+      </div>
+      ${video.id
+        ? html`
+          <div class="transcript">
+            <div class="transcript-head">
+              <input type="search" id="tr-search" placeholder="Buscar na transcrição…" />
+              <span class="small faint" id="tr-count"></span>
+              <select class="select-sm" id="tr-track" title="Idioma da transcrição" hidden></select>
+              <label class="check small" title="Rola a transcrição junto com o vídeo"><input type="checkbox" id="tr-follow" ${prefs.follow ? 'checked' : ''} /> Seguir o vídeo</label>
+              <button class="btn btn-sm" type="button" data-tr="copy" title="Copiar a transcrição">📋</button>
+              <button class="btn btn-sm" type="button" data-tr="paste" title="Colar uma transcrição manualmente">📝</button>
+              <button class="btn btn-sm" type="button" data-tr="reload" title="Buscar de novo no YouTube">↻</button>
+            </div>
+            <div class="transcript-body" id="tr-body"></div>
+          </div>`
+        : html`<p class="small muted pad">Playlist salva como curso. Use a aba "Progresso do curso" para marcar as aulas assistidas.</p>`}
+    </div>`);
+
+  const start = video.id && it.progress.percent < 98 ? it.progress.position : 0;
+  ctx.player = new YouTubePlayer(ctx.pane.querySelector('#player-box'), {
+    videoId: video.id,
+    playlistId: video.id ? null : video.playlistId,
+    start,
+    onTime: (t, d) => onPlayerTime(ctx, t, d),
+    onError: (code) => showPlayerError(ctx, code),
+    onReady: () => {
+      if (ctx.pendingSeek != null) {
+        ctx.player.seek(ctx.pendingSeek);
+        ctx.pendingSeek = null;
+      }
+    },
+  });
+  if (video.id) loadTranscript(ctx);
+}
+
+function showPlayerError(ctx, code) {
+  const box = ctx.pane.querySelector('#player-box');
+  if (!box) return;
+  const it = ctx.item();
+  const notice = document.createElement('div');
+  notice.className = 'player-error';
+  notice.innerHTML = String(html`
+    <p>O YouTube não deixou tocar o vídeo aqui (${PLAYER_ERRORS[code] || `erro ${code}`}).</p>
+    <a class="btn btn-primary" href="${youtubeUrl(it, it.progress.position)}" target="_blank" rel="noopener noreferrer">↗ Assistir no YouTube</a>
+    ${it.video?.id ? html`<p class="small muted">A transcrição, as notas e o TL;DR continuam funcionando aqui.</p>` : ''}`);
+  box.append(notice);
+}
+
+function groupSegments(segments) {
+  const blocks = [];
+  let current = null;
+  for (const seg of segments) {
+    const breakHere = !current || seg.s - current.s >= 20 || current.t.length > 280 || (/[.!?]$/.test(current.t) && current.t.length > 140);
+    if (breakHere) {
+      current = { s: seg.s, t: seg.t };
+      blocks.push(current);
+    } else {
+      current.t += ` ${seg.t}`;
+    }
+  }
+  return blocks;
+}
+
+async function loadTranscript(ctx, { force = false, trackKey = '' } = {}) {
+  const body = ctx.pane.querySelector('#tr-body');
+  if (!body) return;
+  let content = await store.getContent(ctx.id);
+  if (!content?.transcript || force) {
+    body.innerHTML = '<div class="state"><span class="spinner"></span> Buscando a transcrição no YouTube…</div>';
+    try {
+      await loadTranscriptForItem(ctx.id, trackKey);
+      content = await store.getContent(ctx.id);
+    } catch (e) {
+      if (body.isConnected) showTranscriptError(ctx, e.message);
+      return;
+    }
+  }
+  if (body.isConnected && ctx.mode === 'video' && content?.transcript) drawTranscript(ctx, content.transcript);
+}
+
+function showTranscriptError(ctx, message) {
+  const body = ctx.pane.querySelector('#tr-body');
+  if (!body) return;
+  body.innerHTML = String(html`
+    <div class="empty small-empty">
+      <div class="empty-icon">💬</div>
+      <h3>Sem transcrição por aqui</h3>
+      <p class="muted">${message}</p>
+      <div class="row row-wrap center">
+        <button class="btn btn-sm" type="button" data-tr="reload">↻ Tentar de novo</button>
+        <button class="btn btn-sm" type="button" data-tr="capture" title="Abre o vídeo em uma aba em segundo plano e lê o painel 'Mostrar transcrição'">📥 Ler da página do YouTube</button>
+        <button class="btn btn-sm" type="button" data-tr="paste">📝 Colar manualmente</button>
+      </div>
+    </div>`);
+}
+
+function drawTranscript(ctx, transcript) {
+  const body = ctx.pane.querySelector('#tr-body');
+  if (!body) return;
+  ctx.transcript = transcript;
+  ctx.blocks = groupSegments(transcript.segments || []);
+  ctx.currentBlock = -1;
+  const kind = { asr: 'gerada automaticamente', manual: 'legenda', pasted: 'colada manualmente', page: 'lida da página do YouTube' }[transcript.kind] || '';
+  body.innerHTML = String(html`
+    ${ctx.blocks.map((b, i) => html`<p class="seg" data-i="${String(i)}" data-ts="${formatClock(b.s)}">${b.t}</p>`)}
+    <p class="tr-info small faint">Transcrição ${transcript.label ? `${transcript.label} ` : ''}(${kind}) · clique em um trecho para pular o vídeo · selecione texto para destacar.</p>`);
+  const select = ctx.pane.querySelector('#tr-track');
+  const tracks = transcript.tracks || [];
+  if (select && tracks.length > 1) {
+    select.hidden = false;
+    select.innerHTML = String(html`${tracks.map((t) => {
+      const key = `${t.lang}:${t.kind}`;
+      return html`<option value="${key}" ${key === `${transcript.lang}:${transcript.kind}` ? 'selected' : ''}>${t.label}${t.kind === 'asr' ? ' (auto)' : ''}</option>`;
+    })}`);
+  }
+  if (ctx.player) syncTranscript(ctx, ctx.player.time);
+  reapplyHighlights(ctx);
+}
+
+function syncTranscript(ctx, time) {
+  if (!ctx.blocks.length) return;
+  let lo = 0;
+  let hi = ctx.blocks.length - 1;
+  let index = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (ctx.blocks[mid].s <= time + 0.25) {
+      index = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (index === ctx.currentBlock) return;
+  const body = ctx.pane.querySelector('#tr-body');
+  if (!body) return;
+  body.querySelector('.seg.is-current')?.classList.remove('is-current');
+  const el = body.querySelector(`.seg[data-i="${index}"]`);
+  el?.classList.add('is-current');
+  ctx.currentBlock = index;
+  if (prefs.follow && el && !el.hidden && Date.now() - ctx.lastUserScroll > 4000) {
+    body.scrollTo({ top: Math.max(0, el.offsetTop - body.clientHeight / 3), behavior: 'smooth' });
+  }
+}
+
+function onPlayerTime(ctx, time, duration) {
+  syncTranscript(ctx, time);
+  savePlayerProgress(ctx);
+  const it = ctx.item();
+  if (duration && time / duration > 0.95 && !ctx.nearEndPrompted && it?.status !== 'done') {
+    ctx.nearEndPrompted = true;
+    toast('Chegou ao fim do vídeo 🎉', { timeout: 12000, action: { label: '✓ Marcar como estudado', onClick: () => changeStatusWithFeedback(ctx.id, 'done') } });
+  }
+}
+
+function savePlayerProgress(ctx, force = false) {
+  const player = ctx.player;
+  const it = ctx.item();
+  if (!player || !it?.video?.id || !(player.time > 0)) return;
+  const now = Date.now();
+  if (!force && now - (ctx.lastProgressSave || 0) < 10000) return;
+  ctx.lastProgressSave = now;
+  const time = player.time;
+  const duration = player.duration || it.video.durationSec;
+  store.updateItem(
+    ctx.id,
+    (cur) => {
+      const percent = duration ? Math.min(100, Math.max(cur.progress.percent, (time / duration) * 100)) : cur.progress.percent;
+      const patch = { progress: { ...cur.progress, position: Math.floor(time), percent } };
+      if (cur.status === 'todo' && time > 60) Object.assign(patch, { status: 'doing', triaged: true });
+      if (duration && !cur.video.durationSec) {
+        patch.video = { ...cur.video, durationSec: Math.round(duration) };
+        if (!cur.estimatedMinutes) patch.estimatedMinutes = Math.max(1, Math.round(duration / 60));
+      }
+      return patch;
+    },
+    'player',
+  );
+}
+
+function waitForTabComplete(tabId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error('A página do YouTube demorou demais para carregar.'));
+    }, timeoutMs);
+    const listener = (id, info) => {
+      if (id === tabId && info.status === 'complete') {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function captureTranscriptFromPage(ctx) {
+  const it = ctx.item();
+  const body = ctx.pane.querySelector('#tr-body');
+  if (!body) return;
+  body.innerHTML = '<div class="state"><span class="spinner"></span> Abrindo o vídeo em segundo plano para ler a transcrição…</div>';
+  let tab;
+  try {
+    tab = await chrome.tabs.create({ url: youtubeUrl(it), active: false });
+    await waitForTabComplete(tab.id, 30000);
+    await new Promise((r) => setTimeout(r, 2500));
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['lib/vendor/readability/Readability.js', 'content/extract.js'] });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => globalThis.__estudotecaScrapeTranscript() });
+    const { segments = [], reason = '' } = res?.result || {};
+    if (!segments.length) throw new Error(reason || 'Não encontrei a transcrição na página.');
+    const transcript = { lang: '', label: '', kind: 'page', segments, fetchedAt: Date.now() };
+    await store.saveContent(ctx.id, { transcript });
+    await store.updateItem(ctx.id, { hasTranscript: true }, 'transcript');
+    if (ctx.mode === 'video') drawTranscript(ctx, transcript);
+  } catch (e) {
+    showTranscriptError(ctx, e.message);
+  } finally {
+    if (tab) chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+async function pasteTranscript(ctx) {
+  const text = await promptDialog({
+    title: 'Colar transcrição',
+    label: 'Cole a transcrição. Linhas com tempo (0:12) viram trechos clicáveis; sem tempo, vira um bloco único.',
+    multiline: true,
+    placeholder: '0:00\nOlá, neste vídeo...\n0:12\nPrimeiro conceito...',
+    okLabel: 'Salvar transcrição',
+  });
+  if (!text?.trim()) return;
+  const segments = parsePastedTranscript(text);
+  const transcript = { lang: '', label: '', kind: 'pasted', segments, fetchedAt: Date.now() };
+  await store.saveContent(ctx.id, { transcript });
+  await store.updateItem(ctx.id, { hasTranscript: true }, 'transcript');
+  if (ctx.mode === 'video') drawTranscript(ctx, transcript);
+  toast(`Transcrição salva (${segments.length} trecho(s)).`, { type: 'ok' });
+}
+
+function filterTranscript(ctx, query) {
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
+  let shown = 0;
+  for (const el of ctx.pane.querySelectorAll('#tr-body .seg')) {
+    const match = !words.length || words.every((w) => normalizeText(el.textContent).includes(w));
+    el.hidden = !match;
+    if (match) shown++;
+  }
+  const count = ctx.pane.querySelector('#tr-count');
+  if (count) count.textContent = words.length ? `${shown} trecho(s)` : '';
+}
+
+// ---------- leitura ----------
+
+async function renderReader(ctx) {
+  const it = ctx.item();
+  ctx.pane.innerHTML = '<div class="reader"><div class="state"><span class="spinner"></span> Carregando o texto…</div></div>';
+  let content = await store.getContent(ctx.id);
+  if (!content?.article && canReadArticle(it)) {
+    const state = ctx.pane.querySelector('.state');
+    if (state) state.innerHTML = '<span class="spinner"></span> Buscando o texto no site e montando a leitura limpa…';
+    try {
+      await loadArticleForItem(ctx.id);
+      content = await store.getContent(ctx.id);
+    } catch (e) {
+      if (ctx.mode === 'reader') showReaderError(ctx, e.message);
+      return;
+    }
+  }
+  if (ctx.mode !== 'reader') return;
+  if (!content?.article) {
+    showReaderError(ctx, 'Ainda não há texto salvo para este item.');
+    return;
+  }
+  drawArticle(ctx, content.article);
+}
+
+function showReaderError(ctx, message) {
+  ctx.pane.innerHTML = String(html`
+    <div class="reader">
+      <div class="empty">
+        <div class="empty-icon">📄</div>
+        <h3>Não deu para montar a leitura</h3>
+        <p class="muted">${message}</p>
+        <div class="row row-wrap center">
+          <button class="btn" type="button" data-rd="reload">↻ Tentar de novo</button>
+          ${isHttpUrl(ctx.item().url) ? html`<button class="btn" type="button" data-mode-switch="web">🌐 Ver a página original aqui</button>` : ''}
+          <button class="btn" type="button" data-rd="paste">📝 Colar o texto manualmente</button>
+        </div>
+      </div>
+    </div>`);
+}
+
+function drawArticle(ctx, article) {
+  const it = ctx.item();
+  const fontSize = prefs.fontSize || store.settings().readerFontSize;
+  const body = article.html
+    ? sanitizeHtml(article.html, it.url)
+    : escapeHtml(article.text)
+        .split(/\n{2,}/)
+        .map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`)
+        .join('');
+  const minutes = Math.max(1, Math.round((article.wordCount || wordCount(article.text)) / 200));
+  const origin = { tab: 'capturado da aba', fetch: 'baixado do site', manual: 'colado manualmente' }[article.source] || '';
+  ctx.pane.innerHTML = String(html`
+    <div class="reader">
+      <div class="reader-bar">
+        <button class="btn btn-sm" type="button" data-rd="smaller" title="Diminuir a fonte">A−</button>
+        <button class="btn btn-sm" type="button" data-rd="bigger" title="Aumentar a fonte">A+</button>
+        <span class="small muted ellipsis">📖 ${formatMinutes(minutes)} de leitura${article.byline ? ` · ${article.byline}` : ''}${origin ? ` · ${origin} ${relativeTime(article.fetchedAt)}` : ''}</span>
+        <span class="spacer"></span>
+        ${canReadArticle(it) ? html`<button class="btn btn-sm" type="button" data-rd="reload" title="Baixar o texto de novo do site">↻ Atualizar</button>` : ''}
+      </div>
+      <article class="reader-body markdown" id="reader-body" style="font-size:${String(fontSize)}px">
+        <h1 class="reader-title">${article.title || it.title}</h1>
+        ${raw(body)}
+      </article>
+      <div class="reader-end">
+        <p class="muted">Fim do texto. E agora?</p>
+        <div class="row row-wrap center">
+          <button class="btn btn-primary" type="button" data-rd="done">✓ Marcar como estudado</button>
+          <button class="btn" type="button" data-rd="notes">📝 Resumir com minhas palavras</button>
+          <button class="btn" type="button" data-rd="tldr">✨ TL;DR para revisar</button>
+        </div>
+      </div>
+    </div>`);
+  reapplyHighlights(ctx);
+  requestAnimationFrame(() => {
+    const max = ctx.pane.scrollHeight - ctx.pane.clientHeight;
+    if (it.progress.scroll > 0.02 && max > 0) ctx.pane.scrollTop = it.progress.scroll * max;
+  });
+}
+
+async function pasteArticle(ctx) {
+  const text = await promptDialog({ title: 'Colar texto', label: 'Cole o texto do artigo (parágrafos separados por linha em branco).', multiline: true, okLabel: 'Salvar texto' });
+  if (!text?.trim()) return;
+  const it = ctx.item();
+  const article = { html: '', text: text.trim(), title: it.title, byline: '', siteName: '', lang: '', wordCount: wordCount(text), source: 'manual', fetchedAt: Date.now() };
+  await store.saveContent(ctx.id, { article });
+  await store.updateItem(ctx.id, { hasArticle: true, estimatedMinutes: it.estimatedMinutes || Math.max(1, Math.round(article.wordCount / 200)) }, 'article');
+  if (ctx.mode === 'reader') drawArticle(ctx, article);
+}
+
+function saveReadProgress(ctx) {
+  if (ctx.mode !== 'reader' || !ctx.pane.querySelector('#reader-body')) return;
+  const max = ctx.pane.scrollHeight - ctx.pane.clientHeight;
+  if (max <= 0) return;
+  const ratio = Math.min(1, ctx.pane.scrollTop / max);
+  store.updateItem(
+    ctx.id,
+    (cur) => {
+      const patch = { progress: { ...cur.progress, scroll: ratio, percent: Math.max(cur.progress.percent, Math.round(ratio * 100)) } };
+      if (cur.status === 'todo' && ratio > 0.15) Object.assign(patch, { status: 'doing', triaged: true });
+      return patch;
+    },
+    'scroll',
+  );
+}
+
+// ---------- página original ----------
+
+function renderWeb(ctx) {
+  const it = ctx.item();
+  // O Chrome não abre o visualizador de PDF em iframe com sandbox; para o resto, o sandbox impede o site de navegar a Estudoteca.
+  const pdf = it.type === 'paper' || looksLikePdf(it.url);
+  ctx.pane.innerHTML = String(html`
+    <div class="web">
+      <div class="reader-bar">
+        <span class="small muted">🌐 Página original embutida. Sites que exigem login ou bloqueiam scripts podem não funcionar aqui.</span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" type="button" data-web="reload">↻ Recarregar</button>
+        <button class="btn btn-sm" type="button" data-web="open">↗ Abrir em nova aba</button>
+      </div>
+      ${pdf
+        ? html`<iframe class="web-frame" id="web-frame" src="${it.url}" title="Página original" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+        : html`<iframe class="web-frame" id="web-frame" src="${it.url}" title="Página original"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation"
+            allow="fullscreen; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>`}
+    </div>`);
+}
+
+// ---------- curso ----------
+
+function coursePercent(it) {
+  if (!it.lessons.length) return Math.round(it.progress.percent);
+  return Math.round((it.lessons.filter((l) => l.done).length / it.lessons.length) * 100);
+}
+
+function renderCourse(ctx) {
+  const it = ctx.item();
+  const total = it.lessons.length;
+  const done = it.lessons.filter((l) => l.done).length;
+  const pct = coursePercent(it);
+  ctx.pane.innerHTML = String(html`
+    <div class="course">
+      <div class="course-head">
+        <div class="course-pct"><b>${String(pct)}%</b><span class="small muted">${total ? `${done} de ${total} aulas` : 'progresso manual'}</span></div>
+        <div class="grow"><div class="progress progress-lg"><span style="width:${String(pct)}%"></span></div></div>
+        <button class="btn btn-primary" type="button" data-course="continue" ${isHttpUrl(it.url) ? '' : 'disabled'}>▶ Continuar no site</button>
+      </div>
+      <p class="small muted">${it.openedAt ? `Última vez aberto ${relativeTime(it.openedAt)}. ` : ''}Cursos parados há mais de 7 dias aparecem em destaque no painel para você não esquecer.</p>
+      ${total
+        ? ''
+        : html`<label class="field-label" for="course-manual">Progresso manual: <b id="manual-pct">${String(pct)}%</b></label>
+            <input type="range" id="course-manual" min="0" max="100" step="5" value="${String(pct)}" data-course="manual" />`}
+      <h3 class="section-title">Aulas e módulos</h3>
+      ${total
+        ? html`<ul class="lessons">${it.lessons.map(
+            (l) => html`<li class="${l.done ? 'is-done' : ''}">
+              <label class="check"><input type="checkbox" data-lesson="${l.id}" ${l.done ? 'checked' : ''} /> <span>${l.title}</span></label>
+              <button class="icon-btn" type="button" data-lesson-rm="${l.id}" title="Remover">×</button>
+            </li>`,
+          )}</ul>`
+        : html`<p class="muted small">Nenhuma aula cadastrada. Cole o sumário do curso (uma aula por linha) para acompanhar aula por aula.</p>`}
+      <form class="row lesson-form" data-course="add-form">
+        <input type="text" id="lesson-new" placeholder="Nova aula ou módulo" />
+        <button class="btn" type="submit">Adicionar</button>
+        <button class="btn" type="button" data-course="paste">📋 Colar lista</button>
+      </form>
+    </div>`);
+}
+
+async function updateLessons(ctx, mutate) {
+  const after = await store.updateItem(
+    ctx.id,
+    (cur) => {
+      const lessons = mutate(cur.lessons.map((l) => ({ ...l })));
+      const pct = lessons.length ? Math.round((lessons.filter((l) => l.done).length / lessons.length) * 100) : cur.progress.percent;
+      const patch = { lessons, progress: { ...cur.progress, percent: pct } };
+      if (cur.status === 'todo' && lessons.some((l) => l.done)) Object.assign(patch, { status: 'doing', triaged: true });
+      return patch;
+    },
+    'course',
+  );
+  renderCourse(ctx);
+  if (after.lessons.length && after.lessons.every((l) => l.done) && after.status !== 'done') {
+    toast('Todas as aulas concluídas! 🎉', { timeout: 12000, action: { label: '✓ Marcar curso como estudado', onClick: () => changeStatusWithFeedback(ctx.id, 'done') } });
+  }
+}
+
+// ---------- painel lateral ----------
+
+function renderSideTabs(ctx) {
+  const it = ctx.item();
+  ctx.view.querySelector('#side-tabs').innerHTML = String(html`${SIDE_TABS.map(([id, label]) => {
+    const count = id === 'highlights' && it.highlights.length ? ` (${it.highlights.length})` : '';
+    return html`<button type="button" class="tab${ctx.sideTab === id ? ' is-on' : ''}" data-side="${id}">${label}${count}</button>`;
+  })}`);
+}
+
+function setSide(ctx, tab) {
+  ctx.editor?.save.flush();
+  ctx.sideTab = SIDE_TABS.some(([id]) => id === tab) ? tab : 'notes';
+  prefs.side = ctx.sideTab;
+  renderSideTabs(ctx);
+  renderSide(ctx);
+}
+
+function renderSide(ctx) {
+  // Salva o que ainda está no debounce antes de recriar o editor a partir do estado.
+  ctx.editor?.save.flush();
+  ctx.editor = null;
+  if (ctx.sideTab === 'summary') renderEditor(ctx, 'summary');
+  else if (ctx.sideTab === 'highlights') renderHighlights(ctx);
+  else if (ctx.sideTab === 'details') renderDetails(ctx);
+  else renderEditor(ctx, 'notes');
+}
+
+const EDITORS = {
+  notes: {
+    field: 'notes',
+    modeKey: 'notesMode',
+    placeholder: 'Anote com suas palavras: o que é, por que importa, exemplos, dúvidas…\n\nMarkdown: **negrito**, `código`, - listas, - [ ] tarefas.\n[[ ]] liga a outro estudo · ⏱ marca o tempo do vídeo.',
+  },
+  summary: {
+    field: 'summary',
+    modeKey: 'summaryMode',
+    placeholder: 'Cole aqui o TL;DR que a IA gerou, para revisar depois sem reabrir o conteúdo.',
+  },
+};
+
+function renderEditor(ctx, kind) {
+  const cfg = EDITORS[kind];
+  const it = ctx.item();
+  const value = it[cfg.field];
+  const mode = value.trim() ? prefs[cfg.modeKey] : 'edit';
+  ctx.side.innerHTML = String(html`
+    ${kind === 'summary'
+      ? html`<div class="summary-intro">
+          <p class="small muted">1. Gere o TL;DR: a IA abre em outra aba com o conteúdo e um pedido de explicação enxuta e estruturada. 2. Cole a resposta aqui para revisar depois.</p>
+          <div class="row row-wrap">
+            <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="claude">✨ Claude</button>
+            <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="chatgpt">✨ ChatGPT</button>
+            <button class="btn btn-sm" type="button" data-ed="copy-prompt">📋 Copiar o prompt</button>
+          </div>
+        </div>`
+      : ''}
+    <div class="md-box">
+      <div class="md-toolbar">
+        <button type="button" data-md="bold" title="Negrito"><b>B</b></button>
+        <button type="button" data-md="italic" title="Itálico"><i>I</i></button>
+        <button type="button" data-md="code" title="Código">{ }</button>
+        <button type="button" data-md="heading" title="Título">H</button>
+        <button type="button" data-md="list" title="Lista">•</button>
+        <button type="button" data-md="task" title="Tarefa">☐</button>
+        <button type="button" data-md="quote" title="Citação">❝</button>
+        <button type="button" data-md="link" title="Link">🔗</button>
+        ${it.video?.id ? html`<button type="button" data-md="stamp" title="Inserir o tempo atual do vídeo">⏱</button>` : ''}
+        <button type="button" data-md="wiki" title="Ligar a outro estudo ([[ ]])">[[ ]]</button>
+        <span class="spacer"></span>
+        <span class="small faint" id="ed-state"></span>
+        <button type="button" class="${mode === 'edit' ? 'is-on' : ''}" data-md-mode="edit" title="Editar">✎</button>
+        <button type="button" class="${mode === 'preview' ? 'is-on' : ''}" data-md-mode="preview" title="Visualizar">👁</button>
+      </div>
+      <textarea class="md-editor" id="editor" placeholder="${cfg.placeholder}" ${mode === 'preview' ? 'hidden' : ''}>${value}</textarea>
+      <div class="md-preview markdown" id="preview" ${mode === 'edit' ? 'hidden' : ''}></div>
+    </div>`);
+  const el = ctx.side.querySelector('#editor');
+  const stateEl = ctx.side.querySelector('#ed-state');
+  const save = debounce(async () => {
+    await store.updateItem(ctx.id, { [cfg.field]: el.value }, kind);
+    stateEl.textContent = 'Salvo ✓';
+  }, 600);
+  el.addEventListener('input', () => {
+    stateEl.textContent = 'Salvando…';
+    save();
+  });
+  ctx.editor = { kind, cfg, el, save };
+  if (mode === 'preview') renderPreview(ctx);
+}
+
+function renderPreview(ctx) {
+  const it = ctx.item();
+  const preview = ctx.side.querySelector('#preview');
+  if (!preview || !ctx.editor) return;
+  const value = ctx.editor.el.value;
+  preview.innerHTML = value.trim()
+    ? renderMarkdown(value, {
+        timestamps: !!it.video?.id,
+        resolveWiki: (target) => {
+          const ref = store.resolveItemRef(target);
+          return ref ? { id: ref.id, title: ref.title } : null;
+        },
+      })
+    : '<p class="muted">Nada escrito ainda.</p>';
+}
+
+function editAt(el, transform) {
+  const { selectionStart: start, selectionEnd: end, value } = el;
+  const { text, selectFrom, selectTo } = transform(value.slice(start, end), start);
+  el.setRangeText(text, start, end, 'end');
+  if (selectFrom != null) el.setSelectionRange(selectFrom, selectTo);
+  el.focus();
+  el.dispatchEvent(new Event('input'));
+}
+
+const wrap = (before, after = before, placeholder = 'texto') => (selected, start) => {
+  const inner = selected || placeholder;
+  return { text: `${before}${inner}${after}`, selectFrom: start + before.length, selectTo: start + before.length + inner.length };
+};
+
+function prefixLines(el, prefix) {
+  const { value } = el;
+  const lineStart = value.lastIndexOf('\n', el.selectionStart - 1) + 1;
+  let lineEnd = value.indexOf('\n', el.selectionEnd);
+  if (lineEnd < 0) lineEnd = value.length;
+  const block = value.slice(lineStart, lineEnd);
+  el.setSelectionRange(lineStart, lineEnd);
+  editAt(el, () => ({ text: block.split('\n').map((line) => `${prefix}${line}`).join('\n') }));
+}
+
+function insertText(el, text) {
+  editAt(el, () => ({ text }));
+}
+
+function insertStamp(ctx) {
+  if (!ctx.player || !ctx.item().video?.id) {
+    toast('Abra o vídeo para marcar o tempo.');
+    return;
+  }
+  const stamp = `[${formatClock(ctx.player.time)}] `;
+  if (ctx.sideTab !== 'notes') setSide(ctx, 'notes');
+  const el = ctx.editor.el;
+  if (el.hidden) setEditorMode(ctx, 'edit');
+  const needsBreak = el.value && !el.value.endsWith('\n') && el.selectionStart === el.value.length;
+  insertText(el, `${needsBreak ? '\n' : ''}${stamp}`);
+}
+
+function setEditorMode(ctx, mode) {
+  if (!ctx.editor) return;
+  prefs[ctx.editor.cfg.modeKey] = mode;
+  ctx.editor.el.hidden = mode !== 'edit';
+  ctx.side.querySelector('#preview').hidden = mode !== 'preview';
+  ctx.side.querySelectorAll('[data-md-mode]').forEach((b) => b.classList.toggle('is-on', b.dataset.mdMode === mode));
+  if (mode === 'preview') renderPreview(ctx);
+  else ctx.editor.el.focus();
+}
+
+async function appendToNotes(ctx, text) {
+  if (ctx.sideTab !== 'notes') setSide(ctx, 'notes');
+  setEditorMode(ctx, 'edit');
+  const el = ctx.editor.el;
+  el.setSelectionRange(el.value.length, el.value.length);
+  insertText(el, `${el.value && !el.value.endsWith('\n') ? '\n\n' : ''}${text}\n`);
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderHighlights(ctx) {
+  const it = ctx.item();
+  if (!it.highlights.length) {
+    ctx.side.innerHTML = String(
+      emptyState({
+        icon: '🖍',
+        title: 'Nenhum destaque ainda',
+        text: 'Selecione um trecho do artigo ou da transcrição e clique em "Destacar". Ele fica marcado no texto e listado aqui.',
+      }),
+    );
+    return;
+  }
+  ctx.side.innerHTML = String(html`
+    <div class="hl-list">
+      ${[...it.highlights].reverse().map(
+        (h) => html`<div class="hl" data-hl="${h.id}">
+          <blockquote>${h.text}</blockquote>
+          <div class="row small">
+            <span class="faint">${h.source === 'transcript' ? '🎬 transcrição' : '📖 texto'} · ${relativeTime(h.createdAt)}</span>
+            <span class="spacer"></span>
+            <button class="btn btn-sm btn-ghost" type="button" data-hl-act="go">Ir ao trecho</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-hl-act="note">→ Notas</button>
+            <button class="btn btn-sm btn-ghost btn-danger" type="button" data-hl-act="rm">Remover</button>
+          </div>
+        </div>`,
+      )}
+    </div>`);
+}
+
+function reapplyHighlights(ctx) {
+  const roots = [ctx.pane.querySelector('#reader-body'), ctx.pane.querySelector('#tr-body')].filter(Boolean);
+  if (roots.length) applyHighlights(roots, ctx.item().highlights.map((h) => h.text));
+}
+
+function goToHighlight(ctx, highlight) {
+  const target = highlight.source === 'transcript' ? 'video' : 'reader';
+  const roots = () => [ctx.pane.querySelector('#reader-body'), ctx.pane.querySelector('#tr-body')].filter(Boolean);
+  if (ctx.mode !== target && modesFor(ctx.item()).some(([id]) => id === target)) setMode(ctx, target);
+  let tries = 0;
+  const attempt = () => {
+    if (flashText(roots(), highlight.text) || ++tries > 20) return;
+    setTimeout(attempt, 300);
+  };
+  attempt();
+}
+
+// ---------- detalhes ----------
+
+function subSuggestions(categoryId) {
+  const own = store.category(categoryId).subcategories.map((s) => s.name);
+  const used = store.allItems().flatMap((i) => i.subcategories);
+  return uniqueStrings([...own, ...used]).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function renderDetails(ctx) {
+  const it = ctx.item();
+  const projects = store.allProjects();
+  const inProjects = store.projectsOfItem(it.id);
+  const available = projects.filter((p) => !p.itemIds.includes(it.id));
+  const outgoing = it.links.map(store.getItem).filter(Boolean);
+  const incoming = store.allItems().filter((o) => o.links.includes(it.id) && !it.links.includes(o.id));
+  const review = it.review?.nextAt
+    ? html`<p class="small">Próxima revisão: <b>${formatDate(it.review.nextAt)}</b> (${relativeTime(it.review.nextAt)}) · etapa ${String(it.review.stage + 1)}</p>
+        <div class="row"><button class="btn btn-sm" type="button" data-d="reviewed">✓ Revisei agora</button><button class="btn btn-sm btn-ghost" type="button" data-d="cancel-review">Cancelar revisões</button></div>`
+    : it.status === 'done'
+      ? html`<p class="small muted">Sem revisões agendadas.</p><button class="btn btn-sm" type="button" data-d="schedule-review">Agendar revisões</button>`
+      : html`<p class="small muted">Ao marcar como estudado, a revisão é agendada automaticamente.</p>`;
+
+  ctx.side.innerHTML = String(html`
+    <div class="details">
+      <div class="field"><label for="d-title">Título</label><textarea id="d-title" rows="2">${it.title}</textarea></div>
+      <div class="field">
+        <label>Endereço</label>
+        <div class="row"><input type="text" readonly value="${it.url}" /><button class="btn btn-sm" type="button" data-d="copy-url" title="Copiar">📋</button></div>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label for="d-type">Tipo</label><select id="d-type">${TYPES.map((t) => html`<option value="${t.id}" ${t.id === it.type ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select></div>
+        <div class="field"><label for="d-minutes">Tempo estimado (min)</label><input type="number" id="d-minutes" min="1" value="${it.estimatedMinutes ? String(it.estimatedMinutes) : ''}" /></div>
+      </div>
+      <div class="field">
+        <label for="d-category">Categoria principal ${it.categorySource === 'auto' ? html`<span class="faint">(sugerida automaticamente)</span>` : ''}</label>
+        <div class="row">
+          <select id="d-category">${store.state.meta.categories.map((c) => html`<option value="${c.id}" ${c.id === it.category ? 'selected' : ''}>${c.icon} ${c.name}</option>`)}</select>
+          <button class="btn btn-sm" type="button" data-d="reclassify" title="Sugerir de novo a partir do conteúdo">🪄 Sugerir</button>
+        </div>
+      </div>
+      <div class="field"><label>Subcategorias</label><div id="d-subs"></div></div>
+      <div class="field">
+        <label>Status</label>
+        <div class="segmented" id="d-status">${STATUSES.map((s) => html`<button type="button" data-status="${s.id}" class="${it.status === s.id ? 'is-on' : ''}">${s.icon} ${s.label}</button>`)}</div>
+      </div>
+      <label class="check"><input type="checkbox" id="d-important" ${it.important ? 'checked' : ''} /> ★ Importante</label>
+
+      <h3 class="section-title">🔗 Conexões</h3>
+      ${outgoing.length || incoming.length
+        ? html`<div class="links-list">
+            ${outgoing.map((o) => html`<div class="link-row"><a class="grow ellipsis" href="#/item/${o.id}">${typeById(o.type).icon} ${o.title}</a><button class="icon-btn" type="button" data-unlink="${o.id}" title="Remover ligação">×</button></div>`)}
+            ${incoming.map((o) => html`<div class="link-row"><a class="grow ellipsis" href="#/item/${o.id}">${typeById(o.type).icon} ${o.title}</a><span class="small faint">liga para cá</span></div>`)}
+          </div>`
+        : html`<p class="small muted">Ligue estudos relacionados para vê-los conectados no grafo (ou use [[ ]] nas notas).</p>`}
+      <button class="btn btn-sm" type="button" data-d="link">＋ Ligar a outro estudo</button>
+
+      <h3 class="section-title">🚀 Projetos</h3>
+      ${inProjects.length ? html`<div class="chips">${inProjects.map((p) => html`<a class="chip" href="#/projeto/${p.id}">🚀 ${p.name}</a>`)}</div>` : html`<p class="small muted">Ainda não faz parte de nenhum projeto.</p>`}
+      <div class="row row-wrap">
+        ${available.length ? html`<select id="d-project"><option value="">Adicionar a um projeto…</option>${available.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select>` : ''}
+        <button class="btn btn-sm" type="button" data-d="new-project">＋ Criar projeto com este estudo</button>
+      </div>
+
+      <h3 class="section-title">🔁 Revisão</h3>
+      ${review}
+
+      <h3 class="section-title">ℹ Informações</h3>
+      <dl class="info">
+        <dt>Salvo</dt><dd>${formatDate(it.createdAt)} (${relativeTime(it.createdAt)})</dd>
+        <dt>Última abertura</dt><dd>${it.openedAt ? relativeTime(it.openedAt) : '—'}</dd>
+        <dt>Estudado em</dt><dd>${it.studiedAt ? formatDate(it.studiedAt) : '—'}</dd>
+        <dt>Tempo de foco</dt><dd>${formatMinutes(it.timeSpentSec / 60) || '—'}</dd>
+        <dt>Fonte</dt><dd>${[it.source.author, it.source.siteName, it.source.domain].filter(Boolean).join(' · ') || '—'}</dd>
+        <dt>Conteúdo salvo</dt><dd>${[it.hasArticle ? 'texto' : '', it.hasTranscript ? 'transcrição' : ''].filter(Boolean).join(' e ') || 'nenhum'}</dd>
+      </dl>
+      <div class="danger-zone"><button class="btn btn-sm btn-danger" type="button" data-d="delete">🗑 Excluir item definitivamente</button></div>
+    </div>`);
+  chipsEditor(ctx.side.querySelector('#d-subs'), {
+    values: it.subcategories,
+    suggestions: subSuggestions(it.category),
+    onChange: (subs) => store.updateItem(ctx.id, { subcategories: subs }, 'details').then(() => renderHead(ctx)),
+  });
+}
+
+async function reclassify(ctx) {
+  const it = ctx.item();
+  const content = (await store.getContent(ctx.id)) || {};
+  const text = content.article?.text || (content.transcript?.segments || []).map((s) => s.t).join(' ');
+  const result = classify(
+    { title: it.title, url: it.url, description: it.description, channel: it.video ? it.source.author : '', content: text, siteName: it.source.siteName },
+    store.state.meta.categories,
+    store.state.meta.hints,
+  );
+  await store.updateItem(ctx.id, { category: result.category, subcategories: result.subcategories, categorySource: 'auto' }, 'details');
+  const cat = store.category(result.category);
+  toast(`Sugestão: ${cat.icon} ${cat.name}${result.subcategories.length ? ` › ${result.subcategories.join(', ')}` : ''}`, { type: 'ok' });
+  renderHead(ctx);
+  renderDetails(ctx);
+}
+
+async function onDetailsClick(ctx, event) {
+  const action = event.target.closest('[data-d]')?.dataset.d;
+  const statusButton = event.target.closest('#d-status [data-status]');
+  const unlink = event.target.closest('[data-unlink]')?.dataset.unlink;
+  const it = ctx.item();
+  if (statusButton) {
+    await store.setStatus(ctx.id, statusButton.dataset.status, 'details');
+    renderHead(ctx);
+    renderDetails(ctx);
+  } else if (unlink) {
+    await store.updateItem(ctx.id, { links: it.links.filter((l) => l !== unlink) }, 'details');
+    renderDetails(ctx);
+  } else if (action === 'copy-url') {
+    await copyText(it.url);
+    toast('Endereço copiado.');
+  } else if (action === 'reclassify') {
+    await reclassify(ctx);
+  } else if (action === 'link') {
+    const ids = await pickItems({ title: 'Ligar a outros estudos', exclude: new Set([it.id, ...it.links]), okLabel: 'Ligar' });
+    if (ids?.length) {
+      await store.updateItem(ctx.id, (cur) => ({ links: uniqueStrings([...cur.links, ...ids]) }), 'details');
+      renderDetails(ctx);
+      toast(`${ids.length} conexão(ões) criada(s). Veja no grafo.`, { type: 'ok' });
+    }
+  } else if (action === 'new-project') {
+    await createProjectFromItems([ctx.id], `Projeto: ${it.title}`.slice(0, 120));
+  } else if (action === 'reviewed') {
+    await store.markReviewed(ctx.id);
+    renderDetails(ctx);
+  } else if (action === 'cancel-review') {
+    await store.updateItem(ctx.id, { review: null }, 'details');
+    renderDetails(ctx);
+  } else if (action === 'schedule-review') {
+    await store.updateItem(ctx.id, (cur) => ({ review: nextReview({ ...cur, review: null }, store.settings()) }), 'details');
+    renderDetails(ctx);
+  } else if (action === 'delete') {
+    if (!(await confirmDialog('Excluir este item definitivamente? Notas, destaques e conteúdo salvo serão apagados.', { okLabel: 'Excluir', danger: true }))) return;
+    ctx.deleted = true;
+    await store.deleteItems([ctx.id]);
+    toast('Item excluído.');
+    location.hash = '#/biblioteca';
+  }
+}
+
+async function onDetailsChange(ctx, event) {
+  const el = event.target;
+  if (el.id === 'd-title' && el.value.trim()) await store.updateItem(ctx.id, { title: el.value.trim(), provisionalTitle: false }, 'details');
+  else if (el.id === 'd-type') {
+    await store.updateItem(ctx.id, { type: el.value }, 'details');
+    renderModeTabs(ctx);
+  } else if (el.id === 'd-minutes') {
+    const minutes = parseInt(el.value, 10);
+    await store.updateItem(ctx.id, { estimatedMinutes: minutes > 0 ? minutes : null }, 'details');
+  } else if (el.id === 'd-category') {
+    await store.setCategory(ctx.id, el.value, 'details');
+    toast('Categoria atualizada. Novos conteúdos desta fonte vão sugerir essa categoria.', { type: 'ok' });
+  } else if (el.id === 'd-important') {
+    await store.updateItem(ctx.id, { important: el.checked, triaged: true }, 'details');
+  } else if (el.id === 'd-project' && el.value) {
+    const project = store.getProject(el.value);
+    await store.updateProject(el.value, (p) => ({ itemIds: uniqueStrings([...p.itemIds, ctx.id]) }));
+    toast(`Adicionado ao projeto "${project.name}".`, { type: 'ok' });
+    renderDetails(ctx);
+  } else {
+    return;
+  }
+  renderHead(ctx);
+}
+
+// ---------- eventos ----------
+
+async function onSideClick(ctx, event) {
+  const t = event.target;
+  const tab = t.closest('[data-side]')?.dataset.side;
+  if (tab) {
+    setSide(ctx, tab);
+    return;
+  }
+  const md = t.closest('[data-md]')?.dataset.md;
+  if (md && ctx.editor) {
+    const el = ctx.editor.el;
+    if (el.hidden) setEditorMode(ctx, 'edit');
+    if (md === 'bold') editAt(el, wrap('**'));
+    else if (md === 'italic') editAt(el, wrap('_'));
+    else if (md === 'code') editAt(el, el.value.slice(el.selectionStart, el.selectionEnd).includes('\n') ? wrap('```\n', '\n```', 'código') : wrap('`', '`', 'código'));
+    else if (md === 'heading') prefixLines(el, '## ');
+    else if (md === 'list') prefixLines(el, '- ');
+    else if (md === 'task') prefixLines(el, '- [ ] ');
+    else if (md === 'quote') prefixLines(el, '> ');
+    else if (md === 'link') editAt(el, (selected, start) => ({ text: `[${selected || 'texto'}](https://)`, selectFrom: start + (selected || 'texto').length + 3, selectTo: start + (selected || 'texto').length + 11 }));
+    else if (md === 'stamp') insertStamp(ctx);
+    else if (md === 'wiki') {
+      const ids = await pickItems({ title: 'Ligar a outro estudo', exclude: new Set([ctx.id]), okLabel: 'Inserir link' });
+      if (ids?.length) {
+        insertText(el, ids.map((id) => `[[${id}|${store.getItem(id).title.replace(/[[\]|]/g, '')}]]`).join(' '));
+        await store.updateItem(ctx.id, (cur) => ({ links: uniqueStrings([...cur.links, ...ids]) }), ctx.editor.kind);
+      }
+    }
+    return;
+  }
+  const mode = t.closest('[data-md-mode]')?.dataset.mdMode;
+  if (mode) {
+    setEditorMode(ctx, mode);
+    return;
+  }
+  const seek = t.closest('.ts[data-seek]');
+  if (seek) {
+    const seconds = Number(seek.dataset.seek);
+    if (ctx.mode === 'video' && ctx.player) ctx.player.seek(seconds);
+    else if (ctx.item().video?.id) {
+      ctx.pendingSeek = seconds;
+      setMode(ctx, 'video');
+    }
+    return;
+  }
+  const ed = t.closest('[data-ed]');
+  if (ed?.dataset.ed === 'tldr') await runTldr(ctx.id, ed.dataset.provider);
+  else if (ed?.dataset.ed === 'copy-prompt') await copyTldrPrompt(ctx.id);
+  const hlButton = t.closest('[data-hl-act]');
+  if (hlButton) {
+    const id = hlButton.closest('[data-hl]').dataset.hl;
+    const highlight = ctx.item().highlights.find((h) => h.id === id);
+    if (!highlight) return;
+    const act = hlButton.dataset.hlAct;
+    if (act === 'go') goToHighlight(ctx, highlight);
+    else if (act === 'note') await appendToNotes(ctx, `> ${highlight.text.replace(/\s*\n+\s*/g, ' ')}`);
+    else if (act === 'rm') {
+      await store.updateItem(ctx.id, (cur) => ({ highlights: cur.highlights.filter((h) => h.id !== id) }), 'highlight');
+      renderHighlights(ctx);
+    }
+    return;
+  }
+  if (ctx.sideTab === 'details') await onDetailsClick(ctx, event);
+}
+
+async function onPaneClick(ctx, event) {
+  const t = event.target;
+  const modeSwitch = t.closest('[data-mode-switch]')?.dataset.modeSwitch;
+  if (modeSwitch) {
+    setMode(ctx, modeSwitch);
+    return;
+  }
+  const seg = t.closest('.seg');
+  if (seg && ctx.player && getSelection().isCollapsed) {
+    const block = ctx.blocks[Number(seg.dataset.i)];
+    if (block) ctx.player.seek(block.s);
+    return;
+  }
+  const pl = t.closest('[data-pl]')?.dataset.pl;
+  if (pl === 'back') ctx.player?.seek(Math.max(0, ctx.player.time - 10));
+  else if (pl === 'fwd') ctx.player?.seek(ctx.player.time + 10);
+  else if (pl === 'stamp') insertStamp(ctx);
+
+  const tr = t.closest('[data-tr]')?.dataset.tr;
+  if (tr === 'copy') {
+    if (!ctx.transcript) return;
+    await copyText(transcriptToText(ctx.transcript.segments, 60));
+    toast('Transcrição copiada.');
+  } else if (tr === 'paste') await pasteTranscript(ctx);
+  else if (tr === 'reload') await loadTranscript(ctx, { force: true });
+  else if (tr === 'capture') await captureTranscriptFromPage(ctx);
+
+  const rd = t.closest('[data-rd]')?.dataset.rd;
+  if (rd === 'smaller' || rd === 'bigger') {
+    const current = prefs.fontSize || store.settings().readerFontSize;
+    prefs.fontSize = Math.min(28, Math.max(13, current + (rd === 'bigger' ? 1 : -1)));
+    const body = ctx.pane.querySelector('#reader-body');
+    if (body) body.style.fontSize = `${prefs.fontSize}px`;
+    store.updateSettings({ readerFontSize: prefs.fontSize });
+  } else if (rd === 'reload') {
+    ctx.pane.innerHTML = '<div class="reader"><div class="state"><span class="spinner"></span> Baixando o texto do site…</div></div>';
+    try {
+      const article = await loadArticleForItem(ctx.id);
+      if (ctx.mode === 'reader') drawArticle(ctx, article);
+    } catch (e) {
+      if (ctx.mode === 'reader') showReaderError(ctx, e.message);
+    }
+  } else if (rd === 'paste') await pasteArticle(ctx);
+  else if (rd === 'done') await changeStatusWithFeedback(ctx.id, 'done');
+  else if (rd === 'tldr') await runTldr(ctx.id);
+  else if (rd === 'notes') setSide(ctx, 'notes');
+
+  const web = t.closest('[data-web]')?.dataset.web;
+  if (web === 'reload') {
+    const frame = ctx.pane.querySelector('#web-frame');
+    if (frame) frame.src = ctx.item().url;
+  } else if (web === 'open') await openOriginal(ctx.id);
+
+  const course = t.closest('[data-course]')?.dataset.course;
+  if (course === 'continue') {
+    await openOriginal(ctx.id);
+  } else if (course === 'paste') {
+    const text = await promptDialog({ title: 'Colar lista de aulas', label: 'Uma aula ou módulo por linha (numeração e marcadores são removidos).', multiline: true, okLabel: 'Adicionar aulas' });
+    const titles = String(text || '')
+      .split('\n')
+      .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)-]|\[[ xX]\])\s*/, '').trim())
+      .filter(Boolean);
+    if (titles.length) await updateLessons(ctx, (lessons) => [...lessons, ...titles.map((title) => ({ id: uid('lsn'), title, done: false }))]);
+  }
+  const lessonRm = t.closest('[data-lesson-rm]')?.dataset.lessonRm;
+  if (lessonRm) await updateLessons(ctx, (lessons) => lessons.filter((l) => l.id !== lessonRm));
+}
+
+async function onPaneChange(ctx, event) {
+  const el = event.target;
+  if (el.matches('[data-pl="rate"]')) ctx.player?.setRate(Number(el.value));
+  else if (el.id === 'tr-follow') prefs.follow = el.checked;
+  else if (el.id === 'tr-track') await loadTranscript(ctx, { force: true, trackKey: el.value });
+  else if (el.matches('[data-lesson]')) await updateLessons(ctx, (lessons) => lessons.map((l) => (l.id === el.dataset.lesson ? { ...l, done: el.checked } : l)));
+  else if (el.matches('[data-course="manual"]')) {
+    await store.updateItem(ctx.id, (cur) => ({ progress: { ...cur.progress, percent: Number(el.value) }, ...(cur.status === 'todo' && Number(el.value) > 0 ? { status: 'doing', triaged: true } : {}) }), 'course');
+  }
+}
+
+async function onSelectionAction(ctx, action, text, zone) {
+  if (action === 'highlight') {
+    await store.updateItem(ctx.id, (cur) => ({ highlights: [...cur.highlights, { id: uid('hl'), text, source: zone, createdAt: Date.now() }] }), 'highlight');
+    toast('🖍 Destaque salvo.', { type: 'ok' });
+  } else if (action === 'note') {
+    let stamp = '';
+    if (zone === 'transcript') {
+      const node = getSelection()?.anchorNode;
+      const seg = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.seg');
+      if (seg) stamp = ` [${seg.dataset.ts}]`;
+    }
+    await appendToNotes(ctx, `> ${text.replace(/\s*\n+\s*/g, ' ')}${stamp}`);
+  } else if (action === 'ai') {
+    await runTldr(ctx.id, store.settings().aiProvider, { selection: text });
+  } else if (action === 'copy') {
+    await copyText(text);
+    toast('Copiado.');
+  }
+}
+
+function onStoreChange(ctx, change) {
+  if (ctx.deleted) return;
+  const it = ctx.item();
+  if (!it) {
+    if (change.items.includes(ctx.id)) {
+      toast('Este item foi excluído.');
+      location.hash = '#/biblioteca';
+    }
+    return;
+  }
+  if (change.items.includes(ctx.id) || change.meta) {
+    renderHead(ctx);
+    renderSideTabs(ctx);
+    if (change.origin === 'highlight') {
+      reapplyHighlights(ctx);
+      if (ctx.sideTab === 'highlights') renderHighlights(ctx);
+    }
+    const editing = ctx.side.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName);
+    if (!QUIET_ORIGINS.has(change.origin) && change.origin !== 'highlight' && !editing) renderSide(ctx);
+  }
+  if (change.contents.includes(ctx.id)) {
+    if (ctx.mode === 'video' && it.video?.id && !ctx.blocks.length) loadTranscript(ctx);
+    if (ctx.mode === 'reader' && !ctx.pane.querySelector('#reader-body')) renderReader(ctx);
+  }
+}
+
+// ---------- montagem ----------
+
+export function render(view, route) {
+  const id = route.id;
+  if (!store.getItem(id)) {
+    view.innerHTML = String(
+      emptyState({
+        icon: '🔎',
+        title: 'Item não encontrado',
+        text: 'Ele pode ter sido excluído, ou o link veio de outra máquina antes da importação.',
+        actions: html`<a class="btn" href="#/biblioteca">Voltar para a biblioteca</a>`,
+      }),
+    );
+    return () => {};
+  }
+  const ctx = {
+    id,
+    view,
+    item: () => store.getItem(id),
+    mode: null,
+    player: null,
+    transcript: null,
+    blocks: [],
+    currentBlock: -1,
+    lastUserScroll: 0,
+    nearEndPrompted: false,
+    pendingSeek: null,
+    sideTab: 'notes',
+    editor: null,
+  };
+  store.updateItem(id, { openedAt: Date.now() }, 'open');
+  if (ctx.item().provisionalTitle && !ctx.item().video) loadLinkMetadata(id).catch(() => {});
+
+  view.innerHTML = String(html`
+    <div class="study">
+      <header class="study-head" id="head"></header>
+      <div class="study-body">
+        <section class="study-main">
+          <nav class="tabs" id="mode-tabs"></nav>
+          <div class="study-pane" id="pane"></div>
+        </section>
+        <aside class="study-side">
+          <nav class="tabs" id="side-tabs"></nav>
+          <div class="side-pane" id="side"></div>
+        </aside>
+      </div>
+    </div>`);
+  ctx.pane = view.querySelector('#pane');
+  ctx.side = view.querySelector('#side');
+
+  renderHead(ctx);
+  setMode(ctx, defaultMode(ctx.item()));
+  setSide(ctx, route.params.get('tab') || prefs.side);
+
+  const head = view.querySelector('#head');
+  const modeTabs = view.querySelector('#mode-tabs');
+  const sideTabs = view.querySelector('#side-tabs');
+  head.addEventListener('click', (e) => onHeadClick(ctx, e));
+  modeTabs.addEventListener('click', (e) => {
+    const mode = e.target.closest('[data-mode]')?.dataset.mode;
+    if (mode && mode !== ctx.mode) setMode(ctx, mode);
+  });
+  sideTabs.addEventListener('click', (e) => onSideClick(ctx, e));
+  ctx.side.addEventListener('click', (e) => onSideClick(ctx, e));
+  ctx.side.addEventListener('change', (e) => ctx.sideTab === 'details' && onDetailsChange(ctx, e));
+  ctx.pane.addEventListener('click', (e) => onPaneClick(ctx, e));
+  ctx.pane.addEventListener('change', (e) => onPaneChange(ctx, e));
+  ctx.pane.addEventListener('input', (e) => {
+    if (e.target.id === 'tr-search') filterTranscript(ctx, e.target.value);
+    if (e.target.matches('[data-course="manual"]')) {
+      const label = ctx.pane.querySelector('#manual-pct');
+      if (label) label.textContent = `${e.target.value}%`;
+    }
+  });
+  ctx.pane.addEventListener('submit', async (e) => {
+    if (!e.target.matches('[data-course="add-form"]')) return;
+    e.preventDefault();
+    const input = ctx.pane.querySelector('#lesson-new');
+    const title = input.value.trim();
+    if (title) await updateLessons(ctx, (lessons) => [...lessons, { id: uid('lsn'), title, done: false }]);
+    ctx.pane.querySelector('#lesson-new')?.focus();
+  });
+  const markUserScroll = (e) => {
+    if (e.target.closest?.('#tr-body')) ctx.lastUserScroll = Date.now();
+  };
+  ctx.pane.addEventListener('wheel', markUserScroll, { passive: true });
+  ctx.pane.addEventListener('touchmove', markUserScroll, { passive: true });
+  ctx.pane.addEventListener('scroll', throttle(() => saveReadProgress(ctx), 1500));
+
+  setSelectionHandler({
+    zoneFor: (node) => {
+      const el = node?.nodeType === 1 ? node : node?.parentElement;
+      if (el?.closest('#reader-body')) return 'article';
+      if (el?.closest('#tr-body')) return 'transcript';
+      return null;
+    },
+    onAction: (action, text, zone) => onSelectionAction(ctx, action, text, zone),
+  });
+
+  const unsubscribe = store.subscribe((change) => onStoreChange(ctx, change));
+  const unfocus = onFocusChange(() => renderHead(ctx));
+
+  return () => {
+    ctx.editor?.save.flush();
+    savePlayerProgress(ctx, true);
+    if (ctx.mode === 'reader') saveReadProgress(ctx);
+    ctx.player?.destroy();
+    clearHighlights();
+    setSelectionHandler(null);
+    unsubscribe();
+    unfocus();
+  };
+}

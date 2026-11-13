@@ -1,0 +1,243 @@
+import { classify, detectType, estimateMinutes, cleanTitle } from './classifier.js';
+import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, decodeHtmlEntities } from './util.js';
+import { createItem } from './db.js';
+import { fetchTranscript, fetchVideoInfo, preferredLangs } from './youtube.js';
+
+const BLOCKED = /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/;
+const EXTRACT_TIMEOUT_MS = 15000;
+
+export const canCapture = (url) => isHttpUrl(url) && !BLOCKED.test(url);
+
+const withTimeout = (promise, ms) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('A página demorou demais para responder.')), ms))]);
+
+// Executada no mundo MAIN da aba do YouTube: o player conhece o vídeo atual mesmo após navegação interna.
+function readYouTubePlayer() {
+  const player = document.getElementById('movie_player');
+  const response = player?.getPlayerResponse?.() || window.ytInitialPlayerResponse;
+  const details = response?.videoDetails;
+  if (!details) return null;
+  return {
+    videoId: details.videoId,
+    title: details.title || '',
+    channel: details.author || '',
+    durationSec: Number(details.lengthSeconds) || 0,
+    description: String(details.shortDescription || '').slice(0, 5000),
+    keywords: (details.keywords || []).slice(0, 30),
+    currentTime: Number(player?.getCurrentTime?.()) || 0,
+  };
+}
+
+export async function extractFromTab(tab) {
+  const result = { url: tab.url || '', title: tab.title || '' };
+  if (!canCapture(result.url) || tab.discarded) return result;
+  const target = { tabId: tab.id };
+  try {
+    await withTimeout(
+      (async () => {
+        await chrome.scripting.executeScript({ target, files: ['lib/vendor/readability/Readability.js', 'content/extract.js'] });
+        const [res] = await chrome.scripting.executeScript({ target, func: () => globalThis.__estudotecaExtract?.() });
+        if (res?.result) Object.assign(result, res.result);
+      })(),
+      EXTRACT_TIMEOUT_MS,
+    );
+  } catch (error) {
+    result.error = String(error?.message || error);
+  }
+  if (parseYouTubeUrl(result.url)?.videoId) {
+    try {
+      const [res] = await chrome.scripting.executeScript({ target, world: 'MAIN', func: readYouTubePlayer });
+      result.player = res?.result || null;
+    } catch {
+      // aba sem player acessível
+    }
+  }
+  return result;
+}
+
+/** Monta o item (já classificado) e o conteúdo pesado a partir do que foi extraído da aba. */
+export function buildFromExtraction(ex, meta, { asPlaylist = false } = {}) {
+  const yt = parseYouTubeUrl(ex.url);
+  const player = ex.player && yt?.videoId && ex.player.videoId === yt.videoId ? ex.player : null;
+  const playlist = asPlaylist && yt?.playlistId;
+  const article = yt ? null : ex.article || null;
+  const siteName = ex.meta?.siteName || article?.siteName || '';
+  const url = playlist ? `https://www.youtube.com/playlist?list=${yt.playlistId}` : ex.url;
+  const type = playlist ? 'course' : detectType(url, { ogType: ex.meta?.type, ldTypes: ex.ldTypes, contentType: ex.contentType });
+  const title = playlist
+    ? ex.youtube?.playlistTitle || cleanTitle(ex.title)
+    : player?.title || cleanTitle(ex.meta?.ogTitle || ex.title || article?.title || url, siteName);
+  const description = playlist ? '' : player?.description || ex.youtube?.description || ex.meta?.description || article?.excerpt || '';
+  const channel = player?.channel || ex.youtube?.channel || '';
+  const durationSec = playlist ? 0 : player?.durationSec || Math.round(ex.youtube?.duration || 0) || parseIsoDuration(ex.meta?.duration);
+  const words = article ? wordCount(article.text) : 0;
+  const tags = uniqueStrings([...(player?.keywords || []), ...String(ex.meta?.keywords || '').split(',')]).slice(0, 30);
+  const classification = classify(
+    { title, url, description, tags, headings: ex.headings, channel, content: article?.text || '', siteName },
+    meta.categories,
+    meta.hints,
+  );
+  const position = player?.currentTime || ex.youtube?.currentTime || 0;
+
+  const item = createItem({
+    url,
+    title,
+    description,
+    type,
+    category: classification.category,
+    subcategories: classification.subcategories,
+    categorySource: 'auto',
+    estimatedMinutes: estimateMinutes({ durationSec, wordCount: words }),
+    thumbnail: yt?.videoId && !playlist ? `https://i.ytimg.com/vi/${yt.videoId}/hqdefault.jpg` : ex.meta?.image || '',
+    source: { siteName: yt ? 'YouTube' : siteName, author: channel || article?.byline || ex.meta?.author || '' },
+    video: yt ? { platform: 'youtube', id: playlist ? null : yt.videoId, playlistId: yt.playlistId, durationSec } : null,
+    progress: !playlist && durationSec && position > 30 ? { position: Math.floor(position), percent: Math.min(100, (position / durationSec) * 100) } : undefined,
+    hasArticle: !!article,
+  });
+  const content = article
+    ? {
+        article: {
+          html: article.html,
+          text: article.text,
+          title: article.title,
+          byline: article.byline,
+          siteName: article.siteName,
+          lang: article.lang,
+          wordCount: words,
+          source: 'tab',
+          fetchedAt: Date.now(),
+        },
+      }
+    : null;
+  return { item, content, classification, selection: ex.selection || '', playlistId: yt?.videoId ? yt.playlistId : null };
+}
+
+export async function captureTab(tab, meta, options) {
+  return buildFromExtraction(await extractFromTab(tab), meta, options);
+}
+
+/** Item mínimo para links salvos sem abrir a página (menu de contexto, abas descarregadas). */
+export function buildFromLink(url, title, meta) {
+  const yt = parseYouTubeUrl(url);
+  const provisional = !title || title === url || /^https?:\/\//.test(title);
+  const cleanName = provisional ? titleFromUrl(url) : cleanTitle(title);
+  const classification = classify({ title: provisional ? '' : cleanName, url }, meta.categories, meta.hints);
+  return createItem({
+    url,
+    title: cleanName,
+    provisionalTitle: provisional,
+    type: detectType(url),
+    category: classification.category,
+    subcategories: classification.subcategories,
+    categorySource: 'auto',
+    thumbnail: yt?.videoId ? `https://i.ytimg.com/vi/${yt.videoId}/hqdefault.jpg` : '',
+    source: { siteName: yt ? 'YouTube' : '' },
+    video: yt ? { platform: 'youtube', id: yt.videoId, playlistId: yt.playlistId, durationSec: 0 } : null,
+  });
+}
+
+function metaContent(html, name) {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    const key = (tag.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i) || [])[1];
+    if (key?.toLowerCase() !== name) continue;
+    const content = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    if (content) return decodeHtmlEntities(content[1] ?? content[2] ?? '').replace(/\s+/g, ' ').trim();
+  }
+  return '';
+}
+
+/** Lê título, descrição e imagem da página por regex (funciona também no service worker, que não tem DOMParser). */
+export async function fetchLinkMetadata(url) {
+  const res = await fetch(url, { credentials: 'include', redirect: 'follow' });
+  if (!res.ok || !/html/i.test(res.headers.get('content-type') || '')) return null;
+  const html = (await res.text()).slice(0, 800000);
+  const rawTitle = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+  const image = metaContent(html, 'og:image');
+  let absoluteImage = '';
+  try {
+    absoluteImage = image ? new URL(image, res.url || url).href : '';
+  } catch {
+    absoluteImage = '';
+  }
+  return {
+    title: metaContent(html, 'og:title') || metaContent(html, 'twitter:title') || decodeHtmlEntities(rawTitle).replace(/\s+/g, ' ').trim(),
+    description: metaContent(html, 'og:description') || metaContent(html, 'description'),
+    image: absoluteImage,
+    siteName: metaContent(html, 'og:site_name'),
+    keywords: metaContent(html, 'keywords'),
+  };
+}
+
+/** Patch com os metadados da página; reclassifica se a categoria ainda for automática e fraca. */
+export function linkMetadataPatch(item, page, meta) {
+  if (!page) return {};
+  const patch = {};
+  if (item.provisionalTitle && page.title) {
+    patch.title = cleanTitle(page.title, page.siteName);
+    patch.provisionalTitle = false;
+  }
+  if (!item.description && page.description) patch.description = page.description.slice(0, 5000);
+  if (!item.thumbnail && isHttpUrl(page.image)) patch.thumbnail = page.image;
+  if (!item.source.siteName && page.siteName) patch.source = { ...item.source, siteName: page.siteName };
+  if (item.categorySource === 'auto' && (item.category === 'outros' || !item.subcategories.length)) {
+    const c = classify(
+      { title: patch.title || item.title, url: item.url, description: page.description, tags: page.keywords ? page.keywords.split(',') : [], siteName: page.siteName },
+      meta.categories,
+      meta.hints,
+    );
+    patch.category = c.category;
+    patch.subcategories = uniqueStrings([...item.subcategories, ...c.subcategories]);
+  }
+  return patch;
+}
+
+/**
+ * Completa um vídeo do YouTube com metadados e transcrição. Devolve { itemPatch, contentPatch, error }.
+ * Se o item ainda estiver em "Outros", reclassifica usando o texto da transcrição.
+ */
+export async function enrichYouTubeItem(item, meta, trackKey = '') {
+  const itemPatch = {};
+  let contentPatch = null;
+  let info = null;
+  let error = '';
+  try {
+    const result = await fetchTranscript(item.video.id, preferredLangs(meta.settings), trackKey);
+    info = result.info;
+    contentPatch = { transcript: result.transcript };
+    itemPatch.hasTranscript = true;
+  } catch (e) {
+    error = e.message;
+    info = e.info || null;
+    if (!info) {
+      try {
+        info = await fetchVideoInfo(item.video.id);
+      } catch {
+        // sem metadados: mantém o que já existe
+      }
+    }
+  }
+  if (info) {
+    const looksLikeUrl = item.provisionalTitle || !item.title || item.title === item.url || /^https?:\/\//.test(item.title);
+    if (looksLikeUrl && info.title) {
+      itemPatch.title = info.title;
+      itemPatch.provisionalTitle = false;
+    }
+    if (!item.description && info.description) itemPatch.description = info.description.slice(0, 5000);
+    if (!item.source.author && info.channel) itemPatch.source = { ...item.source, siteName: 'YouTube', author: info.channel };
+    if (info.durationSec && !item.video.durationSec) itemPatch.video = { ...item.video, durationSec: info.durationSec };
+    if (info.durationSec && !item.estimatedMinutes) itemPatch.estimatedMinutes = estimateMinutes({ durationSec: info.durationSec });
+    if (item.categorySource === 'auto' && (item.category === 'outros' || looksLikeUrl)) {
+      const transcriptText = contentPatch?.transcript.segments.map((s) => s.t).join(' ') || '';
+      const classification = classify(
+        { title: itemPatch.title || item.title, url: item.url, description: info.description, tags: info.keywords, channel: info.channel, content: transcriptText },
+        meta.categories,
+        meta.hints,
+      );
+      itemPatch.category = classification.category;
+      itemPatch.subcategories = uniqueStrings([...item.subcategories, ...classification.subcategories]);
+    }
+  }
+  return { itemPatch, contentPatch, error };
+}
+
+export const isEnrichableVideo = (item) => item.video?.platform === 'youtube' && !!item.video.id && !item.hasTranscript;

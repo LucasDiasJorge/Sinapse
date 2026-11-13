@@ -1,0 +1,209 @@
+import { escapeHtml, parseClock } from './util.js';
+
+const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})\s*([\w#+.-]*)\s*$/;
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HR_RE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+const QUOTE_RE = /^\s{0,3}>/;
+const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+function safeLink(url, { image = false } = {}) {
+  const value = String(url || '').trim();
+  if (/^(https?:|mailto:)/i.test(value)) return value;
+  if (!image && value.startsWith('#/')) return value;
+  if (image && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value)) return value;
+  return '';
+}
+
+function formatEmphasis(s) {
+  return s
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(?=\S)([\s\S]*?\S)__/g, '<strong>$1</strong>')
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
+    .replace(/==(?=\S)([\s\S]*?\S)==/g, '<mark>$1</mark>')
+    .replace(/(^|[^*\w])\*(?=\S)([^*]*?\S)\*(?!\w)/g, '$1<em>$2</em>')
+    .replace(/(^|[^_\w])_(?=\S)([^_]*?\S)_(?!\w)/g, '$1<em>$2</em>');
+}
+
+function inline(text, opts) {
+  const tokens = [];
+  const stash = (html) => `\u0000${tokens.push(html) - 1}\u0000`;
+  let s = String(text);
+  s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, ticks, code) => stash(`<code>${escapeHtml(code.trim())}</code>`));
+  s = s.replace(/\\([\\`*_{}[\]()#+\-.!|~>=])/g, (_, ch) => stash(escapeHtml(ch)));
+  s = s.replace(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, alt, url, title) => {
+    const safe = safeLink(url, { image: true });
+    if (!safe) return all;
+    return stash(`<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" referrerpolicy="no-referrer">`);
+  });
+  s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (all, target, label) => {
+    const resolved = opts.resolveWiki?.(target.trim());
+    if (resolved) return stash(`<a href="#/item/${encodeURIComponent(resolved.id)}" class="wikilink">${escapeHtml((label || resolved.title).trim())}</a>`);
+    return stash(`<span class="wikilink missing" title="Item não encontrado">${escapeHtml((label || target).trim())}</span>`);
+  });
+  s = s.replace(/\[([^\]]+)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, label, url) => {
+    const safe = safeLink(url);
+    if (!safe) return all;
+    const external = !safe.startsWith('#/');
+    return stash(`<a href="${escapeHtml(safe)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${formatEmphasis(escapeHtml(label))}</a>`);
+  });
+  if (opts.timestamps) {
+    s = s.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, (all, clock) => {
+      const seconds = parseClock(clock);
+      return Number.isFinite(seconds) ? stash(`<button type="button" class="ts" data-seek="${seconds}" title="Ir para ${clock} no vídeo">${clock}</button>`) : all;
+    });
+  }
+  s = s.replace(/<(https?:\/\/[^\s>]+)>/g, (all, url) => stash(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`));
+  s = s.replace(/\bhttps?:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/g, (url) => stash(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`));
+  s = formatEmphasis(escapeHtml(s));
+  return s.replace(/\u0000(\d+)\u0000/g, (_, n) => tokens[Number(n)]);
+}
+
+function splitRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').map((c) => c.trim());
+}
+
+function isTableStart(lines, i) {
+  return lines[i].includes('|') && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1]);
+}
+
+function isBlockStart(lines, i) {
+  const line = lines[i];
+  return FENCE_RE.test(line) || HEADING_RE.test(line) || HR_RE.test(line) || QUOTE_RE.test(line) || LIST_RE.test(line) || isTableStart(lines, i);
+}
+
+function renderTable(lines, start, opts) {
+  const header = splitRow(lines[start]);
+  const aligns = splitRow(lines[start + 1]).map((c) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : ''));
+  let i = start + 2;
+  const rows = [];
+  while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(splitRow(lines[i++]));
+  const cell = (tag, text, idx) => `<${tag}${aligns[idx] ? ` class="align-${aligns[idx]}"` : ''}>${inline(text || '', opts)}</${tag}>`;
+  const head = `<thead><tr>${header.map((c, idx) => cell('th', c, idx)).join('')}</tr></thead>`;
+  const body = rows.map((r) => `<tr>${header.map((_, idx) => cell('td', r[idx], idx)).join('')}</tr>`).join('');
+  return { html: `<div class="table-wrap"><table>${head}<tbody>${body}</tbody></table></div>`, next: i };
+}
+
+function renderList(lines, start, opts) {
+  const items = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && LIST_RE.test(lines[j])) {
+        i = j;
+        continue;
+      }
+      break;
+    }
+    const m = line.match(LIST_RE);
+    if (m) {
+      items.push({ indent: m[1].replace(/\t/g, '    ').length, ordered: /\d/.test(m[2]), start: parseInt(m[2], 10) || 1, text: m[3] });
+      i++;
+    } else if (/^\s+\S/.test(line) && items.length && !isBlockStart(lines, i)) {
+      items[items.length - 1].text += `\n${line.trim()}`;
+      i++;
+    } else {
+      break;
+    }
+  }
+
+  let html = '';
+  const stack = [];
+  for (const item of items) {
+    while (stack.length && item.indent < stack[stack.length - 1].indent) html += `</li></${stack.pop().tag}>`;
+    const tag = item.ordered ? 'ol' : 'ul';
+    if (stack.length && item.indent === stack[stack.length - 1].indent && stack[stack.length - 1].tag !== tag) {
+      html += `</li></${stack.pop().tag}>`;
+    }
+    const top = stack[stack.length - 1];
+    if (!top || item.indent > top.indent) {
+      html += `<${tag}${item.ordered && item.start !== 1 ? ` start="${item.start}"` : ''}>`;
+      stack.push({ indent: item.indent, tag });
+    } else {
+      html += '</li>';
+    }
+    const task = item.text.match(/^\[([ xX])\]\s+([\s\S]*)$/);
+    const body = (task ? task[2] : item.text).split('\n').map((l) => inline(l, opts)).join('<br>');
+    html += task
+      ? `<li class="task"><input type="checkbox" disabled${task[1] !== ' ' ? ' checked' : ''}> ${body}`
+      : `<li>${body}`;
+  }
+  while (stack.length) html += `</li></${stack.pop().tag}>`;
+  return { html, next: i };
+}
+
+function renderBlocks(lines, opts) {
+  let html = '';
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+    let m = line.match(FENCE_RE);
+    if (m) {
+      const fence = m[1];
+      const lang = m[2];
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) buf.push(lines[i++]);
+      i++;
+      html += `<pre><code${lang ? ` class="language-${escapeHtml(lang)}"` : ''}>${escapeHtml(buf.join('\n'))}</code></pre>`;
+      continue;
+    }
+    if ((m = line.match(HEADING_RE))) {
+      const level = m[1].length;
+      html += `<h${level}>${inline(m[2], opts)}</h${level}>`;
+      i++;
+      continue;
+    }
+    if (HR_RE.test(line)) {
+      html += '<hr>';
+      i++;
+      continue;
+    }
+    if (QUOTE_RE.test(line)) {
+      const buf = [];
+      while (i < lines.length && QUOTE_RE.test(lines[i])) buf.push(lines[i++].replace(/^\s{0,3}>\s?/, ''));
+      html += `<blockquote>${renderBlocks(buf, opts)}</blockquote>`;
+      continue;
+    }
+    if (LIST_RE.test(line)) {
+      const res = renderList(lines, i, opts);
+      html += res.html;
+      i = res.next;
+      continue;
+    }
+    if (isTableStart(lines, i)) {
+      const res = renderTable(lines, i, opts);
+      html += res.html;
+      i = res.next;
+      continue;
+    }
+    const buf = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() && !isBlockStart(lines, i)) buf.push(lines[i++]);
+    html += `<p>${buf.map((l) => inline(l.trim(), opts)).join('<br>')}</p>`;
+  }
+  return html;
+}
+
+/**
+ * Markdown → HTML seguro (todo texto é escapado; links só http(s), mailto e rotas internas #/).
+ * opts.resolveWiki(alvo) → { id, title } | null resolve [[id]] e [[Título]]; opts.timestamps transforma [12:34] em botões.
+ */
+export function renderMarkdown(source, opts = {}) {
+  return renderBlocks(String(source || '').replace(/\r\n?/g, '\n').split('\n'), opts);
+}
+
+/** Alvos de [[links]] citados no texto (ids ou títulos), para desenhar conexões no grafo. */
+export function wikiTargets(source) {
+  return [...String(source || '').matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)].map((m) => m[1].trim());
+}
