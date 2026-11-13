@@ -4,7 +4,7 @@ import { categoryChip, statusBadge, progressBar, emptyState } from '../component
 import { STATUSES, TYPES, typeById } from '../../lib/taxonomy.js';
 import { renderMarkdown } from '../../lib/markdown.js';
 import { sanitizeHtml } from '../../lib/sanitize.js';
-import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce, throttle, uid, uniqueStrings, isHttpUrl, normalizeText, escapeHtml, wordCount } from '../../lib/util.js';
+import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce, throttle, uid, uniqueStrings, isHttpUrl, normalizeText, escapeHtml, wordCount, formatBytes, looksLikePdf, pdfUrlOf } from '../../lib/util.js';
 import { parsePastedTranscript } from '../../lib/youtube.js';
 import { classify } from '../../lib/classifier.js';
 import { transcriptToText } from '../../lib/prompt.js';
@@ -13,17 +13,21 @@ import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
 import { applyHighlights, flashText, clearHighlights, setSelectionHandler } from '../highlight.js';
 import { startFocus, isFocusing, stopFocus, onFocusChange } from '../focus.js';
 import { toast, confirmDialog, promptDialog, pickItems, chipsEditor } from '../ui.js';
-import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, looksLikePdf, openOriginal, changeStatusWithFeedback, createProjectFromItems } from '../actions.js';
+import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, openOriginal, changeStatusWithFeedback, createProjectFromItems, isPdfItem, isMediaItem, savePdfFromUrl } from '../actions.js';
+import { extraModes, extraDefaultMode, isExtraMode, renderExtraMode, leaveExtraMode, onExtraPaneClick, onExtraPaneChange, onTopicSubmit, goToPdfPage } from './item-extra.js';
+import { renderMaterialsTab, handleMaterialClick, handleMaterialChange, toggleTiredItem } from '../materials.js';
 
 // Preferências da sessão (sobrevivem à troca de item).
 const prefs = { side: 'notes', notesMode: 'edit', summaryMode: 'preview', follow: true, fontSize: null };
-const QUIET_ORIGINS = new Set(['notes', 'summary', 'player', 'scroll', 'open', 'focus', 'details', 'course', 'settings', 'hints']);
+const QUIET_ORIGINS = new Set(['notes', 'summary', 'player', 'scroll', 'open', 'focus', 'details', 'course', 'settings', 'hints', 'tired', 'pdfpage', 'materials-seen']);
 const SIDE_TABS = [
   ['notes', '📝 Notas'],
   ['summary', '✨ Resumo IA'],
+  ['materials', '🧠 Materiais'],
   ['highlights', '🖍 Destaques'],
   ['details', '⚙ Detalhes'],
 ];
+const hasTimeline = (it) => !!it.video?.id || isMediaItem(it);
 
 // ---------- cabeçalho ----------
 
@@ -38,8 +42,9 @@ function renderHead(ctx) {
       <div class="row row-wrap small">
         ${categoryChip(it.category)}
         ${it.subcategories.slice(0, 4).map((s) => html`<a class="chip" href="#/biblioteca?sub=${encodeURIComponent(s)}">${s}</a>`)}
-        <span class="muted">${type.icon} ${type.label}${it.estimatedMinutes ? ` · ${formatMinutes(it.estimatedMinutes)}` : ''} · ${it.source.author || it.source.siteName || hostOf(it.url)}</span>
+        <span class="muted">${[`${type.icon} ${type.label}`, it.estimatedMinutes ? formatMinutes(it.estimatedMinutes) : '', it.source.author || it.source.siteName || hostOf(it.url)].filter(Boolean).join(' · ')}</span>
         ${statusBadge(it.status)}
+        ${it.tired ? html`<span class="badge badge-tired" title="Aparece em Dias cansados">⚡ Dia cansado</span>` : ''}
       </div>
       <h1 title="${it.title}">${it.important ? html`<span class="star">★</span> ` : ''}${it.title}</h1>
       ${progressBar(it.progress.percent)}
@@ -48,6 +53,7 @@ function renderHead(ctx) {
       <button class="btn btn-sm is-done${it.status === 'done' ? ' is-on' : ''}" type="button" data-head="done">✓ Estudado</button>
       <button class="btn btn-sm is-star${it.important ? ' is-on' : ''}" type="button" data-head="important">★ Importante</button>
       <button class="btn btn-sm is-discard${it.status === 'discarded' ? ' is-on' : ''}" type="button" data-head="discard">🗑 Descartável</button>
+      <button class="btn btn-sm is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="Associar aos dias cansados (aparece na lista de até 15 min)">⚡</button>
       <span class="divider"></span>
       <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="claude" title="Abre o Claude com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR Claude</button>
       <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="chatgpt" title="Abre o ChatGPT com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR ChatGPT</button>
@@ -63,6 +69,7 @@ async function onHeadClick(ctx, event) {
   if (action === 'done') await changeStatusWithFeedback(ctx.id, 'done');
   else if (action === 'discard') await changeStatusWithFeedback(ctx.id, 'discarded');
   else if (action === 'important') await store.toggleImportant(ctx.id);
+  else if (action === 'tired') await toggleTiredItem(ctx.id);
   else if (action === 'tldr') await runTldr(ctx.id, button.dataset.provider);
   else if (action === 'focus') (isFocusing(ctx.id) ? stopFocus : startFocus)(ctx.id);
   else if (action === 'original') await openOriginal(ctx.id);
@@ -71,20 +78,22 @@ async function onHeadClick(ctx, event) {
 // ---------- modos do conteúdo ----------
 
 function modesFor(it) {
-  const modes = [];
+  const modes = extraModes(it);
   if (it.video?.id) modes.push(['video', '🎬 Vídeo + transcrição']);
   else if (it.video?.playlistId) modes.push(['video', '▶ Playlist']);
   if (it.type === 'course') modes.push(['course', '🎓 Progresso do curso']);
-  if (!it.video) modes.push(['reader', '📖 Leitura']);
+  if (!it.video && !it.file && it.type !== 'topic') modes.push(['reader', '📖 Leitura']);
   if (isHttpUrl(it.url)) modes.push(['web', '🌐 Página original']);
   return modes;
 }
 
 function defaultMode(it) {
+  const extra = extraDefaultMode(it);
+  if (extra) return extra;
   if (it.video) return 'video';
   if (it.type === 'course') return 'course';
   if ((looksLikePdf(it.url) && !it.hasArticle) || it.type === 'podcast') return 'web';
-  return 'reader';
+  return modesFor(it).some(([id]) => id === 'reader') ? 'reader' : modesFor(it)[0]?.[0] || 'reader';
 }
 
 function renderModeTabs(ctx) {
@@ -95,7 +104,9 @@ function renderModeTabs(ctx) {
 }
 
 function setMode(ctx, mode) {
+  ctx.modeToken++;
   savePlayerProgress(ctx, true);
+  leaveExtraMode(ctx);
   ctx.player?.destroy();
   ctx.player = null;
   ctx.blocks = [];
@@ -105,7 +116,8 @@ function setMode(ctx, mode) {
   renderModeTabs(ctx);
   ctx.pane.scrollTop = 0;
   ctx.pane.className = `study-pane mode-${mode}`;
-  if (mode === 'video') renderVideo(ctx);
+  if (isExtraMode(mode)) renderExtraMode(ctx, mode);
+  else if (mode === 'video') renderVideo(ctx);
   else if (mode === 'course') renderCourse(ctx);
   else if (mode === 'web') renderWeb(ctx);
   else renderReader(ctx);
@@ -503,6 +515,7 @@ function renderWeb(ctx) {
       <div class="reader-bar">
         <span class="small muted">🌐 Página original embutida. Sites que exigem login ou bloqueiam scripts podem não funcionar aqui.</span>
         <span class="spacer"></span>
+        ${pdfUrlOf(it.url) && !it.file ? html`<button class="btn btn-sm btn-primary" type="button" data-web="save-pdf" title="Baixa o PDF para ler offline, extrair o texto (TL;DR do conteúdo inteiro) e enviar ao Gemini Notebook">📥 Guardar o PDF</button>` : ''}
         <button class="btn btn-sm" type="button" data-web="reload">↻ Recarregar</button>
         <button class="btn btn-sm" type="button" data-web="open">↗ Abrir em nova aba</button>
       </div>
@@ -578,7 +591,8 @@ async function updateLessons(ctx, mutate) {
 function renderSideTabs(ctx) {
   const it = ctx.item();
   ctx.view.querySelector('#side-tabs').innerHTML = String(html`${SIDE_TABS.map(([id, label]) => {
-    const count = id === 'highlights' && it.highlights.length ? ` (${it.highlights.length})` : '';
+    const total = id === 'highlights' ? it.highlights.length : id === 'materials' ? it.materials.length : 0;
+    const count = total ? ` (${total})` : '';
     return html`<button type="button" class="tab${ctx.sideTab === id ? ' is-on' : ''}" data-side="${id}">${label}${count}</button>`;
   })}`);
 }
@@ -596,6 +610,7 @@ function renderSide(ctx) {
   ctx.editor?.save.flush();
   ctx.editor = null;
   if (ctx.sideTab === 'summary') renderEditor(ctx, 'summary');
+  else if (ctx.sideTab === 'materials') renderMaterialsTab(ctx.side, ctx.id);
   else if (ctx.sideTab === 'highlights') renderHighlights(ctx);
   else if (ctx.sideTab === 'details') renderDetails(ctx);
   else renderEditor(ctx, 'notes');
@@ -628,6 +643,7 @@ function renderEditor(ctx, kind) {
             <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="chatgpt">✨ ChatGPT</button>
             <button class="btn btn-sm" type="button" data-ed="copy-prompt">📋 Copiar o prompt</button>
           </div>
+          <label class="check small"><input type="checkbox" id="summary-tired" ${it.summaryTired ? 'checked' : ''} /> ⚡ Usar este resumo nos dias cansados</label>
         </div>`
       : ''}
     <div class="md-box">
@@ -640,7 +656,7 @@ function renderEditor(ctx, kind) {
         <button type="button" data-md="task" title="Tarefa">☐</button>
         <button type="button" data-md="quote" title="Citação">❝</button>
         <button type="button" data-md="link" title="Link">🔗</button>
-        ${it.video?.id ? html`<button type="button" data-md="stamp" title="Inserir o tempo atual do vídeo">⏱</button>` : ''}
+        ${hasTimeline(it) ? html`<button type="button" data-md="stamp" title="Inserir o tempo atual do vídeo">⏱</button>` : ''}
         <button type="button" data-md="wiki" title="Ligar a outro estudo ([[ ]])">[[ ]]</button>
         <span class="spacer"></span>
         <span class="small faint" id="ed-state"></span>
@@ -671,7 +687,7 @@ function renderPreview(ctx) {
   const value = ctx.editor.el.value;
   preview.innerHTML = value.trim()
     ? renderMarkdown(value, {
-        timestamps: !!it.video?.id,
+        timestamps: hasTimeline(it),
         resolveWiki: (target) => {
           const ref = store.resolveItemRef(target);
           return ref ? { id: ref.id, title: ref.title } : null;
@@ -709,7 +725,7 @@ function insertText(el, text) {
 }
 
 function insertStamp(ctx) {
-  if (!ctx.player || !ctx.item().video?.id) {
+  if (!ctx.player || !(ctx.mode === 'media' || ctx.item().video?.id)) {
     toast('Abra o vídeo para marcar o tempo.');
     return;
   }
@@ -758,7 +774,7 @@ function renderHighlights(ctx) {
         (h) => html`<div class="hl" data-hl="${h.id}">
           <blockquote>${h.text}</blockquote>
           <div class="row small">
-            <span class="faint">${h.source === 'transcript' ? '🎬 transcrição' : '📖 texto'} · ${relativeTime(h.createdAt)}</span>
+            <span class="faint">${h.source === 'transcript' ? '🎬 transcrição' : h.page ? `📖 p. ${h.page}` : '📖 texto'} · ${relativeTime(h.createdAt)}</span>
             <span class="spacer"></span>
             <button class="btn btn-sm btn-ghost" type="button" data-hl-act="go">Ir ao trecho</button>
             <button class="btn btn-sm btn-ghost" type="button" data-hl-act="note">→ Notas</button>
@@ -775,9 +791,15 @@ function reapplyHighlights(ctx) {
 }
 
 function goToHighlight(ctx, highlight) {
-  const target = highlight.source === 'transcript' ? 'video' : 'reader';
+  const it = ctx.item();
+  const target = highlight.source === 'transcript' ? 'video' : isPdfItem(it) ? 'pdftext' : 'reader';
   const roots = () => [ctx.pane.querySelector('#reader-body'), ctx.pane.querySelector('#tr-body')].filter(Boolean);
-  if (ctx.mode !== target && modesFor(ctx.item()).some(([id]) => id === target)) setMode(ctx, target);
+  if (target === 'pdftext' && highlight.page) {
+    const before = ctx.pdfStart;
+    goToPdfPage(ctx, highlight.page);
+    if (ctx.mode === 'pdftext' && before !== ctx.pdfStart) setMode(ctx, 'pdftext');
+  }
+  if (ctx.mode !== target && modesFor(it).some(([id]) => id === target)) setMode(ctx, target);
   let tries = 0;
   const attempt = () => {
     if (flashText(roots(), highlight.text) || ++tries > 20) return;
@@ -812,8 +834,12 @@ function renderDetails(ctx) {
     <div class="details">
       <div class="field"><label for="d-title">Título</label><textarea id="d-title" rows="2">${it.title}</textarea></div>
       <div class="field">
-        <label>Endereço</label>
-        <div class="row"><input type="text" readonly value="${it.url}" /><button class="btn btn-sm" type="button" data-d="copy-url" title="Copiar">📋</button></div>
+        <label>${it.file ? 'Arquivo' : 'Endereço'}</label>
+        ${it.url
+          ? html`<div class="row"><input type="text" readonly value="${it.url}" /><button class="btn btn-sm" type="button" data-d="copy-url" title="Copiar">📋</button></div>`
+          : it.file
+            ? html`<p class="small">📎 ${it.file.name} · ${formatBytes(it.file.size)}${it.file.pages ? ` · ${it.file.pages} páginas` : ''}${it.file.durationSec ? ` · ${formatClock(it.file.durationSec)}` : ''}<br /><span class="faint">Guardado só neste computador; vai junto no backup .zip.</span></p>`
+            : html`<p class="small muted">Sem fonte ainda (tópico para pesquisar).</p>`}
       </div>
       <div class="field-grid">
         <div class="field"><label for="d-type">Tipo</label><select id="d-type">${TYPES.map((t) => html`<option value="${t.id}" ${t.id === it.type ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select></div>
@@ -859,7 +885,7 @@ function renderDetails(ctx) {
         <dt>Estudado em</dt><dd>${it.studiedAt ? formatDate(it.studiedAt) : '—'}</dd>
         <dt>Tempo de foco</dt><dd>${formatMinutes(it.timeSpentSec / 60) || '—'}</dd>
         <dt>Fonte</dt><dd>${[it.source.author, it.source.siteName, it.source.domain].filter(Boolean).join(' · ') || '—'}</dd>
-        <dt>Conteúdo salvo</dt><dd>${[it.hasArticle ? 'texto' : '', it.hasTranscript ? 'transcrição' : ''].filter(Boolean).join(' e ') || 'nenhum'}</dd>
+        <dt>Conteúdo salvo</dt><dd>${[it.hasArticle ? 'texto' : '', it.hasTranscript ? 'transcrição' : '', it.hasPdfText ? 'texto do PDF' : '', it.file ? 'arquivo' : ''].filter(Boolean).join(', ') || 'nenhum'}</dd>
       </dl>
       <div class="danger-zone"><button class="btn btn-sm btn-danger" type="button" data-d="delete">🗑 Excluir item definitivamente</button></div>
     </div>`);
@@ -873,9 +899,9 @@ function renderDetails(ctx) {
 async function reclassify(ctx) {
   const it = ctx.item();
   const content = (await store.getContent(ctx.id)) || {};
-  const text = content.article?.text || (content.transcript?.segments || []).map((s) => s.t).join(' ');
+  const text = content.article?.text || (content.transcript?.segments || []).map((s) => s.t).join(' ') || (content.pdfText?.pages || []).join('\n').slice(0, 15000);
   const result = classify(
-    { title: it.title, url: it.url, description: it.description, channel: it.video ? it.source.author : '', content: text, siteName: it.source.siteName },
+    { title: it.title, url: it.url, description: [it.description, it.notes].join('\n'), channel: it.video ? it.source.author : '', content: text, siteName: it.source.siteName },
     store.state.meta.categories,
     store.state.meta.hints,
   );
@@ -964,6 +990,7 @@ async function onSideClick(ctx, event) {
     setSide(ctx, tab);
     return;
   }
+  if (ctx.sideTab === 'materials' && (await handleMaterialClick(event, ctx.id))) return;
   const md = t.closest('[data-md]')?.dataset.md;
   if (md && ctx.editor) {
     const el = ctx.editor.el;
@@ -994,10 +1021,11 @@ async function onSideClick(ctx, event) {
   const seek = t.closest('.ts[data-seek]');
   if (seek) {
     const seconds = Number(seek.dataset.seek);
-    if (ctx.mode === 'video' && ctx.player) ctx.player.seek(seconds);
-    else if (ctx.item().video?.id) {
+    const it = ctx.item();
+    if ((ctx.mode === 'video' || ctx.mode === 'media') && ctx.player) ctx.player.seek(seconds);
+    else if (it.video?.id || isMediaItem(it)) {
       ctx.pendingSeek = seconds;
-      setMode(ctx, 'video');
+      setMode(ctx, it.video?.id ? 'video' : 'media');
     }
     return;
   }
@@ -1021,8 +1049,30 @@ async function onSideClick(ctx, event) {
   if (ctx.sideTab === 'details') await onDetailsClick(ctx, event);
 }
 
+async function onSideChange(ctx, event) {
+  if (event.target.id === 'summary-tired') {
+    await store.updateItem(ctx.id, { summaryTired: event.target.checked }, 'tired');
+    toast(event.target.checked ? '⚡ O resumo aparece nos dias cansados.' : 'O resumo saiu dos dias cansados.');
+  } else if (ctx.sideTab === 'materials') await handleMaterialChange(event, ctx.id);
+  else if (ctx.sideTab === 'details') await onDetailsChange(ctx, event);
+}
+
+async function savePdfFromWeb(ctx) {
+  const working = toast('Baixando o PDF…', { timeout: 0 });
+  try {
+    await savePdfFromUrl(ctx.id);
+    toast('PDF guardado. O texto está sendo extraído para TL;DR, leitura e flashcards.', { type: 'ok' });
+    setMode(ctx, 'pdf');
+  } catch (e) {
+    toast(`Não deu para guardar o PDF: ${e.message}`, { type: 'error', timeout: 9000 });
+  } finally {
+    working.remove();
+  }
+}
+
 async function onPaneClick(ctx, event) {
   const t = event.target;
+  if (await onExtraPaneClick(ctx, event)) return;
   const modeSwitch = t.closest('[data-mode-switch]')?.dataset.modeSwitch;
   if (modeSwitch) {
     setMode(ctx, modeSwitch);
@@ -1073,6 +1123,7 @@ async function onPaneClick(ctx, event) {
     const frame = ctx.pane.querySelector('#web-frame');
     if (frame) frame.src = ctx.item().url;
   } else if (web === 'open') await openOriginal(ctx.id);
+  else if (web === 'save-pdf') await savePdfFromWeb(ctx);
 
   const course = t.closest('[data-course]')?.dataset.course;
   if (course === 'continue') {
@@ -1091,6 +1142,7 @@ async function onPaneClick(ctx, event) {
 
 async function onPaneChange(ctx, event) {
   const el = event.target;
+  if (await onExtraPaneChange(ctx, event)) return;
   if (el.matches('[data-pl="rate"]')) ctx.player?.setRate(Number(el.value));
   else if (el.id === 'tr-follow') prefs.follow = el.checked;
   else if (el.id === 'tr-track') await loadTranscript(ctx, { force: true, trackKey: el.value });
@@ -1100,12 +1152,19 @@ async function onPaneChange(ctx, event) {
   }
 }
 
+function selectionPage() {
+  const node = getSelection()?.anchorNode;
+  const el = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('[data-page]');
+  return el ? Number(el.dataset.page) || 0 : 0;
+}
+
 async function onSelectionAction(ctx, action, text, zone) {
+  const page = ctx.mode === 'pdftext' ? selectionPage() : 0;
   if (action === 'highlight') {
-    await store.updateItem(ctx.id, (cur) => ({ highlights: [...cur.highlights, { id: uid('hl'), text, source: zone, createdAt: Date.now() }] }), 'highlight');
+    await store.updateItem(ctx.id, (cur) => ({ highlights: [...cur.highlights, { id: uid('hl'), text, source: zone, ...(page ? { page } : {}), createdAt: Date.now() }] }), 'highlight');
     toast('🖍 Destaque salvo.', { type: 'ok' });
   } else if (action === 'note') {
-    let stamp = '';
+    let stamp = page ? ` (p. ${page})` : '';
     if (zone === 'transcript') {
       const node = getSelection()?.anchorNode;
       const seg = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.seg');
@@ -1133,6 +1192,10 @@ function onStoreChange(ctx, change) {
   if (change.items.includes(ctx.id) || change.meta) {
     renderHead(ctx);
     renderSideTabs(ctx);
+    renderModeTabs(ctx);
+    // O ⚡ do topo também muda o item; a aba Materiais não é redesenhada (origem silenciosa), então só acompanha a caixa.
+    const tiredBox = ctx.side.querySelector('[data-mat-item-act="tired"]');
+    if (tiredBox) tiredBox.checked = it.tired;
     if (change.origin === 'highlight') {
       reapplyHighlights(ctx);
       if (ctx.sideTab === 'highlights') renderHighlights(ctx);
@@ -1140,9 +1203,11 @@ function onStoreChange(ctx, change) {
     const editing = ctx.side.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName);
     if (!QUIET_ORIGINS.has(change.origin) && change.origin !== 'highlight' && !editing) renderSide(ctx);
   }
-  if (change.contents.includes(ctx.id)) {
+  const textArrived = change.contents.includes(ctx.id) || (change.items.includes(ctx.id) && change.origin === 'pdftext');
+  if (textArrived) {
     if (ctx.mode === 'video' && it.video?.id && !ctx.blocks.length) loadTranscript(ctx);
     if (ctx.mode === 'reader' && !ctx.pane.querySelector('#reader-body')) renderReader(ctx);
+    if (ctx.mode === 'pdftext' && !ctx.pane.querySelector('#reader-body')) renderExtraMode(ctx, 'pdftext');
   }
 }
 
@@ -1175,9 +1240,18 @@ export function render(view, route) {
     pendingSeek: null,
     sideTab: 'notes',
     editor: null,
+    // Muda a cada troca de modo e ao sair: carregamentos assíncronos de um modo antigo se descartam.
+    modeToken: 0,
+    pdfStart: 0,
+    objectUrl: null,
+    unwatchPdf: null,
+    fontSize: () => prefs.fontSize || store.settings().readerFontSize,
+    reapplyHighlights: () => reapplyHighlights(ctx),
+    rerender: () => setMode(ctx, modesFor(ctx.item()).some(([m]) => m === ctx.mode) ? ctx.mode : defaultMode(ctx.item())),
   };
-  store.updateItem(id, { openedAt: Date.now() }, 'open');
-  if (ctx.item().provisionalTitle && !ctx.item().video) loadLinkMetadata(id).catch(() => {});
+  // Abrir não é editar: senão, só abrir o item na outra máquina faria a versão de lá vencer a mesclagem.
+  store.updateItem(id, { openedAt: Date.now() }, 'open', { touch: false });
+  if (ctx.item().provisionalTitle && !ctx.item().video && isHttpUrl(ctx.item().url)) loadLinkMetadata(id).catch(() => {});
 
   view.innerHTML = String(html`
     <div class="study">
@@ -1210,7 +1284,7 @@ export function render(view, route) {
   });
   sideTabs.addEventListener('click', (e) => onSideClick(ctx, e));
   ctx.side.addEventListener('click', (e) => onSideClick(ctx, e));
-  ctx.side.addEventListener('change', (e) => ctx.sideTab === 'details' && onDetailsChange(ctx, e));
+  ctx.side.addEventListener('change', (e) => onSideChange(ctx, e));
   ctx.pane.addEventListener('click', (e) => onPaneClick(ctx, e));
   ctx.pane.addEventListener('change', (e) => onPaneChange(ctx, e));
   ctx.pane.addEventListener('input', (e) => {
@@ -1221,6 +1295,7 @@ export function render(view, route) {
     }
   });
   ctx.pane.addEventListener('submit', async (e) => {
+    if (await onTopicSubmit(ctx, e)) return;
     if (!e.target.matches('[data-course="add-form"]')) return;
     e.preventDefault();
     const input = ctx.pane.querySelector('#lesson-new');
@@ -1252,7 +1327,11 @@ export function render(view, route) {
     ctx.editor?.save.flush();
     savePlayerProgress(ctx, true);
     if (ctx.mode === 'reader') saveReadProgress(ctx);
+    leaveExtraMode(ctx);
     ctx.player?.destroy();
+    ctx.player = null;
+    ctx.modeToken++;
+    ctx.mode = null;
     clearHighlights();
     setSelectionHandler(null);
     unsubscribe();

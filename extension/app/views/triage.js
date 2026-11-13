@@ -54,7 +54,11 @@ export function render(view) {
         <div class="progress progress-lg"><span style="width:${String(pct)}%"></span></div>
         <article class="triage-card" data-item-id="${it.id}">
           <div class="triage-media">
-            ${it.thumbnail ? html`<img src="${it.thumbnail}" data-fallback="${faviconUrl(it.url, 64)}" alt="" referrerpolicy="no-referrer" />` : html`<img class="triage-favicon" src="${faviconUrl(it.url, 64)}" alt="" />`}
+            ${it.thumbnail
+              ? html`<img src="${it.thumbnail}" data-fallback="${faviconUrl(it.url, 64)}" alt="" referrerpolicy="no-referrer" />`
+              : isHttpUrl(it.url)
+                ? html`<img class="triage-favicon" src="${faviconUrl(it.url, 64)}" alt="" />`
+                : html`<span class="triage-type-icon">${type.icon}</span>`}
           </div>
           <div class="triage-body">
             <div class="row row-wrap small">

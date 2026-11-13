@@ -1,6 +1,7 @@
 import { uid, normalizeUrl, hostOf, isHttpUrl, clamp, uniqueStrings } from './util.js';
 import { DEFAULT_CATEGORIES, STATUSES, TYPES, FALLBACK_CATEGORY } from './taxonomy.js';
 import { DEFAULT_PROMPT_TEMPLATE } from './prompt.js';
+import { deleteFiles, clearFiles, fileIdsOfItem } from './files.js';
 
 export const APP_ID = 'estudoteca';
 export const SCHEMA_VERSION = 1;
@@ -17,6 +18,70 @@ export const PROJECT_STATUSES = [
   { id: 'active', label: 'Em andamento' },
   { id: 'done', label: 'Concluído' },
 ];
+
+/** Materiais de estudo anexados a um item (gerados no Gemini Notebook, por IA ou à mão). */
+export const MATERIAL_KINDS = {
+  flashcards: { label: 'Flashcards', icon: '🃏' },
+  summary: { label: 'Resumo', icon: '📝' },
+  video: { label: 'Vídeo', icon: '🎬' },
+  audio: { label: 'Áudio', icon: '🎧' },
+};
+export const MATERIAL_ORIGINS = {
+  notebook: 'Gemini Notebook',
+  ai: 'IA',
+  upload: 'anexado',
+  manual: 'manual',
+};
+export const MAX_BOX = 6;
+
+function normalizeMaterial(raw) {
+  const kind = MATERIAL_KINDS[raw.kind] ? raw.kind : 'summary';
+  const material = {
+    id: String(raw.id || uid('mat')),
+    kind,
+    title: String(raw.title || '').trim().slice(0, 200),
+    origin: MATERIAL_ORIGINS[raw.origin] ? raw.origin : 'manual',
+    tired: raw.tired !== false,
+    createdAt: Number(raw.createdAt) || Date.now(),
+    seenAt: Number(raw.seenAt) || null,
+  };
+  material.updatedAt = Number(raw.updatedAt) || material.createdAt;
+  if (kind === 'flashcards') {
+    material.cards = (Array.isArray(raw.cards) ? raw.cards : [])
+      .filter((c) => c && String(c.q || '').trim() && String(c.a || '').trim())
+      .map((c) => ({
+        id: String(c.id || uid('fc')),
+        q: String(c.q).trim().slice(0, 2000),
+        a: String(c.a).trim().slice(0, 4000),
+        box: clamp(Math.round(Number(c.box) || 0), 0, MAX_BOX),
+        due: Number(c.due) || 0,
+        reviewedAt: Number(c.reviewedAt) || 0,
+      }));
+  } else if (kind === 'summary') {
+    material.text = String(raw.text || '');
+  } else {
+    material.fileId = raw.fileId ? String(raw.fileId) : '';
+    material.url = isHttpUrl(raw.url) ? String(raw.url) : '';
+    material.name = String(raw.name || '').slice(0, 200);
+    material.mime = String(raw.mime || '');
+    material.size = Math.max(0, Number(raw.size) || 0);
+    material.durationSec = Math.max(0, Number(raw.durationSec) || 0);
+  }
+  return material;
+}
+
+function normalizeFile(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  return {
+    id: String(raw.id),
+    name: String(raw.name || 'arquivo').slice(0, 300),
+    mime: String(raw.mime || 'application/octet-stream'),
+    size: Math.max(0, Number(raw.size) || 0),
+    sha256: String(raw.sha256 || ''),
+    pages: Math.max(0, Math.round(Number(raw.pages) || 0)),
+    durationSec: Math.max(0, Number(raw.durationSec) || 0),
+  };
+}
 
 export const DEFAULT_SETTINGS = Object.freeze({
   aiProvider: 'claude',
@@ -75,8 +140,9 @@ export function normalizeMeta(raw = {}) {
 export function normalizeItem(raw = {}) {
   const it = { ...raw };
   it.id = String(it.id || uid('itm'));
-  it.url = String(it.url || '');
-  it.canonicalUrl = normalizeUrl(it.url);
+  // Só http(s); tópicos e arquivos locais não têm URL.
+  it.url = isHttpUrl(it.url) ? String(it.url) : '';
+  it.canonicalUrl = it.url ? normalizeUrl(it.url) : '';
   it.title = String(it.title || it.url || 'Sem título').trim().slice(0, 500);
   it.provisionalTitle = !!it.provisionalTitle;
   it.description = String(it.description || '').slice(0, 5000);
@@ -94,6 +160,7 @@ export function normalizeItem(raw = {}) {
     percent: clamp(Number(progress.percent) || 0, 0, 100),
     position: Math.max(0, Number(progress.position) || 0),
     scroll: clamp(Number(progress.scroll) || 0, 0, 1),
+    page: Math.max(0, Math.round(Number(progress.page) || 0)),
   };
   it.lessons = (Array.isArray(it.lessons) ? it.lessons : [])
     .filter((l) => l && String(l.title || '').trim())
@@ -106,6 +173,7 @@ export function normalizeItem(raw = {}) {
       id: String(h.id || uid('hl')),
       text: String(h.text).slice(0, 5000),
       source: h.source === 'transcript' ? 'transcript' : 'article',
+      ...(Number(h.page) > 0 ? { page: Math.round(Number(h.page)) } : {}),
       createdAt: Number(h.createdAt) || Date.now(),
     }));
   it.links = uniqueStrings(it.links).filter((id) => id !== it.id);
@@ -119,6 +187,14 @@ export function normalizeItem(raw = {}) {
   it.thumbnail = isHttpUrl(it.thumbnail) ? it.thumbnail : '';
   it.hasArticle = !!it.hasArticle;
   it.hasTranscript = !!it.hasTranscript;
+  it.hasPdfText = !!it.hasPdfText;
+  it.file = normalizeFile(it.file);
+  it.materials = (Array.isArray(it.materials) ? it.materials : []).filter((m) => m && typeof m === 'object').map(normalizeMaterial);
+  it.tired = !!it.tired;
+  it.summaryTired = !!it.summaryTired;
+  it.notebook = it.notebook && typeof it.notebook === 'object'
+    ? { url: isHttpUrl(it.notebook.url) ? String(it.notebook.url) : '', requestedAt: Number(it.notebook.requestedAt) || null }
+    : null;
   it.review = it.review && typeof it.review === 'object' && Number(it.review.nextAt)
     ? { stage: Math.max(0, Number(it.review.stage) || 0), nextAt: Number(it.review.nextAt) }
     : null;
@@ -222,13 +298,17 @@ export async function saveItem(item) {
 
 export async function findItemByUrl(url) {
   const canonical = normalizeUrl(url);
+  if (!canonical) return null;
   return (await listItems()).find((it) => it.canonicalUrl === canonical) || null;
 }
 
 export async function deleteItems(ids) {
   const idSet = new Set(ids);
   if (!idSet.size) return;
+  const before = await listItems();
+  const fileIds = before.filter((it) => idSet.has(it.id)).flatMap(fileIdsOfItem);
   await storage().remove([...idSet].flatMap((id) => [ITEM_PREFIX + id, CONTENT_PREFIX + id]));
+  if (fileIds.length) await deleteFiles(fileIds).catch((e) => console.warn('Estudoteca: arquivos não removidos', e));
   const [items, projects] = await Promise.all([listItems(), listProjects()]);
   const writes = {};
   const now = Date.now();
@@ -266,8 +346,10 @@ export async function deleteProject(id) {
   await storage().remove(PROJECT_PREFIX + id);
 }
 
+/** Apaga tudo: chrome.storage e os arquivos (PDFs, vídeos, áudios) do IndexedDB. */
 export async function clearAll() {
   await storage().clear();
+  await clearFiles().catch((e) => console.warn('Estudoteca: arquivos não removidos', e));
 }
 
 export async function bytesInUse() {
@@ -322,6 +404,36 @@ function mergeById(newer, older) {
   return [...map.values()];
 }
 
+/**
+ * Materiais são unidos por id e, em cada um, vale a versão editada por último. Nada se perde: resumos diferentes
+ * são juntados e, nos flashcards, cada cartão fica com a revisão mais recente.
+ */
+function mergeMaterials(mine, theirs) {
+  const map = new Map(theirs.map((m) => [m.id, m]));
+  for (const m of mine) {
+    const other = map.get(m.id);
+    if (!other) {
+      map.set(m.id, m);
+      continue;
+    }
+    const [newer, older] = m.updatedAt >= other.updatedAt ? [m, other] : [other, m];
+    const merged = { ...newer, seenAt: Math.max(m.seenAt || 0, other.seenAt || 0) || null };
+    if (newer.kind === 'flashcards' && older.kind === 'flashcards') {
+      const cards = new Map(older.cards.map((c) => [c.id, c]));
+      for (const c of newer.cards) {
+        const prev = cards.get(c.id);
+        cards.set(c.id, !prev || c.reviewedAt >= prev.reviewedAt ? c : prev);
+      }
+      merged.cards = [...cards.values()];
+    } else if (newer.kind === 'summary' && older.kind === 'summary') {
+      // Mesmo id = mesma origem: uma versão nunca editada é a original da qual a outra saiu, então fica só a editada.
+      merged.text = older.updatedAt <= older.createdAt ? newer.text : mergeText(newer.text, older.text);
+    }
+    map.set(m.id, merged);
+  }
+  return [...map.values()];
+}
+
 function mergeItems(local, incoming) {
   const newer = incoming.updatedAt > local.updatedAt ? incoming : local;
   const older = newer === incoming ? local : incoming;
@@ -332,6 +444,10 @@ function mergeItems(local, incoming) {
     links: uniqueStrings([...newer.links, ...older.links]),
     highlights: mergeById(newer.highlights, older.highlights),
     lessons: newer.lessons.length ? newer.lessons : older.lessons,
+    materials: mergeMaterials(newer.materials, older.materials),
+    // O arquivo local já está no IndexedDB desta máquina; o de fora só entra se aqui não houver nenhum.
+    file: local.file || incoming.file,
+    notebook: newer.notebook?.url ? newer.notebook : older.notebook || newer.notebook,
     notes: mergeText(newer.notes, older.notes),
     summary: mergeText(newer.summary, older.summary),
     timeSpentSec: Math.max(local.timeSpentSec, incoming.timeSpentSec),
@@ -339,6 +455,7 @@ function mergeItems(local, incoming) {
     openedAt: Math.max(local.openedAt || 0, incoming.openedAt || 0) || null,
     hasArticle: local.hasArticle || incoming.hasArticle,
     hasTranscript: local.hasTranscript || incoming.hasTranscript,
+    hasPdfText: local.hasPdfText || incoming.hasPdfText,
     updatedAt: Math.max(local.updatedAt, incoming.updatedAt),
   });
   return JSON.stringify(merged) === JSON.stringify(local) ? null : merged;
@@ -383,15 +500,15 @@ function mergeMeta(local, incoming = {}) {
 }
 
 /**
- * Importa um backup. mode 'merge' mescla sem apagar nada (itens casados por id ou URL);
- * mode 'replace' apaga a base local e grava o arquivo.
+ * Importa um backup. mode 'merge' mescla sem apagar nada (itens casados por id, URL ou impressão digital do PDF);
+ * mode 'replace' apaga a base local e grava o arquivo. Use backup.importBackup, que também cuida dos arquivos.
  */
 export async function importData(data, { mode = 'merge' } = {}) {
   inspectImport(data);
   const incomingItems = data.items.map(normalizeItem);
   const incomingProjects = (Array.isArray(data.projects) ? data.projects : []).map(normalizeProject);
   const contents = data.contents && typeof data.contents === 'object' ? data.contents : {};
-  const summary = { mode, added: 0, updated: 0, unchanged: 0, projectsAdded: 0, projectsUpdated: 0, contents: 0 };
+  const summary = { mode, added: 0, updated: 0, unchanged: 0, projectsAdded: 0, projectsUpdated: 0, contents: 0, files: 0 };
 
   if (mode === 'replace') {
     const writes = { [META_KEY]: normalizeMeta({ ...(data.meta || {}), createdAt: Date.now() }) };
@@ -403,7 +520,8 @@ export async function importData(data, { mode = 'merge' } = {}) {
         summary.contents++;
       }
     }
-    await clearAll();
+    // Só o chrome.storage: arquivos ainda usados pelos itens importados ficam; os órfãos saem em pruneOrphanFiles.
+    await storage().clear();
     await storage().set(writes);
     summary.added = incomingItems.length;
     summary.projectsAdded = incomingProjects.length;
@@ -413,24 +531,30 @@ export async function importData(data, { mode = 'merge' } = {}) {
   const { meta, items, projects } = await loadAll();
   const original = new Map(items.map((it) => [it.id, it]));
   const byId = new Map(original);
-  const byUrl = new Map(items.map((it) => [it.canonicalUrl, it]));
+  const byUrl = new Map(items.filter((it) => it.canonicalUrl).map((it) => [it.canonicalUrl, it]));
+  // Mesmo PDF adicionado do disco nas duas máquinas. Só entre itens sem URL (links casam pela URL) e só com os que já
+  // existem aqui: no próprio arquivo, um link de PDF e o mesmo PDF anexado são itens diferentes.
+  const byFile = new Map(items.filter((it) => it.file?.sha256 && !it.canonicalUrl).map((it) => [it.file.sha256, it]));
 
-  // 1ª passada: casa cada item do arquivo com um local (mesmo id ou mesma URL) para saber o id final.
+  // 1ª passada: casa cada item do arquivo com um local (mesmo id, mesma URL ou mesmo PDF) para saber o id final.
   const idMap = new Map();
   for (const incoming of incomingItems) {
-    const match = byId.get(incoming.id) || byUrl.get(incoming.canonicalUrl);
+    const sha = !incoming.canonicalUrl && incoming.file?.sha256;
+    const match = byId.get(incoming.id) || (incoming.canonicalUrl && byUrl.get(incoming.canonicalUrl)) || (sha && byFile.get(sha));
     idMap.set(incoming.id, match ? match.id : incoming.id);
     if (!match) {
       byId.set(incoming.id, incoming);
-      byUrl.set(incoming.canonicalUrl, incoming);
+      if (incoming.canonicalUrl) byUrl.set(incoming.canonicalUrl, incoming);
     }
   }
   // Notas citam outros itens como [[id|título]]: troca os ids do arquivo pelos ids locais antes de mesclar.
   const remaps = [...idMap].filter(([from, to]) => from !== to);
   const remapRefs = (text) => remaps.reduce((acc, [from, to]) => acc.split(`[[${from}`).join(`[[${to}`), String(text || ''));
 
-  // 2ª passada: adiciona ou mescla.
+  // 2ª passada: adiciona ou mescla. Dois itens do arquivo podem cair no mesmo local: o 2º parte do que o 1º já mesclou.
   const writtenItems = new Map();
+  const updatedIds = new Set();
+  const unchangedIds = new Set();
   for (const raw of incomingItems) {
     const targetId = idMap.get(raw.id);
     const incoming = normalizeItem({
@@ -440,7 +564,7 @@ export async function importData(data, { mode = 'merge' } = {}) {
       summary: remapRefs(raw.summary),
       links: raw.links.map((l) => idMap.get(l) || l),
     });
-    const base = original.get(targetId) || writtenItems.get(targetId);
+    const base = writtenItems.get(targetId) || original.get(targetId);
     if (!base) {
       writtenItems.set(targetId, incoming);
       summary.added++;
@@ -449,11 +573,13 @@ export async function importData(data, { mode = 'merge' } = {}) {
     const merged = mergeItems(base, incoming);
     if (merged) {
       writtenItems.set(targetId, merged);
-      if (original.has(targetId)) summary.updated++;
+      if (original.has(targetId)) updatedIds.add(targetId);
     } else if (original.has(targetId)) {
-      summary.unchanged++;
+      unchangedIds.add(targetId);
     }
   }
+  summary.updated = updatedIds.size;
+  summary.unchanged = [...unchangedIds].filter((id) => !updatedIds.has(id)).length;
 
   const writes = {};
   for (const it of writtenItems.values()) {

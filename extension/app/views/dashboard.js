@@ -1,10 +1,11 @@
 import { html } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { miniRow, bindItemActions } from '../components.js';
-import { sortByPriority, isReviewDue, isQuick, isForgotten, needsTriage, stalledDays, studySecondsLastDays, STALLED_DAYS, FORGOTTEN_DAYS } from '../../lib/insights.js';
-import { formatMinutes, DAY_MS } from '../../lib/util.js';
-import { promptDialog, toast } from '../ui.js';
-import { addLinks } from '../actions.js';
+import { sortByPriority, isReviewDue, isTiredItem, tiredMaterials, isForgotten, needsTriage, stalledDays, studySecondsLastDays, STALLED_DAYS, FORGOTTEN_DAYS } from '../../lib/insights.js';
+import { dueCards, reviewMinutes, SESSION_SIZE } from '../../lib/flashcards.js';
+import { formatMinutes, relativeTime, DAY_MS } from '../../lib/util.js';
+import { toast } from '../ui.js';
+import { openAddDialog } from '../add.js';
 
 const MAX_FOCUS = 3;
 
@@ -21,14 +22,15 @@ function welcome() {
       <h1>Bem-vindo à Estudoteca 📚</h1>
       <p class="lead">Vídeos, cursos, artigos e documentação de computação num lugar só, organizados por área, para estudar sem se perder.</p>
       <div class="welcome-grid">
-        <div class="step"><b>1. Salve</b><span>Clique no ícone da extensão em qualquer página, use <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> ou o botão direito → <em>Salvar página</em>. Muitas abas abertas? No popup, <em>Salvar todas</em> (e feche as abas).</span></div>
+        <div class="step"><b>1. Salve</b><span>Clique no ícone da extensão em qualquer página, use <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> ou o botão direito → <em>Salvar página</em>. Muitas abas abertas? No popup, <em>Salvar todas</em> (e feche as abas). PDFs de livros, vídeos e tópicos para pesquisar depois entram pelo <em>＋ Adicionar</em>.</span></div>
         <div class="step"><b>2. Organize</b><span>A categoria principal e as subcategorias são sugeridas pelo conteúdo. Na <a href="#/triagem">Triagem</a> você decide em segundos: importante, depois ou descartável.</span></div>
         <div class="step"><b>3. Estude aqui</b><span>Vídeo com transcrição clicável, leitura limpa de artigos, notas em Markdown, destaques e TL;DR com Claude ou ChatGPT.</span></div>
         <div class="step"><b>4. Vire projeto</b><span>Junte estudos em um <a href="#/projetos">projeto</a>, planeje com IA e gere o README para o GitHub.</span></div>
       </div>
       <div class="row row-wrap">
-        <button class="btn btn-primary" type="button" data-dash="add-link">＋ Adicionar links</button>
-        <a class="btn" href="#/config">⬆ Importar backup JSON</a>
+        <button class="btn btn-primary" type="button" data-dash="add">＋ Adicionar</button>
+        <button class="btn" type="button" data-dash="add-topic">💡 Anotar um tópico</button>
+        <a class="btn" href="#/config">⬆ Importar backup</a>
       </div>
     </div>`;
 }
@@ -49,8 +51,15 @@ function template() {
   const active = items.filter((i) => i.status !== 'discarded');
   const doing = items.filter((i) => i.status === 'doing').sort((a, b) => (b.openedAt || b.updatedAt) - (a.openedAt || a.updatedAt));
   const reviews = items.filter((i) => isReviewDue(i, now)).sort((a, b) => a.review.nextAt - b.review.nextAt);
-  const next = sortByPriority(active.filter((i) => i.status === 'todo'), settings, now).slice(0, 6);
-  const quick = sortByPriority(active.filter((i) => i.status === 'todo' && isQuick(i)), settings, now).slice(0, 5);
+  const next = sortByPriority(active.filter((i) => i.status === 'todo' && i.type !== 'topic'), settings, now).slice(0, 6);
+  const quick = sortByPriority(items.filter(isTiredItem), settings, now)
+    .sort((a, b) => Number(b.item.tired) - Number(a.item.tired) || b.score - a.score)
+    .slice(0, 4);
+  const due = dueCards(items, { tiredOnly: true, now });
+  const freshMaterials = tiredMaterials(items).filter((x) => !x.material.seenAt).length;
+  const topics = active
+    .filter((i) => i.type === 'topic' && i.status !== 'done')
+    .sort((a, b) => Number(b.important) - Number(a.important) || b.createdAt - a.createdAt);
   const triage = items.filter(needsTriage).length;
   const forgotten = items.filter((i) => isForgotten(i, now)).length;
   const counts = { todo: 0, doing: 0, done: 0, discarded: 0 };
@@ -81,7 +90,7 @@ function template() {
           <p class="muted">${tip}</p>
         </div>
         <div class="row">
-          <button class="btn" type="button" data-dash="add-link">＋ Adicionar links</button>
+          <button class="btn" type="button" data-dash="add">＋ Adicionar</button>
           ${triage ? html`<a class="btn btn-primary" href="#/triagem">🧹 Triagem (${triage})</a>` : ''}
         </div>
       </header>
@@ -136,9 +145,24 @@ function template() {
         )}
         ${section(
           '⚡ Para dias cansados (até 15 min)',
-          '#/biblioteca?quick=1',
-          quick.length ? html`<div class="mini-list">${quick.map((x) => miniRow(x.item))}</div>` : '',
-          'Nenhum item curto pendente. O tempo estimado vem da duração do vídeo ou do tamanho do texto.',
+          '#/cansado',
+          due.length || freshMaterials || quick.length
+            ? html`
+              <div class="row row-wrap tired-summary">
+                ${due.length ? html`<a class="btn btn-sm btn-primary" href="#/flashcards">🃏 Revisar ${String(Math.min(due.length, SESSION_SIZE))} cartões (~${formatMinutes(reviewMinutes(Math.min(due.length, SESSION_SIZE)))})</a>` : ''}
+                ${freshMaterials ? html`<a class="btn btn-sm" href="#/cansado">🧠 ${String(freshMaterials)} vídeo(s) e resumo(s) curtos</a>` : ''}
+              </div>
+              ${quick.length ? html`<div class="mini-list">${quick.map((x) => miniRow(x.item, { note: x.item.tired ? '⚡ associado' : '' }))}</div>` : ''}`
+            : '',
+          'Associe conteúdos com o ⚡ ou traga flashcards, resumos e vídeos curtos do Gemini Notebook pela aba 🧠 Materiais de um estudo.',
+        )}
+        ${section(
+          '💡 Tópicos para pesquisar',
+          topics.length ? '#/biblioteca?type=topic' : '',
+          topics.length
+            ? html`<div class="mini-list">${topics.slice(0, 5).map((t) => miniRow(t, { note: t.links.length ? `${t.links.length} fonte(s)` : `anotado ${relativeTime(t.createdAt)}` }))}</div>`
+            : '',
+          html`Viu algo e quer estudar depois, sem fonte ainda? <button class="btn btn-sm" type="button" data-dash="add-topic">💡 Anotar um tópico</button> (também pelo popup ou selecionando um texto → botão direito).`,
         )}
       </div>
 
@@ -180,16 +204,8 @@ export function render(view) {
       await store.updateSettings({ focusCategories: current.includes(id) ? current.filter((c) => c !== id) : [...current, id] });
       return;
     }
-    if (event.target.closest('[data-dash="add-link"]')) {
-      const text = await promptDialog({
-        title: 'Adicionar links',
-        label: 'Cole um ou mais links (um por linha). Vídeos do YouTube ganham transcrição; artigos ganham o texto.',
-        multiline: true,
-        placeholder: 'https://www.youtube.com/watch?v=...\nhttps://martinfowler.com/articles/...',
-        okLabel: 'Salvar links',
-      });
-      if (text) await addLinks(text);
-    }
+    if (event.target.closest('[data-dash="add"]')) await openAddDialog('links');
+    else if (event.target.closest('[data-dash="add-topic"]')) await openAddDialog('topic');
   };
   view.addEventListener('click', onClick);
   const unsubscribe = store.subscribe(draw);

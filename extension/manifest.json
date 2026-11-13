@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Estudoteca",
-  "version": "1.0.0",
-  "description": "Organize vídeos, cursos, artigos e documentação de computação: categorias, grafo, notas, transcrições e TL;DR com Claude ou ChatGPT.",
+  "version": "1.1.0",
+  "description": "Organize vídeos, cursos, artigos, PDFs de livros e tópicos de computação: categorias, grafo, notas, flashcards, Gemini Notebook e TL;DR com Claude ou ChatGPT.",
   "minimum_chrome_version": "130",
   "permissions": [
     "storage",

@@ -1,5 +1,5 @@
 import { classify, detectType, estimateMinutes, cleanTitle } from './classifier.js';
-import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, decodeHtmlEntities } from './util.js';
+import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, titleFromFilename, decodeHtmlEntities } from './util.js';
 import { createItem } from './db.js';
 import { fetchTranscript, fetchVideoInfo, preferredLangs } from './youtube.js';
 
@@ -133,6 +133,47 @@ export function buildFromLink(url, title, meta) {
     thumbnail: yt?.videoId ? `https://i.ytimg.com/vi/${yt.videoId}/hqdefault.jpg` : '',
     source: { siteName: yt ? 'YouTube' : '' },
     video: yt ? { platform: 'youtube', id: yt.videoId, playlistId: yt.playlistId, durationSec: 0 } : null,
+  });
+}
+
+/** Tópico para pesquisar depois ("devo estudar X"), ainda sem fonte. */
+export function buildTopic({ title, notes = '', important = false, seenAt = null }, meta) {
+  const name = String(title || '').replace(/\s+/g, ' ').trim();
+  const description = seenAt?.url ? `Visto em: ${seenAt.title || seenAt.url} (${seenAt.url})` : '';
+  const classification = classify({ title: name, description: `${notes}\n${seenAt?.title || ''}` }, meta.categories, meta.hints);
+  return createItem({
+    title: name,
+    type: 'topic',
+    description,
+    notes: String(notes || ''),
+    important: !!important,
+    triaged: true,
+    category: classification.category,
+    subcategories: classification.subcategories,
+    categorySource: 'auto',
+  });
+}
+
+/**
+ * Item de um arquivo guardado no IndexedDB (PDF, vídeo ou áudio); url é de onde ele veio, se veio da web.
+ * file: { id, name, mime, size, sha256, pages, durationSec }; info: { title, author, sample, words }.
+ */
+export function buildFromFile(file, info, meta, { url = '' } = {}) {
+  const isPdf = /pdf/i.test(file.mime);
+  const type = isPdf ? (file.pages >= 50 ? 'book' : 'paper') : /^audio\//i.test(file.mime) ? 'podcast' : 'video';
+  const title = String(info.title || titleFromFilename(file.name)).trim();
+  const classification = classify({ title, description: info.author || '', content: info.sample || '' }, meta.categories, meta.hints);
+  const estimated = isPdf ? estimateMinutes({ wordCount: info.words }) || (file.pages ? file.pages * 2 : null) : estimateMinutes({ durationSec: file.durationSec });
+  return createItem({
+    url,
+    title,
+    type,
+    file,
+    category: classification.category,
+    subcategories: classification.subcategories,
+    categorySource: 'auto',
+    estimatedMinutes: estimated,
+    source: { siteName: url ? '' : 'Arquivo local', author: info.author || '' },
   });
 }
 

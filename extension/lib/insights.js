@@ -9,6 +9,21 @@ export const isReviewDue = (item, now = Date.now()) => item.status === 'done' &&
 export const isQuick = (item) => item.status !== 'done' && isActive(item) && !!item.estimatedMinutes && item.estimatedMinutes <= QUICK_MINUTES;
 export const isForgotten = (item, now = Date.now()) => item.status === 'todo' && !item.openedAt && now - item.createdAt > FORGOTTEN_DAYS * DAY_MS;
 export const needsTriage = (item) => item.status === 'todo' && !item.triaged && !item.openedAt;
+/** Para dias cansados: o que você associou (⚡) ou o que é curto e ainda não foi estudado. */
+export const isTiredItem = (item) => (item.tired ? isActive(item) : isQuick(item));
+
+/** Materiais marcados com ⚡ (inclui o "Resumo IA" do item quando marcado). Flashcards ficam de fora: veja dueCards. */
+export function tiredMaterials(items) {
+  const out = [];
+  for (const item of items) {
+    if (!isActive(item)) continue;
+    for (const material of item.materials) if (material.tired && material.kind !== 'flashcards') out.push({ item, material });
+    if (item.summaryTired && item.summary.trim()) {
+      out.push({ item, material: { id: `own-summary:${item.id}`, kind: 'summary', title: 'Resumo IA', text: item.summary, origin: 'ai', tired: true, own: true } });
+    }
+  }
+  return out;
+}
 
 export function stalledDays(item, now = Date.now()) {
   if (item.status !== 'doing') return 0;

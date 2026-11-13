@@ -1,8 +1,8 @@
 import * as db from './lib/db.js';
 import { installNetworkRules } from './lib/net-rules.js';
-import { captureTab, buildFromLink, canCapture, enrichYouTubeItem, isEnrichableVideo, fetchLinkMetadata, linkMetadataPatch } from './lib/capture.js';
+import { captureTab, buildFromLink, buildTopic, canCapture, enrichYouTubeItem, isEnrichableVideo, fetchLinkMetadata, linkMetadataPatch } from './lib/capture.js';
 import { injectPrompt, providerOf } from './lib/ai.js';
-import { normalizeUrl, uid } from './lib/util.js';
+import { normalizeUrl, normalizeText, uid, isLocalStudyFile } from './lib/util.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
 const AI_PENDING_PREFIX = 'ai:';
@@ -15,6 +15,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   chrome.contextMenus.create({ id: 'save-page', title: 'Salvar página na Estudoteca', contexts: ['page'] });
   chrome.contextMenus.create({ id: 'save-link', title: 'Salvar link na Estudoteca', contexts: ['link'] });
   chrome.contextMenus.create({ id: 'save-selection', title: 'Salvar seleção como destaque na Estudoteca', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'save-topic', title: 'Anotar "%s" como tópico para estudar', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'open-app', title: 'Abrir a Estudoteca', contexts: ['action'] });
   await installNetworkRules();
   await db.getMeta();
@@ -97,6 +98,20 @@ async function enrichLink(id) {
   if (fresh) await db.saveItem({ ...fresh, ...patch });
 }
 
+/** Tópico para pesquisar depois (sem fonte); se a página onde foi visto já estiver salva, os dois ficam ligados. */
+async function saveTopic({ title, notes = '', important = false, seenAt = null }) {
+  const name = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!name) throw new Error('Escreva o tópico.');
+  const items = await db.listItems();
+  const existing = items.find((it) => it.type === 'topic' && normalizeText(it.title) === normalizeText(name));
+  if (existing) return { id: existing.id, duplicate: true, title: existing.title };
+  const topic = buildTopic({ title: name, notes, important, seenAt }, await db.getMeta());
+  const page = seenAt?.url ? items.find((it) => it.canonicalUrl && it.canonicalUrl === normalizeUrl(seenAt.url)) : null;
+  if (page) topic.links = [page.id];
+  const saved = await db.saveItem(topic);
+  return { id: saved.id, duplicate: false, title: saved.title };
+}
+
 async function closeTabsSafely(tabIds) {
   const closing = new Set(tabIds);
   const tabs = await chrome.tabs.query({});
@@ -161,6 +176,11 @@ async function saveTabs(tabIds, { closeTabs = false } = {}) {
 }
 
 async function quickSave(tab) {
+  if (isLocalStudyFile(tab?.url)) {
+    // PDF, vídeo ou áudio do computador: só a tela principal lê o arquivo (pdf.js); ela salva e abre o estudo.
+    await openApp(`#/importar?${new URLSearchParams({ src: tab.url, t: String(Date.now()) })}`);
+    return;
+  }
   if (!tab || !canCapture(tab.url)) {
     await flashBadge(tab?.id, '✕', '#b91c1c');
     return;
@@ -229,10 +249,20 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       return;
     }
     const meta = await db.getMeta();
+    if (info.menuItemId === 'save-topic') {
+      const seenAt = tab && canCapture(tab.url) ? { title: tab.title || '', url: tab.url } : null;
+      const result = await saveTopic({ title: info.selectionText, seenAt });
+      await flashBadge(tab?.id, result.duplicate ? '=' : '💡', result.duplicate ? '#64748b' : '#ca8a04');
+      return;
+    }
     if (info.menuItemId === 'save-link' && info.linkUrl) {
       if (!canCapture(info.linkUrl)) return;
       const result = await persistCapture({ item: buildFromLink(info.linkUrl, info.selectionText || info.linkUrl, meta) });
       await flashBadge(tab?.id, result.duplicate ? '=' : '✓', result.duplicate ? '#64748b' : '#16a34a');
+      return;
+    }
+    if (info.menuItemId === 'save-page' && isLocalStudyFile(tab?.url)) {
+      await quickSave(tab);
       return;
     }
     if (!tab || !canCapture(tab.url)) return;
@@ -268,6 +298,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 const handlers = {
   'save-capture': (msg) => persistCapture(msg),
   'save-tabs': (msg) => saveTabs(msg.tabIds || [], msg),
+  'save-topic': (msg) => saveTopic(msg),
   tldr: (msg) => openTldr(msg),
   'open-app': async (msg) => {
     await openApp(msg.hash || '');

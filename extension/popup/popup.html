@@ -15,6 +15,11 @@
       <button class="icon-btn" id="open-settings" type="button" title="Configurações">⚙️</button>
     </header>
     <main id="main" class="pop-main"></main>
+    <form id="topic-form" class="pop-topic" autocomplete="off">
+      <input id="topic-input" type="text" maxlength="300" placeholder="💡 Anotar tópico para estudar depois (sem fonte)…" aria-label="Tópico para estudar depois" />
+      <button class="btn btn-sm" type="submit">Anotar</button>
+      <span class="small faint" id="topic-status"></span>
+    </form>
     <footer id="bulk" class="pop-foot"></footer>
     <script type="module" src="popup.js"></script>
   </body>

@@ -1,6 +1,6 @@
 # Estudoteca
 
-Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios e papers, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, grafo de conexões, triagem rápida, timer de foco, revisões espaçadas e projetos para o GitHub.
+Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, triagem rápida, timer de foco, revisões espaçadas e projetos para o GitHub.
 
 Não tem instalador, build nem dependências: é carregar a pasta e usar.
 
@@ -21,19 +21,40 @@ O Chrome mostra o aviso "Ler e alterar todos os dados nos sites" porque a extens
 | Como | O que acontece |
 |---|---|
 | Ícone da extensão (popup) | Mostra título, tipo, área sugerida e subcategorias, todos editáveis. Escolha o status, marque **Importante**, escreva uma nota rápida e salve. Se a página já está salva, o popup mostra o item e deixa trocar o status |
+| Ícone da extensão num **PDF aberto no Chrome** (do computador ou da web) | **📥 Salvar e abrir na Estudoteca** guarda uma cópia do arquivo e abre o estudo (título, autor e páginas vêm do PDF). Também vale para vídeos e áudios do computador. Num PDF da web, **Salvar só o link** não guarda o arquivo; dá para guardá-lo depois pelo mesmo popup |
 | **Salvar todas** (rodapé do popup) | Salva todas as abas com conteúdo da janela, sem duplicar. Marque **Fechar as abas salvas** para limpar a janela; a Estudoteca fica aberta no lugar |
-| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salva a aba atual direto; o ícone mostra ✓ (salvo), = (já existia) ou ✕ (página não suportada) |
-| Botão direito | **Salvar página**, **Salvar link** (sem abrir) e **Salvar seleção como destaque** |
-| **＋ Adicionar links** (tela principal) | Cole vários links, um por linha |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salva a aba atual direto; o ícone mostra ✓ (salvo), = (já existia) ou ✕ (página não suportada). Num PDF, vídeo ou áudio do computador, abre a Estudoteca e salva o arquivo |
+| Botão direito | **Salvar página**, **Salvar link** (sem abrir), **Salvar seleção como destaque** e **Anotar "texto" como tópico para estudar** |
+| **＋ Adicionar** (tela principal) | Três abas: **Links** (vários, um por linha), **Arquivos** (PDFs, vídeos e áudios do computador) e **Tópico para pesquisar** |
+| Arrastar arquivos | Solte PDFs, vídeos ou áudios em qualquer lugar da tela principal |
+| Campo 💡 do popup | Anota um tópico rápido; se a página aberta já estiver salva, o tópico fica ligado a ela |
 
-Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Vídeos de playlist podem ser salvos como **curso** (opção no popup). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast e livro.
+Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Vídeos de playlist podem ser salvos como **curso** (opção no popup). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast/áudio e livro. Arquivos e tópicos têm tipo próprio: PDFs com 50 páginas ou mais viram **livro**, os menores viram **paper**.
+
+### Tópicos para pesquisar (sem fonte)
+
+Para o "devo estudar X" que aparece numa conversa, palestra ou leitura, antes de você ter uma fonte. O tópico entra já classificado (área e subcategorias), aparece no painel em **💡 Tópicos para pesquisar** e no atalho da barra lateral. Ao abrir:
+
+- **✨ Explicar e sugerir fontes**: a IA explica o essencial e propõe pré-requisitos, roteiro, fontes, termos de busca e um mini-projeto.
+- **📓 Descobrir fontes no Gemini Notebook** e buscas prontas no Google, YouTube, GitHub, Google Acadêmico e MDN.
+- **Fontes encontradas**: cole os links que achou; eles viram estudos normais (com transcrição e leitura) ligados ao tópico no grafo. **Ligar estudo já salvo** faz o mesmo com o que já está na biblioteca.
+
+### PDFs de livros e artigos
+
+Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca → **📥 Salvar e abrir na Estudoteca**, ou adicione pelo **＋ Adicionar → Arquivos** (ou arrastando). O título vem dos metadados do PDF, da 1ª página ou do nome do arquivo; o mesmo arquivo não entra duas vezes (se o estudo veio de um backup .json sem o arquivo, soltar o mesmo PDF devolve o arquivo a ele). O texto de todas as páginas é extraído em segundo plano (pdf.js), e com ele vêm o tempo de leitura e a classificação.
+
+- **📕 PDF**: o visualizador do Chrome dentro da Estudoteca. **Ir** abre uma página; **📌 Parei aqui** guarda onde você parou (o visualizador não informa a página atual) e atualiza o progresso.
+- **📖 Texto do PDF**: o texto em blocos de 10 páginas, com parágrafos reconstruídos, fonte ajustável e destaques que lembram a página (**Ir ao trecho** volta ao bloco certo).
+- **TL;DR, flashcards e resumo** de livros: quando o texto passa do limite do prompt, a Estudoteca pergunta o intervalo de páginas (um capítulo, por exemplo) e mostra quantos caracteres ele tem.
+- **📥 Guardar o PDF** (na página original de um paper salvo por link: links diretos para PDF e páginas de artigo do arXiv e do OpenReview): baixa o PDF para ler offline, extrair o texto e mandar ao Gemini Notebook.
+- PDF escaneado (sem texto selecionável): leia no modo PDF e use o Gemini Notebook, que faz OCR.
 
 ### Organizar
 
 - **Área principal e subcategorias.** São 16 áreas de computação (Algoritmos, Linguagens, Web, Mobile, Engenharia de Software, Arquitetura & System Design, Banco de Dados, IA & ML, Dados & Analytics, DevOps & Cloud, Sistemas & Redes, Segurança, Ferramentas, Carreira, Games, Outros), cada uma com subcategorias e palavras-chave. O título pesa mais que a URL, a descrição e o texto. Ao corrigir a área de um item, a fonte (canal do YouTube, autor ou site) passa a puxar aquela área nos próximos salvamentos.
 - **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em Estudado ou Descartável volta para A estudar. Descartáveis somem das listas, mas continuam salvos.
 - **Triagem** (<kbd>I</kbd> importante, <kbd>L</kbd> depois, <kbd>Enter</kbd> estudar agora, <kbd>D</kbd> descartável, <kbd>→</kbd> pular): um item por vez, para processar o que você salvou sem pensar muito.
-- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias e autores (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, rápidos e esquecidos, ordenação por prioridade e ações em lote.
+- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade e ações em lote (inclusive **⚡ Dias cansados**).
 
 ### Estudar na tela principal
 
@@ -43,14 +64,18 @@ Cada item abre com o conteúdo à esquerda e o painel de estudo à direita.
 |---|---|
 | 🎬 Vídeo + transcrição | Player embutido que retoma de onde você parou. A transcrição acompanha o vídeo, aceita busca e pula para o trecho clicado. Sem legenda no YouTube: **Ler da página do YouTube** ou **Colar manualmente** |
 | 📖 Leitura | Texto limpo do artigo, com tamanho de fonte ajustável e progresso de leitura salvo |
+| 📕 PDF e 📖 Texto do PDF | PDFs guardados na Estudoteca (veja acima) |
+| 🎬 Vídeo / 🎧 Áudio | Arquivos do computador, com velocidade, ±10 s, posição salva e ⏱ para marcar o tempo nas notas |
+| 💡 Tópico | Pesquisa e fontes de um tópico sem fonte |
 | 🌐 Página original | O site, ou o PDF no visualizador do Chrome, dentro da Estudoteca: para docs, papers e páginas que o modo leitura não pega |
 | 🎓 Curso | Aulas e módulos com checklist (cole o sumário do curso), progresso e **Continuar no site** |
 
 No painel lateral:
 
 - **Notas** em Markdown, com prévia. ⏱ insere o tempo atual do vídeo como `[12:34]`, que vira um botão que pula o vídeo; `[[ ]]` liga a outro estudo e aparece no grafo.
-- **Resumo IA**: cole aqui a resposta do TL;DR para revisar depois.
-- **Destaques**: selecione um trecho do texto ou da transcrição para **Destacar**, **Citar nas notas** (com o tempo do vídeo) ou **Explicar com IA**.
+- **Resumo IA**: cole aqui a resposta do TL;DR para revisar depois. Marque **⚡ Usar este resumo nos dias cansados** para ele aparecer lá.
+- **Materiais**: flashcards, resumos, vídeos e áudios curtos do item (veja [Gemini Notebook e materiais](#gemini-notebook-e-materiais)).
+- **Destaques**: selecione um trecho do texto ou da transcrição para **Destacar**, **Citar nas notas** (com o tempo do vídeo ou a página do PDF) ou **Explicar com IA**.
 - **Detalhes**: título, tipo, área, subcategorias, tempo estimado, conexões, projetos, revisão e exclusão.
 
 ### TL;DR com Claude ou ChatGPT
@@ -59,9 +84,34 @@ Os botões **✨ TL;DR** montam um prompt com o título, a fonte, a área e o co
 
 O prompt também vai para a área de transferência: se o site da IA mudar e a inserção falhar, ou se você não estiver logado, basta colar com <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
+Num tópico sem fonte, o TL;DR vira um pedido de orientação (o que é, roteiro de estudo e por onde começar). Em livros, a Estudoteca pergunta antes o intervalo de páginas.
+
+### Gemini Notebook e materiais
+
+O Gemini Notebook (antigo NotebookLM, em `notebook.google.com`) lê PDFs (até 200 MB), links e vídeos do YouTube e gera, no **Estúdio**, flashcards, resumos em vídeo (inclusive no formato curto), resumos em áudio e relatórios. A Estudoteca não acessa a sua conta Google: ela leva a fonte até lá e traz os materiais de volta para o item.
+
+1. Na aba **Materiais**, clique em **📓 Enviar ao Gemini Notebook**. O guia abre o Gemini Notebook, entrega a fonte (o PDF — com **Baixar uma cópia** se ele não estiver à mão —, o link ou o texto do tópico) e copia instruções prontas para o campo de personalizar de cada recurso do Estúdio, para tudo vir em português e no tamanho de um dia cansado.
+2. Gere o que quiser e baixe: flashcards em CSV, o vídeo curto, o áudio, ou copie o texto do relatório.
+3. **📥 Importar materiais**: num diálogo só, escolha o CSV (ou cole os cartões), cole o resumo, anexe vídeos e áudios e, se quiser, o link do caderno (o botão **Abrir o caderno** passa a ir direto para ele). **⚡ Usar nos dias cansados** já vem marcado.
+
+Também dá para gerar materiais com o Claude ou o ChatGPT: **🃏 Flashcards** e **📝 Resumo de 5 min** abrem a IA com o conteúdo e um pedido no formato certo; depois é só **📋 Colar flashcards** ou importar o resumo. **📎 Anexar vídeo ou áudio curto** serve para qualquer vídeo pequeno seu.
+
+Formatos de flashcards aceitos: CSV com vírgula, ponto e vírgula ou tabulação (com ou sem cabeçalho, como o do Gemini Notebook e o TSV do Anki), `P:`/`R:` (ou `Q:`/`A:`), `pergunta :: resposta`, tabela Markdown e JSON (`[{ "q": "...", "a": "..." }]`). Cada material tem ⚡, editar, baixar e remover; os cartões de um baralho podem ser vistos, removidos e acrescentados à mão.
+
+### ⚡ Para dias cansados
+
+A página **⚡ Dias cansados** junta o que dá para fazer em até 15 minutos:
+
+- **🃏 Flashcards** vencidos dos baralhos marcados com ⚡, com revisão espaçada (Leitner): <kbd>Espaço</kbd> mostra a resposta; <kbd>1</kbd> **Errei** (volta em 10 min, e de novo no fim da sessão), <kbd>2</kbd> **Difícil** (amanhã), <kbd>3</kbd> **Acertei** (1, 3, 7, 14, 30 e 60 dias). O tempo da sessão conta como estudo.
+- **🎬 Vídeos e áudios curtos** e **📝 Resumos rápidos** marcados com ⚡, os não vistos primeiro.
+- **⚡ Conteúdos rápidos**: o que você associou e os itens de até 15 minutos ainda não estudados.
+- **🎲 Escolher por mim**, para quando nem decidir dá.
+
+Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na ação em lote da biblioteca, em cada material e no Resumo IA. O contador da barra lateral mostra os cartões vencidos.
+
 ### Painel, foco e revisões
 
-- **Painel**: Continuar de onde parei (com alerta de itens parados há 7 dias), Próximos passos por prioridade, Revisar hoje, Para dias cansados (até 15 min), Foco do momento (até 3 áreas sobem na prioridade), alerta de muitos estudos em paralelo e mapa por área.
+- **Painel**: Continuar de onde parei (com alerta de itens parados há 7 dias), Próximos passos por prioridade, Revisar hoje, resumo dos dias cansados, tópicos para pesquisar, Foco do momento (até 3 áreas sobem na prioridade), alerta de muitos estudos em paralelo e mapa por área.
 - **⏱ Foco**: sessões de 25 min (configurável) com pausa; o tempo focado vai para o item e para o histórico da semana.
 - **Revisões espaçadas**: ao marcar como estudado, a revisão é agendada para 3, 7, 21 e 60 dias (configurável).
 
@@ -74,11 +124,40 @@ O prompt também vai para a área de transferência: se o site da IA mudar e a i
 
 Em **Configurações → Backup**:
 
-- **Exportar JSON** baixa `estudoteca-backup-AAAA-MM-DD.json`. Com **Incluir textos e transcrições**, o arquivo leva também o conteúdo salvo (fica maior).
-- **Importar JSON → Mesclar** junta com a base atual sem apagar nada: itens iguais (mesmo id ou mesma URL) ficam com a versão mais recente, notas e resumos diferentes são concatenados, destaques, subcategorias e ligações são unidos. Importar o mesmo arquivo de novo não muda nada.
-- **Importar JSON → Substituir tudo** apaga a base da máquina e deixa igual ao arquivo.
+- **Exportar backup → Completo (.zip)** baixa `estudoteca-backup-AAAA-MM-DD.zip` com os dados (`estudoteca.json`) e os arquivos (PDFs, vídeos e áudios, em `files/`). **Só dados (.json)** é bem menor, mas os arquivos ficam só na máquina de origem. Com **Incluir textos salvos**, vão também artigos, transcrições e o texto dos PDFs.
+- **Importar backup → Mesclar** (aceita .zip e .json) junta com a base atual sem apagar nada: itens iguais (mesmo id, mesma URL ou, para arquivos sem link, o mesmo PDF) ficam com a versão editada por último (só abrir um estudo, ver um material ou revisar cartões não conta como edição), notas e resumos diferentes são concatenados, destaques, subcategorias, ligações e materiais são unidos, cada material fica com a sua edição mais recente (um resumo editado nas duas máquinas guarda as duas versões) e cada flashcard fica com a revisão mais recente. Importar o mesmo arquivo de novo não muda nada.
+- **Importar backup → Substituir tudo** apaga a base da máquina e deixa igual ao arquivo.
 
-Para usar no trabalho e em casa: exporte numa máquina e importe (mesclar) na outra.
+Para usar no trabalho e em casa: exporte numa máquina e importe (mesclar) na outra. Se você importar um .json, os itens com arquivo mostram **📎 Anexar o arquivo** ao abrir: escolha o mesmo PDF e tudo (notas, destaques, materiais) continua valendo.
+
+## Automação futura (Gemini Notebook)
+
+Hoje o caminho é manual porque o Gemini Notebook de contas pessoais não tem API pública. Para automatizar depois:
+
+- **API do Gemini Notebook Enterprise** (Google Cloud, em pré-visualização e com licença): cria cadernos e adiciona fontes por chamadas HTTP; confira na documentação quais recursos do Estúdio ela já gera.
+- **Automação de navegador** (por exemplo, Playwright com o seu perfil logado) dirigindo a interface do Gemini Notebook, que pode mudar sem aviso.
+
+Nos dois casos, a Estudoteca já tem a "costura": cada envio grava `item.notebook = { url, requestedAt }` (a fila do que você pediu) e os resultados entram como **pacote de materiais**, importado em **Configurações → Importar backup** (.json, ou .zip com os vídeos e áudios em qualquer pasta e o JSON como `estudoteca.json`):
+
+```json
+{
+  "app": "estudoteca",
+  "kind": "materials",
+  "items": [
+    {
+      "match": { "sha256": "<impressão digital do PDF>", "url": "https://...", "id": "itm_..." },
+      "notebookUrl": "https://notebook.google.com/notebook/...",
+      "materials": [
+        { "id": "nb-cap3-cards", "kind": "flashcards", "title": "Cap. 3", "cards": "P: ...\nR: ..." },
+        { "kind": "summary", "title": "Resumo", "text": "## Em uma frase\n..." },
+        { "kind": "video", "title": "Vídeo curto", "file": "videos/cap3.mp4", "mime": "video/mp4", "durationSec": 62 }
+      ]
+    }
+  ]
+}
+```
+
+O item é encontrado por `id`, `url` ou `sha256` (basta um; o `sha256` e o `id` aparecem no backup). `cards` aceita a lista `[{ "q", "a" }]` ou texto em qualquer formato de flashcards aceito. `origin` padrão é `notebook` e `tired` padrão é `true`. Repetir o `id` de um material substitui o anterior (o vídeo ou áudio antigo é apagado); nos flashcards, cartões com a mesma pergunta mantêm o progresso da revisão. Itens não encontrados são listados ao fim da importação.
 
 ## Atalhos
 
@@ -93,12 +172,12 @@ Para trocar, use `chrome://extensions/shortcuts` (há um botão em **Configuraç
 
 ## Permissões e privacidade
 
-Tudo fica no `chrome.storage.local` da máquina. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva e para abrir o Claude ou o ChatGPT quando você pede.
+Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs, vídeos e áudios) no IndexedDB da extensão. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva e para abrir o Claude, o ChatGPT ou o Gemini Notebook quando você pede.
 
 | Permissão | Por quê |
 |---|---|
-| `<all_urls>`, `scripting`, `tabs` | Ler a página ao salvar, salvar todas as abas e baixar o texto ou os metadados de links salvos sem abrir |
-| `storage`, `unlimitedStorage` | Guardar itens, textos e transcrições sem o limite de 10 MB |
+| `<all_urls>`, `scripting`, `tabs` | Ler a página ao salvar, salvar todas as abas, baixar o texto ou os metadados de links salvos sem abrir e guardar PDFs de links. Arquivos do computador (`file://`) só são lidos quando você pede para salvar o PDF, vídeo ou áudio aberto na aba |
+| `storage`, `unlimitedStorage` | Guardar itens, textos, transcrições e arquivos sem o limite de 10 MB |
 | `declarativeNetRequestWithHostAccess` | Três regras, só para requisições feitas pela própria extensão: usar o Origin do YouTube ao buscar transcrições (a API recusa o da extensão), mandar um Referer ao player embutido (sem ele o YouTube mostra "Erro 153") e remover `X-Frame-Options`/CSP dos iframes da tela principal, para abrir a página original ali. A navegação normal não é afetada |
 | `contextMenus`, `notifications`, `clipboardWrite`, `favicon` | Menu do botão direito, aviso do fim do foco, prompt na área de transferência e ícone dos sites |
 
@@ -109,18 +188,21 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | Arquivo | Papel |
 |---|---|
 | `extension/manifest.json` | Manifest V3 |
-| `extension/background.js` | Service worker: menus, atalhos, salvar abas, transcrições, metadados de links e injeção do prompt na aba da IA |
-| `extension/popup/` | Popup de salvar e de salvar todas as abas |
-| `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
-| `extension/app/views/` | Painel, Biblioteca, Estudo, Grafo, Projetos, Triagem e Configurações |
+| `extension/background.js` | Service worker: menus, atalhos, salvar abas, tópicos, transcrições, metadados de links e injeção do prompt na aba da IA |
+| `extension/popup/` | Popup de salvar, de anotar tópico e de salvar todas as abas |
+| `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
+| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Projetos, Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
 | `extension/content/extract.js` | Injetado sob demanda: metadados, JSON-LD, artigo (Readability), dados do YouTube e leitura do painel de transcrição |
-| `extension/lib/db.js` | Modelo de dados, armazenamento (`meta`, `item:<id>`, `content:<id>`, `project:<id>`), exportação e importação com mesclagem |
+| `extension/lib/db.js` | Modelo de dados (itens, arquivos, materiais), armazenamento (`meta`, `item:<id>`, `content:<id>`, `project:<id>`), exportação e importação com mesclagem |
+| `extension/lib/files.js`, `zip.js`, `backup.js` | Arquivos no IndexedDB (com impressão digital SHA-256), ZIP sem dependências e backup .zip/.json com pacote de materiais |
+| `extension/lib/pdf.js`, `flashcards.js` | Leitura de PDF (metadados, título e texto por página) e flashcards (formatos de importação e revisão Leitner) |
 | `extension/lib/classifier.js`, `taxonomy.js` | Áreas, subcategorias, palavras-chave, classificação por n-gramas e detecção de tipo |
 | `extension/lib/youtube.js` | Metadados e transcrição pela API interna do YouTube (cliente Android) e parser das legendas |
-| `extension/lib/capture.js`, `reader.js` | Captura da aba, item a partir de link, metadados e modo leitura |
-| `extension/lib/prompt.js`, `ai.js` | Prompt do TL;DR e injeção no Claude ou no ChatGPT |
+| `extension/lib/capture.js`, `reader.js` | Captura da aba, item a partir de link, arquivo ou tópico, metadados e modo leitura |
+| `extension/lib/prompt.js`, `ai.js` | Prompts (TL;DR, tópico, flashcards, resumo curto, instruções do Gemini Notebook) e injeção no Claude ou no ChatGPT |
 | `extension/lib/markdown.js`, `sanitize.js` | Markdown das notas e sanitização do HTML dos artigos |
 | `extension/lib/vendor/readability/` | Mozilla Readability 0.6.0 (Apache-2.0, licença na pasta) |
+| `extension/lib/vendor/pdfjs/` | pdf.js 6.5.438 da Mozilla (Apache-2.0, licença na pasta), usado só na tela principal |
 
 ## Problemas comuns
 
@@ -131,4 +213,10 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | "Não deu para montar a leitura" | Páginas que dependem de login ou de JavaScript: salve com a página aberta (o texto vem da aba), use **Página original** ou **Colar o texto manualmente** |
 | O prompt não apareceu no Claude ou no ChatGPT | Faça login, clique no campo de mensagem e cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>: o prompt já está na área de transferência |
 | Página original em branco | O site exige login ou bloqueia iframes mesmo sem os cabeçalhos; use **↗ Original** |
-| "Esta página não pode ser salva" | Páginas internas do Chrome, da Chrome Web Store e arquivos locais não podem ser lidas por extensões |
+| "Esta página não pode ser salva" | Páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões. Do computador, a Estudoteca salva PDFs, vídeos e áudios abertos no Chrome; outros arquivos, não |
+| "Falta uma permissão do Chrome" ao salvar um arquivo do computador | Em `chrome://extensions`, abra **Detalhes** da Estudoteca e ligue **Permitir acesso aos URLs de arquivo** (vem ligado em extensões carregadas sem compactação). Sem mudar nada: **Escolher o arquivo no computador** já copia o caminho; cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> na janela de escolher arquivo |
+| "O arquivo não está nesta máquina" | O item veio de um backup .json (que não leva arquivos). Use **📎 Anexar o arquivo** com o mesmo PDF, vídeo ou áudio, ou importe o backup .zip |
+| "Este PDF não tem texto selecionável" | PDF escaneado: leia no modo **📕 PDF** e gere resumos e flashcards no Gemini Notebook, que faz OCR |
+| "Não deu para ler o PDF" | Arquivo corrompido ou protegido por senha: abra no leitor de PDF, salve uma cópia sem senha e adicione de novo |
+| "Nenhum cartão reconhecido" | Confira o formato: uma pergunta e uma resposta por linha no CSV, ou blocos `P:`/`R:` separados por linha em branco |
+| O livro inteiro não coube no prompt | Escolha um capítulo no diálogo de páginas ou aumente o limite em **Configurações → IA** (prompts muito longos podem passar do limite do Claude ou do ChatGPT) |

@@ -4,8 +4,9 @@ import * as store from '../store.js';
 import { DEFAULT_CATEGORIES } from '../../lib/taxonomy.js';
 import { DEFAULT_PROMPT_TEMPLATE, PROMPT_VARIABLES } from '../../lib/prompt.js';
 import { classify } from '../../lib/classifier.js';
-import { downloadText, todayKey, slugify, uniqueStrings, formatDate } from '../../lib/util.js';
+import { downloadBlob, formatBytes, todayKey, slugify, uniqueStrings, formatDate } from '../../lib/util.js';
 import { toast, confirmDialog, promptDialog, openDialog } from '../ui.js';
+import { exportBackup, readBackup, importBackup, importMaterialsPack, MATERIALS_PACK } from '../../lib/backup.js';
 
 const NUMBER_LIMITS = {
   maxPromptChars: [2000, 200000],
@@ -57,14 +58,16 @@ export function render(view) {
 
       <section class="panel">
         <h2>💾 Backup e sincronização entre máquinas</h2>
-        <p class="small muted">Exporte em uma máquina e importe na outra. A mesclagem não apaga nada: itens iguais (mesmo id ou mesma URL) ficam com a versão mais recente, e notas diferentes são juntadas.</p>
+        <p class="small muted">Exporte em uma máquina e importe na outra. A mesclagem não apaga nada: itens iguais (mesmo id, mesma URL ou mesmo PDF) ficam com a versão mais recente, notas diferentes são juntadas e o progresso dos flashcards fica com a revisão mais recente.</p>
         <div class="row row-wrap">
-          <button class="btn btn-primary" type="button" data-s="export">⬇ Exportar JSON</button>
-          <label class="check"><input type="checkbox" id="exp-content" checked /> Incluir textos e transcrições salvos (arquivo maior, leitura offline completa)</label>
+          <button class="btn btn-primary" type="button" data-s="export">⬇ Exportar backup</button>
+          <label class="check"><input type="radio" name="exp-kind" value="zip" checked /> Completo (.zip): dados + PDFs, vídeos e áudios</label>
+          <label class="check"><input type="radio" name="exp-kind" value="json" /> Só dados (.json): menor; os arquivos ficam só aqui</label>
         </div>
+        <label class="check"><input type="checkbox" id="exp-content" checked /> Incluir textos salvos (artigos, transcrições e texto dos PDFs) para ler e gerar TL;DR offline</label>
         <div class="row row-wrap">
-          <button class="btn" type="button" data-s="import">⬆ Importar JSON…</button>
-          <input type="file" id="imp-file" accept=".json,application/json" hidden />
+          <button class="btn" type="button" data-s="import">⬆ Importar backup (.zip ou .json)…</button>
+          <input type="file" id="imp-file" accept=".json,.zip,application/json,application/zip" hidden />
           <span class="small faint" id="usage"></span>
         </div>
       </section>
@@ -179,7 +182,10 @@ export function render(view) {
 
   const drawUsage = async () => {
     const bytes = await db.bytesInUse();
-    view.querySelector('#usage').textContent = `${store.allItems().length} itens · ${store.allProjects().length} projetos · ${(bytes / 1024 / 1024).toFixed(1)} MB usados`;
+    const items = store.allItems();
+    const fileBytes = items.reduce((total, it) => total + (it.file?.size || 0) + it.materials.reduce((s, m) => s + (m.size || 0), 0), 0);
+    const files = items.reduce((total, it) => total + (it.file ? 1 : 0) + it.materials.filter((m) => m.fileId).length, 0);
+    view.querySelector('#usage').textContent = `${items.length} itens · ${store.allProjects().length} projetos · ${formatBytes(bytes)} de dados${files ? ` · ${files} arquivo(s), ${formatBytes(fileBytes)}` : ''}`;
   };
 
   const drawShortcuts = async () => {
@@ -220,11 +226,16 @@ export function render(view) {
 
   async function importFile(file, input) {
     input.value = '';
-    let data;
+    let backup;
     try {
-      data = JSON.parse(await file.text());
-    } catch {
-      toast('O arquivo não é um JSON válido.', { type: 'error' });
+      backup = await readBackup(file);
+    } catch (e) {
+      toast(e.message, { type: 'error' });
+      return;
+    }
+    const { data, zip, fileCount } = backup;
+    if (data?.app === db.APP_ID && data.kind === MATERIALS_PACK) {
+      await importPack(data, zip);
       return;
     }
     let info;
@@ -237,7 +248,8 @@ export function render(view) {
     const mode = await openDialog({
       title: 'Importar backup',
       body: html`
-        <p class="dialog-text">Arquivo ${info.exportedAt ? `exportado em ${formatDate(Date.parse(info.exportedAt))}` : 'sem data'}: <b>${String(info.items)}</b> itens, <b>${String(info.projects)}</b> projetos e <b>${String(info.contents)}</b> conteúdos salvos.</p>
+        <p class="dialog-text">Arquivo ${info.exportedAt ? `exportado em ${formatDate(Date.parse(info.exportedAt))}` : 'sem data'}: <b>${String(info.items)}</b> itens, <b>${String(info.projects)}</b> projetos, <b>${String(info.contents)}</b> conteúdos salvos${zip ? html` e <b>${String(fileCount)}</b> arquivo(s)` : ''}.</p>
+        ${zip ? '' : html`<p class="small muted">Backup .json não leva PDFs, vídeos e áudios: itens com arquivo pedem para anexá-lo de novo ao abrir.</p>`}
         <p class="dialog-text"><b>Mesclar</b> junta com o que você já tem, sem apagar nada. <b>Substituir</b> apaga a base desta máquina e deixa igual ao arquivo.</p>`,
       actions: [
         { label: 'Cancelar', value: null },
@@ -247,21 +259,41 @@ export function render(view) {
     });
     if (!mode) return;
     if (mode === 'replace' && !(await confirmDialog('Substituir apaga todos os itens, notas e projetos desta máquina. Continuar?', { okLabel: 'Substituir', danger: true }))) return;
+    const working = toast('Importando…', { timeout: 0 });
     try {
-      const summary = await db.importData(data, { mode });
+      const summary = await importBackup({ data, zip }, { mode });
       await store.reload();
       applyTheme(store.settings().theme);
       fillSettings();
       drawCategories();
       drawUsage();
+      const files = summary.files ? `, ${summary.files} arquivo(s)` : '';
       toast(
         mode === 'replace'
-          ? `Base substituída: ${summary.added} itens e ${summary.projectsAdded} projetos.`
-          : `Mesclado: ${summary.added} novo(s), ${summary.updated} atualizado(s), ${summary.unchanged} sem mudança, ${summary.projectsAdded + summary.projectsUpdated} projeto(s).`,
+          ? `Base substituída: ${summary.added} itens e ${summary.projectsAdded} projetos${files}.`
+          : `Mesclado: ${summary.added} novo(s), ${summary.updated} atualizado(s), ${summary.unchanged} sem mudança, ${summary.projectsAdded + summary.projectsUpdated} projeto(s)${files}.`,
         { type: 'ok', timeout: 8000 },
       );
+      if (summary.missingFiles) toast(`${summary.missingFiles} arquivo(s) não vieram neste backup: anexe de novo ao abrir o item (ou importe o .zip).`, { timeout: 10000 });
     } catch (e) {
       toast(`Falha ao importar: ${e.message}`, { type: 'error', timeout: 8000 });
+    } finally {
+      working.remove();
+    }
+  }
+
+  async function importPack(data, zip) {
+    const count = Array.isArray(data.items) ? data.items.length : 0;
+    if (!(await confirmDialog(`Pacote de materiais com ${count} item(ns). Os materiais serão acrescentados aos estudos correspondentes (por id, URL ou PDF). Importar?`, { title: 'Importar materiais', okLabel: 'Importar' }))) return;
+    try {
+      const summary = await importMaterialsPack(data, zip);
+      drawUsage();
+      toast(`${summary.materials} material(is) em ${summary.items} estudo(s)${summary.files ? `, ${summary.files} arquivo(s)` : ''}.${summary.notFound.length ? ` Não encontrados: ${summary.notFound.slice(0, 3).join(', ')}${summary.notFound.length > 3 ? '…' : ''}` : ''}`, {
+        type: summary.notFound.length ? 'info' : 'ok',
+        timeout: 10000,
+      });
+    } catch (e) {
+      toast(`Falha ao importar os materiais: ${e.message}`, { type: 'error', timeout: 8000 });
     }
   }
 
@@ -336,9 +368,19 @@ export function render(view) {
     if (!action) return;
     if (action === 'export') {
       const includeContent = view.querySelector('#exp-content').checked;
-      const data = await db.exportData({ includeContent });
-      downloadText(`estudoteca-backup-${todayKey()}.json`, JSON.stringify(data, null, includeContent ? 0 : 2));
-      toast(`Backup exportado: ${data.items.length} itens e ${data.projects.length} projetos.`, { type: 'ok' });
+      const includeFiles = view.querySelector('input[name="exp-kind"]:checked')?.value !== 'json';
+      const working = toast('Gerando o backup…', { timeout: 0 });
+      try {
+        const result = await exportBackup({ includeContent, includeFiles });
+        downloadBlob(`estudoteca-backup-${todayKey()}.${result.extension}`, result.blob);
+        const files = result.extension === 'zip' ? `, ${result.files} arquivo(s)` : '';
+        toast(`Backup exportado (${formatBytes(result.blob.size)}): ${result.data.items.length} itens e ${result.data.projects.length} projetos${files}.`, { type: 'ok' });
+        if (result.missing) toast(`${result.missing} arquivo(s) não estão nesta máquina e ficaram de fora.`, { timeout: 8000 });
+      } catch (e) {
+        toast(`Falha ao exportar: ${e.message}`, { type: 'error', timeout: 8000 });
+      } finally {
+        working.remove();
+      }
     } else if (action === 'import') {
       view.querySelector('#imp-file').click();
     } else if (action === 'reset-prompt') {

@@ -26,6 +26,47 @@ body {
   background: var(--bg-elev);
 }
 
+.pop-topic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.pop-topic input {
+  flex: 1;
+  min-width: 0;
+}
+.pop-topic #topic-status:empty {
+  display: none;
+}
+.pop-topic #topic-status {
+  flex-basis: 100%;
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.file-icon {
+  font-size: 28px;
+  flex: none;
+}
+.file-text {
+  min-width: 0;
+}
+.file-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .state {
   display: flex;
   align-items: center;

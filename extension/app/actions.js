@@ -1,18 +1,36 @@
 import * as store from './store.js';
-import { toast } from './ui.js';
-import { sendMessage, copyText } from '../lib/dom.js';
+import { toast, openDialog } from './ui.js';
+import { html, sendMessage, copyText } from '../lib/dom.js';
 import { providerOf } from '../lib/ai.js';
-import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt } from '../lib/prompt.js';
+import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt } from '../lib/prompt.js';
 import { typeById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
-import { enrichYouTubeItem, buildFromLink, canCapture, fetchLinkMetadata, linkMetadataPatch } from '../lib/capture.js';
+import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch } from '../lib/capture.js';
 import { classify, cleanTitle, estimateMinutes } from '../lib/classifier.js';
-import { formatDate, isHttpUrl, normalizeUrl, uniqueStrings } from '../lib/util.js';
+import { formatDate, isHttpUrl, normalizeUrl, normalizeText, uniqueStrings, uid, wordCount, clamp, looksLikePdf, pdfUrlOf, isFileUrl, fileNameOf, localPath } from '../lib/util.js';
 import { createProject } from '../lib/db.js';
+import { putFile, getFile, listFileIds, fingerprint } from '../lib/files.js';
+import { probeDuration } from './media.js';
 
 const looksLikeUrl = (item) => item.provisionalTitle || !item.title || item.title === item.url || /^https?:\/\//.test(item.title);
-export const looksLikePdf = (url) => /\.pdf($|[?#])|\/pdf\//i.test(String(url || ''));
 export const canReadArticle = (item) => !item.video && !['course', 'podcast'].includes(item.type) && isHttpUrl(item.url) && !looksLikePdf(item.url);
+export const isPdfItem = (item) => !!item.file && /pdf/i.test(item.file.mime);
+export const isMediaItem = (item) => !!item.file && /^(video|audio)\//i.test(item.file.mime);
+
+const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
+const isPdfFile = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+const isMediaFile = (file) => /^(video|audio)\//.test(file.type) || MEDIA_EXT.test(file.name);
+export const isSupportedFile = (file) => isPdfFile(file) || isMediaFile(file);
+
+export function mimeOf(file) {
+  if (file.type) return file.type;
+  if (isPdfFile(file)) return 'application/pdf';
+  const ext = (file.name.match(/\.(\w+)$/) || [])[1]?.toLowerCase();
+  return { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg' }[ext] || 'video/mp4';
+}
+
+/** O tipo do blob decide como o Chrome abre a URL blob: (leitor de PDF, player). */
+export const withMime = (file, mime) => (file.type === mime ? file : new Blob([file], { type: mime }));
 
 /** Baixa o texto principal do site e atualiza título, descrição, tempo e categoria (se ainda automática). */
 export async function loadArticleForItem(id) {
@@ -61,34 +79,109 @@ async function openAi(prompt, providerId) {
   return provider;
 }
 
+/** Garante o melhor texto do item (transcrição, texto do PDF ou artigo) antes de montar um prompt. */
+async function ensureContent(id) {
+  const item = store.getItem(id);
+  const content = (await store.getContent(id)) || {};
+  try {
+    if (item.video?.id && !content.transcript) await loadTranscriptForItem(id);
+    else if (isPdfItem(item) && !content.pdfText) await extractPdfTextForItem(id);
+    else if (canReadArticle(item) && !content.article) await loadArticleForItem(id);
+  } catch {
+    // segue com o que houver (descrição, notas ou só o título)
+  }
+  return (await store.getContent(id)) || {};
+}
+
+const pageChars = (pages, from, to) => pages.slice(from - 1, to).reduce((total, p) => total + p.length + 10, 0);
+
+/** Um livro inteiro não cabe no prompt: pergunta o intervalo de páginas. undefined = tudo; null = cancelado. */
+async function choosePages(item, content, purpose) {
+  const pages = content?.pdfText?.pages;
+  if (!pages?.length || content.transcript?.segments?.length) return undefined;
+  const limit = store.settings().maxPromptChars;
+  const total = pageChars(pages, 1, pages.length);
+  if (total <= limit) return undefined;
+  const start = clamp(item.progress.page || 1, 1, pages.length);
+  let end = start;
+  while (end < pages.length && pageChars(pages, start, end + 1) <= limit) end++;
+  const fmt = (n) => n.toLocaleString('pt-BR');
+  return openDialog({
+    title: `${purpose}: quais páginas?`,
+    body: html`
+      <p class="dialog-text">O PDF tem ${pages.length} páginas (cerca de ${fmt(total)} caracteres) e o limite do prompt é ${fmt(limit)} caracteres (ajustável em Configurações). Escolha um capítulo ou trecho:</p>
+      <div class="row">
+        <label class="field-label" for="pg-from">De</label><input type="number" class="input-sm" id="pg-from" min="1" max="${String(pages.length)}" value="${String(start)}" />
+        <label class="field-label" for="pg-to">até</label><input type="number" class="input-sm" id="pg-to" min="1" max="${String(pages.length)}" value="${String(end)}" />
+      </div>
+      <p class="small muted" id="pg-info"></p>`,
+    actions: [
+      { label: 'Cancelar', value: null },
+      {
+        label: 'Continuar',
+        primary: true,
+        collect: (d) => {
+          const a = clamp(parseInt(d.querySelector('#pg-from').value, 10) || 1, 1, pages.length);
+          const b = clamp(parseInt(d.querySelector('#pg-to').value, 10) || a, 1, pages.length);
+          return [Math.min(a, b), Math.max(a, b)];
+        },
+      },
+    ],
+    onOpen: (d) => {
+      const update = () => {
+        const a = clamp(parseInt(d.querySelector('#pg-from').value, 10) || 1, 1, pages.length);
+        const b = clamp(parseInt(d.querySelector('#pg-to').value, 10) || a, 1, pages.length);
+        const chars = pageChars(pages, Math.min(a, b), Math.max(a, b));
+        d.querySelector('#pg-info').textContent = `≈ ${fmt(chars)} caracteres${chars > limit ? ' · passa do limite: a Estudoteca corta o meio do trecho' : ' · cabe inteiro'}`;
+      };
+      // No formulário (recriado a cada diálogo), não no <dialog> compartilhado: o ouvinte some junto.
+      d.querySelector('.dialog-form').addEventListener('input', update);
+      update();
+      d.querySelector('#pg-from').focus();
+    },
+  });
+}
+
+const PURPOSES = { tldr: 'TL;DR', flashcards: 'Flashcards', 'tired-summary': 'Resumo para dia cansado' };
+const BUILDERS = { tldr: buildTldrPrompt, flashcards: buildFlashcardsPrompt, 'tired-summary': buildTiredSummaryPrompt };
+
+/** Monta o prompt de um item (TL;DR, flashcards ou resumo curto). null = o usuário cancelou. */
+async function buildPromptFor(id, kind) {
+  const item = store.getItem(id);
+  const base = { categoryName: store.category(item.category).name, typeLabel: typeById(item.type).label, settings: store.settings() };
+  if (kind === 'tldr' && item.type === 'topic') return buildTopicPrompt({ item, ...base });
+  const content = await ensureContent(id);
+  const fresh = store.getItem(id);
+  const pages = await choosePages(fresh, content, PURPOSES[kind]);
+  if (pages === null) return null;
+  return BUILDERS[kind]({ item: fresh, content, pages, ...base });
+}
+
 export async function runTldr(id, providerId, { selection = '' } = {}) {
   const item = store.getItem(id);
   if (!item) return;
   const working = toast('Preparando o TL;DR…', { timeout: 0 });
   try {
-    let prompt;
-    if (selection) {
-      prompt = buildSelectionPrompt({ item, selection });
-    } else {
-      let content = (await store.getContent(id)) || {};
-      if (item.video?.id && !content.transcript) {
-        await loadTranscriptForItem(id).catch(() => {});
-        content = (await store.getContent(id)) || {};
-      } else if (canReadArticle(item) && !content.article) {
-        await loadArticleForItem(id).catch(() => {});
-        content = (await store.getContent(id)) || {};
-      }
-      const fresh = store.getItem(id);
-      prompt = buildTldrPrompt({
-        item: fresh,
-        content,
-        categoryName: store.category(fresh.category).name,
-        typeLabel: typeById(fresh.type).label,
-        settings: store.settings(),
-      });
-    }
+    const prompt = selection ? buildSelectionPrompt({ item, selection }) : await buildPromptFor(id, 'tldr');
+    if (!prompt) return;
     const provider = await openAi(prompt, providerId);
     toast(`Abrindo o ${provider.name}. O prompt também foi copiado (Ctrl+V se precisar).`, { type: 'ok' });
+  } catch (e) {
+    toast(`Não foi possível abrir a IA: ${e.message}`, { type: 'error' });
+  } finally {
+    working.remove();
+  }
+}
+
+/** Pede à IA flashcards ou um resumo curto; a resposta volta colada na aba Materiais. */
+export async function runMaterialPrompt(id, kind, providerId) {
+  const working = toast('Preparando o pedido para a IA…', { timeout: 0 });
+  try {
+    const prompt = await buildPromptFor(id, kind);
+    if (!prompt) return;
+    const provider = await openAi(prompt, providerId);
+    const next = kind === 'flashcards' ? 'copie os cartões e use "📋 Colar flashcards"' : 'copie o resumo e use "📥 Importar materiais"';
+    toast(`Abrindo o ${provider.name}. Quando a resposta chegar, ${next} na aba 🧠 Materiais.`, { type: 'ok', timeout: 9000 });
   } catch (e) {
     toast(`Não foi possível abrir a IA: ${e.message}`, { type: 'error' });
   } finally {
@@ -105,19 +198,19 @@ export async function runProjectPlan(projectId, providerId) {
 }
 
 export async function copyTldrPrompt(id) {
-  const item = store.getItem(id);
-  const content = (await store.getContent(id)) || {};
-  const prompt = buildTldrPrompt({ item, content, categoryName: store.category(item.category).name, typeLabel: typeById(item.type).label, settings: store.settings() });
+  const prompt = await buildPromptFor(id, 'tldr');
+  if (!prompt) return;
   await copyText(prompt);
   toast('Prompt copiado. Cole em qualquer IA.', { type: 'ok' });
 }
 
 export async function openOriginal(id) {
   const item = store.getItem(id);
+  if (!isHttpUrl(item?.url)) return;
   await chrome.tabs.create({ url: item.url, active: true });
   const patch = { openedAt: Date.now() };
   if (item.status === 'todo' && item.type === 'course') Object.assign(patch, { status: 'doing', triaged: true });
-  await store.updateItem(id, patch, 'open');
+  await store.updateItem(id, patch, 'open', { touch: 'status' in patch });
 }
 
 /** Feedback ao trocar status pelos atalhos dos cartões, com desfazer. */
@@ -134,23 +227,31 @@ export async function changeStatusWithFeedback(id, status) {
   }
 }
 
-/** Salva links colados (um por linha), sem duplicar; vídeos ganham transcrição e artigos ganham texto. */
-export async function addLinks(text) {
+/** Salva links colados (um por linha), sem duplicar; vídeos ganham transcrição e artigos ganham texto. linkTo liga tudo a um tópico. */
+export async function addLinks(text, { linkTo = '' } = {}) {
   const urls = uniqueStrings(String(text).split(/[\s,]+/).filter((u) => isHttpUrl(u) && canCapture(u)));
   if (!urls.length) {
     toast('Nenhum link http(s) válido encontrado.', { type: 'error' });
     return [];
   }
-  const known = new Set(store.allItems().map((it) => it.canonicalUrl));
+  const byUrl = new Map(store.allItems().filter((it) => it.canonicalUrl).map((it) => [it.canonicalUrl, it.id]));
   const created = [];
+  const existing = [];
   for (const url of urls) {
-    if (known.has(normalizeUrl(url))) continue;
+    const known = byUrl.get(normalizeUrl(url));
+    if (known) {
+      existing.push(known);
+      continue;
+    }
     const item = await store.addItem(buildFromLink(url, url, store.state.meta));
-    known.add(item.canonicalUrl);
+    byUrl.set(item.canonicalUrl, item.id);
     created.push(item.id);
   }
-  const skipped = urls.length - created.length;
-  toast(`${created.length} link(s) salvo(s)${skipped ? `, ${skipped} já existia(m)` : ''}. Buscando títulos e conteúdo…`, { type: 'ok' });
+  if (linkTo && store.getItem(linkTo)) {
+    await store.updateItem(linkTo, (cur) => ({ links: uniqueStrings([...cur.links, ...created, ...existing]).filter((l) => l !== linkTo) }), 'details');
+  }
+  const skipped = existing.length;
+  toast(`${created.length} link(s) salvo(s)${skipped ? `, ${skipped} já existia(m)` : ''}${linkTo ? ' e ligado(s) ao tópico' : ''}. Buscando títulos e conteúdo…`, { type: 'ok' });
   (async () => {
     for (const id of created) {
       const item = store.getItem(id);
@@ -178,4 +279,225 @@ export async function createProjectFromItems(itemIds, name) {
   const project = await store.saveProject(createProject({ name: name || 'Novo projeto', itemIds }));
   location.hash = `#/projeto/${project.id}`;
   return project;
+}
+
+// ---------- tópicos ----------
+
+/** Anota um ou mais tópicos para pesquisar depois (um por linha), sem duplicar os que já existem. */
+export async function addTopics(text, { notes = '', important = false, seenAt = null } = {}) {
+  const titles = uniqueStrings(
+    String(text || '')
+      .split('\n')
+      .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ xX]?\])\s*/, '').trim())
+      .filter(Boolean),
+  );
+  if (!titles.length) return [];
+  const known = new Set(store.allItems().filter((it) => it.type === 'topic').map((it) => normalizeText(it.title)));
+  const created = [];
+  for (const title of titles) {
+    if (known.has(normalizeText(title))) continue;
+    const item = await store.addItem(buildTopic({ title, notes: titles.length === 1 ? notes : '', important, seenAt }, store.state.meta));
+    known.add(normalizeText(title));
+    created.push(item.id);
+  }
+  const skipped = titles.length - created.length;
+  if (created.length) toast(`💡 ${created.length} tópico(s) anotado(s)${skipped ? `, ${skipped} já existia(m)` : ''}.`, { type: 'ok' });
+  else toast('Esse tópico já estava anotado.');
+  return created;
+}
+
+// ---------- arquivos (PDF, vídeo, áudio) ----------
+
+const extracting = new Map();
+const pdfProgress = new Set();
+
+/** Ouve o progresso da extração de texto dos PDFs: fn(itemId, feitas, total). */
+export function onPdfProgress(fn) {
+  pdfProgress.add(fn);
+  return () => pdfProgress.delete(fn);
+}
+
+/** Extrai o texto de todas as páginas (pdf.js) e guarda em content.pdfText. Uma extração por item por vez. */
+export function extractPdfTextForItem(id) {
+  if (extracting.has(id)) return extracting.get(id);
+  const run = (async () => {
+    const item = store.getItem(id);
+    const record = item?.file ? await getFile(item.file.id) : null;
+    if (!record?.blob) throw new Error('O PDF não está nesta máquina. Anexe o arquivo de novo.');
+    const { extractPdfText } = await import('../lib/pdf.js');
+    const pages = await extractPdfText(record.blob, { onProgress: (done, total) => pdfProgress.forEach((fn) => fn(id, done, total)) });
+    // Excluído durante a extração: não recria o conteúdo (ficaria órfão no storage).
+    if (!store.getItem(id)) return pages;
+    const words = pages.reduce((total, p) => total + wordCount(p), 0);
+    await store.saveContent(id, { pdfText: { pages, words, extractedAt: Date.now() } });
+    const current = store.getItem(id);
+    if (!current) return pages;
+    const patch = { hasPdfText: words > 0 };
+    if (words > 0) patch.estimatedMinutes = estimateMinutes({ wordCount: words });
+    if (words > 0 && current.categorySource === 'auto' && (current.category === 'outros' || !current.subcategories.length)) {
+      const c = classify({ title: current.title, description: current.source.author, content: pages.join('\n').slice(0, 15000) }, store.state.meta.categories, store.state.meta.hints);
+      patch.category = c.category;
+      patch.subcategories = uniqueStrings([...current.subcategories, ...c.subcategories]);
+    }
+    await store.updateItem(id, patch, 'pdftext');
+    return pages;
+  })().finally(() => extracting.delete(id));
+  extracting.set(id, run);
+  return run;
+}
+
+async function readFileInfo(file) {
+  if (!isPdfFile(file)) return { pages: 0, durationSec: await probeDuration(file), info: {} };
+  const { inspectPdf } = await import('../lib/pdf.js');
+  try {
+    const info = await inspectPdf(file, file.name);
+    return { pages: info.pages, durationSec: 0, info };
+  } catch (e) {
+    throw new Error(e?.name === 'PasswordException' ? 'o PDF é protegido por senha' : `não deu para ler o PDF (${e.message})`);
+  }
+}
+
+/**
+ * Guarda PDFs, vídeos e áudios no IndexedDB e cria um item para cada um (o mesmo arquivo não entra duas vezes).
+ * url: de onde o arquivo veio (PDF aberto da web); summary: false dispensa o aviso final.
+ * Devolve os ids dos itens: { created, restored, repeated }.
+ */
+export async function addFiles(fileList, { url = '', summary = true } = {}) {
+  const files = [...fileList];
+  const accepted = files.filter(isSupportedFile);
+  const result = { created: [], restored: [], repeated: [] };
+  if (!accepted.length) {
+    toast('Escolha PDFs, vídeos ou áudios.', { type: 'error' });
+    return result;
+  }
+  const { created, restored, repeated } = result;
+  const working = toast(`Guardando ${accepted.length} arquivo(s)…`, { timeout: 0 });
+  try {
+    const present = new Set(await listFileIds());
+    for (const file of accepted) {
+      try {
+        const sha256 = await fingerprint(file, file.name);
+        const existing = store.allItems().find((it) => it.file?.sha256 === sha256);
+        if (existing) {
+          // Item que veio de um backup .json sem o arquivo: o mesmo arquivo solto aqui volta para ele.
+          if (present.has(existing.file.id)) repeated.push(existing.id);
+          else {
+            await attachFileToItem(existing.id, file, { sha256 });
+            present.add(existing.file.id);
+            restored.push(existing.id);
+          }
+          continue;
+        }
+        const { pages, durationSec, info } = await readFileInfo(file);
+        const fileId = uid('file');
+        const mime = mimeOf(file);
+        await putFile({ id: fileId, blob: withMime(file, mime), name: file.name, type: mime, size: file.size, sha256 });
+        const item = await store.addItem(buildFromFile({ id: fileId, name: file.name, mime, size: file.size, sha256, pages, durationSec }, info, store.state.meta, { url }));
+        created.push(item.id);
+      } catch (e) {
+        toast(`"${file.name}": ${e.message}`, { type: 'error', timeout: 9000 });
+      }
+    }
+  } finally {
+    working.remove();
+  }
+  const skippedTypes = files.length - accepted.length;
+  const touched = [...created, ...restored, ...repeated].filter(store.getItem);
+  if (summary && touched.length) {
+    const title = (id) => store.getItem(id)?.title || '';
+    const parts = created.length ? [`${created.length} arquivo(s) adicionado(s)`] : [];
+    if (restored.length) parts.push(restored.length === 1 ? `"${title(restored[0])}" voltou a ter o arquivo` : `${restored.length} estudos voltaram a ter o arquivo`);
+    if (repeated.length) parts.push(repeated.length === 1 ? `"${title(repeated[0])}" já estava na biblioteca` : `${repeated.length} já estavam na biblioteca`);
+    if (skippedTypes) parts.push(`${skippedTypes} ignorado(s) (só PDF, vídeo e áudio)`);
+    toast(`${parts.join(', ')}.`, {
+      type: 'ok',
+      action: touched.length === 1 ? { label: 'Abrir', onClick: () => (location.hash = `#/item/${touched[0]}`) } : null,
+    });
+  }
+  (async () => {
+    for (const id of created) if (isPdfItem(store.getItem(id) || {})) await extractPdfTextForItem(id).catch((e) => console.warn('Estudoteca: texto do PDF', e));
+  })();
+  return result;
+}
+
+/** Anexa (ou reanexa) o arquivo de um item: PDF baixado de um link ou arquivo que não veio no backup. */
+export async function attachFileToItem(id, file, { sha256: knownSha = '' } = {}) {
+  const item = store.getItem(id);
+  const sha256 = knownSha || (await fingerprint(file, file.name));
+  const { pages, durationSec, info } = await readFileInfo(file);
+  const fileId = item.file?.id || uid('file');
+  const mime = mimeOf(file);
+  await putFile({ id: fileId, blob: withMime(file, mime), name: file.name, type: mime, size: file.size, sha256 });
+  const changed = item.file?.sha256 !== sha256;
+  const patch = { file: { id: fileId, name: file.name, mime, size: file.size, sha256, pages, durationSec } };
+  // Link salvo sem título de verdade (o endereço de um PDF, por exemplo): título e autor vêm do próprio arquivo.
+  if (item.provisionalTitle && info.title && info.titleFrom !== 'filename') Object.assign(patch, { title: info.title, provisionalTitle: false });
+  if (!item.source.author && info.author) patch.source = { ...item.source, author: info.author };
+  await store.updateItem(id, patch, 'file');
+  if (isPdfFile(file)) {
+    const content = await store.getContent(id);
+    if (changed || !content?.pdfText) extractPdfTextForItem(id).catch((e) => console.warn('Estudoteca: texto do PDF', e));
+  }
+  return store.getItem(id);
+}
+
+/** Baixa um PDF da web (com os cookies do navegador, para sites com login) e confere que é mesmo um PDF. */
+async function downloadPdf(url) {
+  const res = await fetch(url, { credentials: 'include', redirect: 'follow' });
+  if (!res.ok) throw new Error(`o site respondeu ${res.status}`);
+  const blob = await res.blob();
+  if (!(await blob.slice(0, 1024).text()).includes('%PDF-')) throw new Error('o endereço não devolveu um PDF (talvez peça login)');
+  const base = fileNameOf(res.url || url) || 'documento';
+  return new File([blob], /\.pdf$/i.test(base) ? base : `${base}.pdf`, { type: 'application/pdf' });
+}
+
+/** Baixa o PDF de um item salvo por link (ex.: arXiv) para ler aqui, extrair o texto e mandar ao Gemini Notebook. */
+export async function savePdfFromUrl(id) {
+  const url = pdfUrlOf(store.getItem(id).url);
+  if (!url) throw new Error('não sei onde fica o PDF deste endereço');
+  return attachFileToItem(id, await downloadPdf(url));
+}
+
+/** Por que um arquivo do computador não pôde ser lido. code: 'file-access' (o Chrome não deixa) ou 'not-found'. */
+export class FileSourceError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Salva o PDF (ou vídeo/áudio) aberto numa aba do Chrome: arquivo do computador (file://) ou PDF da web.
+ * Devolve { id, status: 'created' | 'restored' | 'repeated' }.
+ */
+export async function importFromSource(src, { important = false } = {}) {
+  let result;
+  if (isFileUrl(src)) {
+    if (!(await chrome.extension.isAllowedFileSchemeAccess())) throw new FileSourceError('O Chrome não está deixando a Estudoteca ler arquivos do computador.', 'file-access');
+    const res = await fetch(src).catch(() => null);
+    if (!res?.ok) throw new FileSourceError(`Não encontrei o arquivo ${localPath(src)}. Ele foi movido, renomeado ou está num disco desconectado?`, 'not-found');
+    const blob = await res.blob();
+    const file = new File([blob], fileNameOf(src) || 'arquivo', { type: blob.type });
+    if (!isSupportedFile(file)) throw new Error('A Estudoteca guarda PDFs, vídeos e áudios.');
+    result = await addFiles([file], { summary: false });
+  } else if (isHttpUrl(src)) {
+    const existing = store.allItems().find((it) => it.canonicalUrl && it.canonicalUrl === normalizeUrl(src));
+    if (existing?.file && (await getFile(existing.file.id))) return { id: existing.id, status: 'repeated' };
+    if (existing) {
+      await attachFileToItem(existing.id, await downloadPdf(pdfUrlOf(existing.url) || src));
+      return { id: existing.id, status: 'restored' };
+    }
+    result = await addFiles([await downloadPdf(src)], { url: src, summary: false });
+  } else {
+    throw new Error('Endereço inválido.');
+  }
+  const status = ['created', 'restored', 'repeated'].find((key) => result[key].length);
+  if (!status) throw new Error('Não deu para guardar o arquivo (veja o aviso no canto da tela).');
+  const id = result[status][0];
+  if (important) await store.updateItem(id, { important: true, triaged: true });
+  return { id, status };
+}
+
+export async function fileBlob(fileId) {
+  return (await getFile(fileId))?.blob || null;
 }

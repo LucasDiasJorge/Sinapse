@@ -1,11 +1,12 @@
 import * as store from './store.js';
 import { applyTheme, html, installImageFallback } from '../lib/dom.js';
 import { needsTriage, isReviewDue } from '../lib/insights.js';
+import { dueCards } from '../lib/flashcards.js';
 import { debounce } from '../lib/util.js';
 import { initSelectionBar } from './highlight.js';
 import { initFocusWidget } from './focus.js';
-import { promptDialog } from './ui.js';
-import { addLinks } from './actions.js';
+import { addFiles } from './actions.js';
+import { openAddDialog } from './add.js';
 import * as dashboard from './views/dashboard.js';
 import * as library from './views/library.js';
 import * as itemView from './views/item.js';
@@ -13,11 +14,17 @@ import * as graph from './views/graph.js';
 import * as projects from './views/projects.js';
 import * as triage from './views/triage.js';
 import * as settings from './views/settings.js';
+import * as tired from './views/tired.js';
+import * as flashcards from './views/flashcards.js';
+import * as importView from './views/import.js';
 
 const ROUTES = {
   painel: { render: dashboard.render, title: 'Painel' },
   biblioteca: { render: library.render, title: 'Biblioteca' },
   item: { render: itemView.render, title: 'Estudo', nav: 'biblioteca' },
+  importar: { render: importView.render, title: 'Salvar arquivo', nav: 'biblioteca' },
+  cansado: { render: tired.render, title: 'Dias cansados' },
+  flashcards: { render: flashcards.render, title: 'Flashcards', nav: 'cansado' },
   grafo: { render: graph.render, title: 'Grafo' },
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
@@ -74,6 +81,8 @@ function renderSidebar() {
   setCount('nav-count-important', active.filter((i) => i.important && i.status !== 'done').length);
   setCount('nav-count-doing', items.filter((i) => i.status === 'doing').length);
   setCount('nav-count-review', items.filter((i) => isReviewDue(i, now)).length);
+  setCount('nav-count-topics', active.filter((i) => i.type === 'topic' && i.status !== 'done').length);
+  setCount('nav-count-tired', dueCards(items, { tiredOnly: true, now }).length);
   const counts = new Map();
   for (const it of active) counts.set(it.category, (counts.get(it.category) || 0) + 1);
   const cats = store.state.meta.categories.filter((c) => counts.get(c.id)).sort((a, b) => counts.get(b.id) - counts.get(a.id));
@@ -82,15 +91,37 @@ function renderSidebar() {
     : '<p class="small faint">As áreas aparecem aqui conforme você salva conteúdos.</p>';
 }
 
-async function quickAdd() {
-  const text = await promptDialog({
-    title: 'Adicionar links',
-    label: 'Cole um ou mais links (um por linha). Vídeos do YouTube ganham transcrição; artigos ganham o texto para leitura.',
-    multiline: true,
-    placeholder: 'https://www.youtube.com/watch?v=...\nhttps://martinfowler.com/articles/...',
-    okLabel: 'Salvar links',
+/** Arrastar arquivos para qualquer lugar do app adiciona PDFs, vídeos e áudios. */
+function initFileDrop() {
+  const overlay = document.getElementById('drop-overlay');
+  const dialog = document.getElementById('dialog');
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const hide = () => {
+    depth = 0;
+    overlay.hidden = true;
+  };
+  document.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || dialog.open) return;
+    depth++;
+    overlay.hidden = false;
   });
-  if (text) await addLinks(text);
+  document.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) overlay.hidden = true;
+  });
+  document.addEventListener('dragover', (e) => {
+    if (hasFiles(e)) e.preventDefault();
+  });
+  document.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    // Quem já tratou o drop (a área do diálogo "＋ Adicionar") marcou defaultPrevented antes de chegar aqui.
+    const handled = e.defaultPrevented;
+    e.preventDefault();
+    hide();
+    if (!handled && !dialog.open) addFiles(e.dataTransfer.files);
+  });
 }
 
 async function init() {
@@ -100,7 +131,8 @@ async function init() {
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(store.settings().theme));
   initSelectionBar();
   initFocusWidget();
-  document.getElementById('quick-add').addEventListener('click', quickAdd);
+  initFileDrop();
+  document.getElementById('quick-add').addEventListener('click', () => openAddDialog());
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest('input, textarea, select, [contenteditable="true"]') || document.getElementById('dialog').open) return;

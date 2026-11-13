@@ -117,11 +117,12 @@ export const projectsOfItem = (id) => allProjects().filter((p) => p.itemIds.incl
 
 // ---------- escrita ----------
 
-export async function updateItem(id, patch, origin = '') {
+/** touch: false para marcas passivas (abrir, ver, revisar cartões): não contam como edição na mesclagem entre máquinas. */
+export async function updateItem(id, patch, origin = '', { touch = true } = {}) {
   const current = state.items.get(id);
   if (!current) return null;
   const changes = typeof patch === 'function' ? patch(current) : patch;
-  const next = db.normalizeItem({ ...current, ...changes, updatedAt: Date.now() });
+  const next = db.normalizeItem({ ...current, ...changes, updatedAt: touch ? Date.now() : current.updatedAt });
   state.items.set(id, next);
   emit({ items: [id], origin, local: true });
   // Os ouvintes podem ter atualizado o item de novo (ex.: salvar notas pendentes): grava o estado mais recente,

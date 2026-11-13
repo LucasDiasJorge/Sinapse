@@ -1,9 +1,10 @@
 import { html } from '../lib/dom.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
-import { faviconUrl, formatMinutes, hostOf, relativeTime } from '../lib/util.js';
+import { faviconUrl, formatMinutes, hostOf, relativeTime, isHttpUrl } from '../lib/util.js';
 import { isReviewDue } from '../lib/insights.js';
 import * as store from './store.js';
 import { runTldr, changeStatusWithFeedback, openOriginal } from './actions.js';
+import { toggleTiredItem } from './materials.js';
 
 export function categoryChip(categoryId) {
   const cat = store.category(categoryId);
@@ -20,6 +21,8 @@ export const progressBar = (percent) =>
 
 function thumb(item, cls) {
   if (item.thumbnail) return html`<img class="${cls}" src="${item.thumbnail}" data-fallback="${faviconUrl(item.url, 32)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`;
+  // Tópicos e arquivos locais não têm site: mostram o ícone do tipo.
+  if (!isHttpUrl(item.url)) return html`<span class="${cls} ${cls}-icon ${cls}-type">${typeById(item.type).icon}</span>`;
   return html`<span class="${cls} ${cls}-icon"><img src="${faviconUrl(item.url, 32)}" alt="" width="24" height="24" /></span>`;
 }
 
@@ -28,13 +31,15 @@ export function quickActions(item) {
     <button class="icon-btn is-done${item.status === 'done' ? ' is-on' : ''}" type="button" data-action="done" title="${item.status === 'done' ? 'Estudado (clique para desfazer)' : 'Marcar como estudado'}">✓</button>
     <button class="icon-btn is-star${item.important ? ' is-on' : ''}" type="button" data-action="important" title="Importante">★</button>
     <button class="icon-btn is-discard${item.status === 'discarded' ? ' is-on' : ''}" type="button" data-action="discard" title="${item.status === 'discarded' ? 'Descartável (clique para restaurar)' : 'Marcar como descartável'}">🗑</button>
+    <button class="icon-btn is-tired${item.tired ? ' is-on' : ''}" type="button" data-action="tired" title="${item.tired ? 'Associado aos dias cansados (clique para tirar)' : 'Associar aos dias cansados'}">⚡</button>
     <button class="icon-btn" type="button" data-action="tldr" title="TL;DR com IA (${store.settings().aiProvider === 'chatgpt' ? 'ChatGPT' : 'Claude'})">✨</button>`;
 }
 
 function metaLine(item) {
   const type = typeById(item.type);
-  const parts = [item.source.author || item.source.siteName || hostOf(item.url)];
+  const parts = [item.source.author || item.source.siteName || hostOf(item.url)].filter(Boolean);
   if (item.estimatedMinutes) parts.push(formatMinutes(item.estimatedMinutes));
+  if (item.materials?.length) parts.push(`🧠 ${item.materials.length}`);
   parts.push(`salvo ${relativeTime(item.createdAt)}`);
   return html`<span title="${type.label}">${type.icon}</span> ${parts.join(' · ')}`;
 }
@@ -49,6 +54,7 @@ export function itemCard(item, { reasons = [], selectable = false, selected = fa
         <div class="card-top">
           ${categoryChip(item.category)} ${item.status !== 'todo' ? statusBadge(item.status) : ''}
           ${isReviewDue(item) ? html`<span class="badge badge-doing">🔁 Revisar</span>` : ''}
+          ${item.tired ? html`<span class="badge badge-tired" title="Aparece em Dias cansados">⚡</span>` : ''}
         </div>
         <a class="card-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
         <div class="card-meta">${metaLine(item)}</div>
@@ -86,6 +92,7 @@ export function bindItemActions(root) {
     if (action === 'done') await changeStatusWithFeedback(id, 'done');
     else if (action === 'discard') await changeStatusWithFeedback(id, 'discarded');
     else if (action === 'important') await store.toggleImportant(id);
+    else if (action === 'tired') await toggleTiredItem(id);
     else if (action === 'tldr') await runTldr(id);
     else if (action === 'reviewed') await store.markReviewed(id);
     else if (action === 'original') await openOriginal(id);

@@ -205,6 +205,48 @@ export function safeUrl(value) {
   }
 }
 
+export const looksLikePdf = (url) => /\.pdf($|[?#])|\/pdf\//i.test(String(url || ''));
+export const isFileUrl = (url) => /^file:\/\//i.test(String(url || ''));
+/** PDFs, vídeos e áudios: os arquivos que a Estudoteca guarda. */
+export const STUDY_FILE_EXT = /\.(pdf|mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
+/** Arquivo do computador aberto numa aba que dá para guardar (PDF, vídeo ou áudio). */
+export const isLocalStudyFile = (url) => isFileUrl(url) && STUDY_FILE_EXT.test(fileNameOf(url));
+
+/** Nome do arquivo de um endereço ("Designing%20Data.pdf" → "Designing Data.pdf"). */
+export function fileNameOf(url) {
+  const segment = (safeUrl(url)?.pathname || '').split('/').filter(Boolean).pop() || '';
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** Caminho legível de um file:// ("C:\Users\...\livro.pdf" no Windows). */
+export function localPath(url) {
+  const parsed = safeUrl(url);
+  if (parsed?.protocol !== 'file:') return '';
+  let path = parsed.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // caminho com % solto: fica como veio
+  }
+  if (/^\/[A-Za-z]:\//.test(path)) return path.slice(1).replace(/\//g, '\\');
+  return parsed.host ? `\\\\${parsed.host}${path.replace(/\//g, '\\')}` : path;
+}
+
+/** Endereço do PDF de um link: o próprio link ou, em sites conhecidos, o PDF da página do artigo. */
+export function pdfUrlOf(url) {
+  if (!isHttpUrl(url)) return '';
+  if (looksLikePdf(url)) return url;
+  const u = safeUrl(url);
+  const host = u.hostname.replace(/^www\./, '');
+  if (host === 'arxiv.org' && /^\/abs\/./.test(u.pathname)) return `https://arxiv.org/pdf/${u.pathname.slice(5)}`;
+  if (host === 'openreview.net' && u.pathname === '/forum' && u.searchParams.get('id')) return `https://openreview.net/pdf?id=${encodeURIComponent(u.searchParams.get('id'))}`;
+  return '';
+}
+
 export function hostOf(value) {
   const url = safeUrl(value);
   return url ? url.hostname.replace(/^www\./, '').toLowerCase() : '';
@@ -256,7 +298,10 @@ export function normalizeUrl(value) {
 }
 
 export function downloadText(filename, text, mime = 'application/json') {
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+  downloadBlob(filename, new Blob([text], { type: `${mime};charset=utf-8` }));
+}
+
+export function downloadBlob(filename, blob) {
   const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;
@@ -264,7 +309,31 @@ export function downloadText(filename, text, mime = 'application/json') {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 2000);
+  setTimeout(() => URL.revokeObjectURL(href), 60000);
+}
+
+/** "martin-kleppmann_designing-data.pdf" → "Martin kleppmann designing data". */
+export function titleFromFilename(name) {
+  const base = String(name || '')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/_+/g, ' ')
+    .replace(/(\p{L})[-.](?=\p{L})/gu, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return base ? `${base.charAt(0).toUpperCase()}${base.slice(1)}` : 'Arquivo sem nome';
+}
+
+export function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value < 1024) return `${value} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let n = value / 1024;
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toLocaleString('pt-BR', { maximumFractionDigits: n < 10 ? 1 : 0 })} ${units[i]}`;
 }
 
 export function faviconUrl(pageUrl, size = 32) {

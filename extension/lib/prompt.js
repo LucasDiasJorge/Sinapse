@@ -54,22 +54,57 @@ export function transcriptToText(segments, markEverySec = 120) {
   return out.trim();
 }
 
-/** Escolhe o melhor texto disponível para a IA: transcrição, artigo, descrição ou notas. */
-export function pickContent(item, content) {
+/** Como citar a origem do item no prompt: URL, arquivo local ou tópico sem fonte. */
+export function sourceLabel(item) {
+  if (item.url) return item.url;
+  if (item.file) return `arquivo local "${item.file.name}"${item.file.pages ? `, ${item.file.pages} páginas` : ''}`;
+  return item.type === 'topic' ? 'tópico anotado, ainda sem fonte' : 'sem fonte';
+}
+
+/** Texto das páginas do PDF (1-based, inclusivo) com marcas [p. N] para a IA poder citar a página. */
+export function pdfPagesToText(pages, from = 1, to = pages.length) {
+  const out = [];
+  for (let p = Math.max(1, from); p <= Math.min(pages.length, to); p++) {
+    const text = String(pages[p - 1] || '').trim();
+    if (text) out.push(`[p. ${p}]\n${text}`);
+  }
+  return out.join('\n\n');
+}
+
+/** Escolhe o melhor texto disponível para a IA: transcrição, texto do PDF, artigo, descrição ou notas. */
+export function pickContent(item, content, { pages: range } = {}) {
   const segments = content?.transcript?.segments;
   if (segments?.length) return { text: transcriptToText(segments), origin: 'transcrição do vídeo' };
+  const pdfPages = content?.pdfText?.pages;
+  if (pdfPages?.length) {
+    const [from, to] = range || [1, pdfPages.length];
+    const whole = from <= 1 && to >= pdfPages.length;
+    const text = pdfPagesToText(pdfPages, from, to);
+    if (text) return { text, origin: whole ? `texto do PDF (${pdfPages.length} páginas)` : `texto do PDF, páginas ${from} a ${to} de ${pdfPages.length}` };
+  }
   if (content?.article?.text) return { text: content.article.text, origin: 'texto extraído da página' };
   if (item.description) return { text: item.description, origin: 'descrição da página; o texto completo não foi capturado' };
   return { text: '(sem texto capturado: use o título e a URL e avise o que é inferência)', origin: 'sem texto' };
 }
 
-export function buildTldrPrompt({ item, content, categoryName, typeLabel, settings }) {
-  const picked = pickContent(item, content);
+function contentBlock(item, content, settings, pages) {
+  const picked = pickContent(item, content, { pages });
+  const fitted = fitText(picked.text, settings.maxPromptChars);
+  return `Título: ${item.title}
+Fonte: ${sourceLabel(item)}
+Conteúdo (${fitted.truncated ? `${picked.origin}, truncado` : picked.origin}):
+"""
+${fitted.text}
+"""`;
+}
+
+export function buildTldrPrompt({ item, content, categoryName, typeLabel, settings, pages }) {
+  const picked = pickContent(item, content, { pages });
   const fitted = fitText(picked.text, settings.maxPromptChars);
   const notes = item.notes?.trim() ? `\nMinhas anotações até agora:\n${fitText(item.notes, 4000).text}\n` : '';
   return fillTemplate(settings.promptTemplate || DEFAULT_PROMPT_TEMPLATE, {
     titulo: item.title,
-    url: item.url,
+    url: sourceLabel(item),
     tipo: typeLabel,
     duracao: item.estimatedMinutes ? ` · ${formatMinutes(item.estimatedMinutes)}` : '',
     categoria: categoryName,
@@ -80,10 +115,65 @@ export function buildTldrPrompt({ item, content, categoryName, typeLabel, settin
   });
 }
 
+/** Tópico sem fonte: a IA explica o essencial e sugere por onde começar. */
+export function buildTopicPrompt({ item, categoryName }) {
+  const subs = item.subcategories?.length ? ` › ${item.subcategories.join(', ')}` : '';
+  const notes = [item.description, item.notes].map((t) => String(t || '').trim()).filter(Boolean).join('\n');
+  return `Anotei que preciso estudar o tópico abaixo, mas ainda não tenho uma fonte. Me oriente de forma ENXUTA e ESTRUTURADA, em português do Brasil:
+1. O que é: até 3 linhas.
+2. Por que importa e onde aparece na prática.
+3. Pré-requisitos: bullets curtos.
+4. Roteiro de estudo em 3 a 5 passos, com o tempo estimado de cada um.
+5. Fontes para começar: documentação oficial, um curso ou vídeo, um livro ou artigo clássico. Só dê links se tiver certeza de que existem; senão, diga o que buscar.
+6. Termos de busca em inglês e em português.
+7. Mini-projeto para praticar e publicar no GitHub (escopo de 1 a 3 dias).
+
+Tópico: ${item.title}
+Área: ${categoryName}${subs}${notes ? `\nMinhas anotações:\n${fitText(notes, 4000).text}` : ''}`;
+}
+
+/** Flashcards no formato P:/R:, que a aba Materiais importa colando a resposta da IA. */
+export function buildFlashcardsPrompt({ item, content, settings, pages, count = 15 }) {
+  return `Crie ${count} flashcards em português do Brasil para eu revisar o conteúdo abaixo em poucos minutos, num dia de pouca energia.
+
+Regras:
+- Uma ideia por cartão: pergunta direta e resposta de no máximo 2 linhas.
+- Priorize conceitos, comparações (X vs Y), quando usar e armadilhas; evite decorar datas e nomes.
+- Use só o que está no conteúdo; se ele estiver truncado, ignore a parte que falta.
+- Responda SOMENTE com os cartões, sem numeração e sem Markdown, separados por uma linha em branco, neste formato exato:
+
+P: pergunta
+R: resposta
+
+---
+${contentBlock(item, content, settings, pages)}`;
+}
+
+/** Resumo curto para dias cansados (a resposta volta colada como material). */
+export function buildTiredSummaryPrompt({ item, content, settings, pages }) {
+  return `Resuma o conteúdo abaixo para um dia em que estou cansado: leitura de no máximo 5 minutos, em português do Brasil, em Markdown, neste formato:
+## Em uma frase
+## As 5 ideias principais (bullets de 1 linha)
+## Uma analogia do dia a dia
+## Exemplo mínimo (código curto, se fizer sentido)
+## Para lembrar amanhã (1 pergunta, com a resposta logo abaixo)
+
+---
+${contentBlock(item, content, settings, pages)}`;
+}
+
+/** Textos para colar no campo "personalizar" de cada recurso do Estúdio do Gemini Notebook (ou no chat). */
+export const NOTEBOOK_INSTRUCTIONS = {
+  flashcards: 'Em português do Brasil. Uma ideia por cartão, resposta de até 2 linhas, focando em conceitos, comparações (X vs Y), quando usar e armadilhas. Evite datas e nomes próprios.',
+  video: 'Em português do Brasil, para um dia de pouca energia: só as 3 ideias mais importantes, com uma analogia e um exemplo prático de computação.',
+  audio: 'Em português do Brasil, conversa leve de até 10 minutos sobre as ideias principais e como aplicá-las em um projeto de software.',
+  summary: 'Em português do Brasil, um resumo de leitura de 5 minutos em Markdown: uma frase-síntese, as 5 ideias principais em bullets de 1 linha, uma analogia, um exemplo mínimo e uma pergunta de revisão com a resposta.',
+};
+
 export function buildSelectionPrompt({ item, selection }) {
   return `Explique o trecho abaixo em português do Brasil, de forma enxuta e didática: o que significa, por que importa e um exemplo curto (código mínimo, se fizer sentido).
 
-Contexto: "${item.title}" (${item.url})
+Contexto: "${item.title}" (${sourceLabel(item)})
 
 Trecho:
 """
@@ -98,7 +188,7 @@ export function buildProjectPrompt({ project, items, categoryName }) {
         .map((it) => {
           const resume = (it.summary || it.notes || it.description || '').trim().replace(/\s+/g, ' ').slice(0, 400);
           const subs = it.subcategories.length ? ` › ${it.subcategories.join(', ')}` : '';
-          return `- ${it.title} (${it.url}): ${categoryName(it.category)}${subs}${resume ? `\n  Resumo: ${resume}` : ''}`;
+          return `- ${it.title} (${sourceLabel(it)}): ${categoryName(it.category)}${subs}${resume ? `\n  Resumo: ${resume}` : ''}`;
         })
         .join('\n')
     : '- (nenhum estudo vinculado)';

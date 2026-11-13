@@ -1,5 +1,5 @@
 import * as db from '../lib/db.js';
-import { extractFromTab, buildFromExtraction, canCapture } from '../lib/capture.js';
+import { extractFromTab, buildFromExtraction, buildFromLink, canCapture } from '../lib/capture.js';
 import { STATUSES, TYPES, typeById, statusById } from '../lib/taxonomy.js';
 import { buildTldrPrompt } from '../lib/prompt.js';
 import { fetchTranscript, preferredLangs } from '../lib/youtube.js';
@@ -7,7 +7,7 @@ import { hintKeyForItem } from '../lib/classifier.js';
 import { withStatus } from '../lib/insights.js';
 import { providerOf } from '../lib/ai.js';
 import { html, $, applyTheme, copyText, sendMessage, installImageFallback } from '../lib/dom.js';
-import { formatMinutes, hostOf, faviconUrl, relativeTime, uniqueStrings } from '../lib/util.js';
+import { formatMinutes, hostOf, faviconUrl, relativeTime, uniqueStrings, isFileUrl, isLocalStudyFile, fileNameOf, localPath, looksLikePdf, pdfUrlOf } from '../lib/util.js';
 
 const main = document.getElementById('main');
 const footer = document.getElementById('bulk');
@@ -46,10 +46,91 @@ function bindTldr() {
 // ---------- página não suportada ----------
 
 function renderUnsupported() {
+  const local = isFileUrl(state.tab?.url);
   setMain(html`
-    <div class="notice">Esta página não pode ser salva: páginas internas do Chrome, da Chrome Web Store ou arquivos locais.</div>
+    <div class="notice">${local
+      ? 'Deste tipo de arquivo não dá: do computador, a Estudoteca guarda PDFs, vídeos e áudios.'
+      : 'Esta página não pode ser salva: páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões.'}</div>
+    <p class="small muted">PDFs, vídeos e áudios do computador: abra o arquivo no Chrome e clique aqui, arraste-o para a Estudoteca ou use <b>＋ Adicionar → Arquivos</b>.</p>
     <div class="actions"><button class="btn btn-primary" id="go-app" type="button">Abrir a Estudoteca</button></div>`);
   $('#go-app').addEventListener('click', () => openApp('#/painel'));
+}
+
+// ---------- PDF (do computador ou da web), vídeo e áudio ----------
+
+/** A tela principal guarda o arquivo (só ela tem o leitor de PDF) e abre o estudo. */
+const importHash = (src, important = false) => `#/importar?${new URLSearchParams({ src, ...(important ? { important: '1' } : {}), t: String(Date.now()) })}`;
+
+/** Título da aba, se já for o do PDF: antes de ler o arquivo, o Chrome mostra o nome do arquivo ou o endereço. */
+function realTitle(tab) {
+  const title = String(tab?.title || '').trim();
+  let url = String(tab?.url || '');
+  try {
+    url = decodeURIComponent(url);
+  } catch {
+    // endereço com % solto: compara como veio
+  }
+  return title && !url.includes(title) ? title : '';
+}
+
+const fileCard = (icon, title, detail) => html`
+  <div class="file-card">
+    <span class="file-icon">${icon}</span>
+    <div class="grow file-text"><b class="file-title">${title}</b><div class="small muted ellipsis" title="${detail}">${detail}</div></div>
+  </div>`;
+
+async function renderLocalFile() {
+  const url = state.tab.url;
+  const name = fileNameOf(url);
+  const isPdf = /\.pdf$/i.test(name);
+  const icon = isPdf ? '📕' : /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(name) ? '🎧' : '🎬';
+  const allowed = await chrome.extension.isAllowedFileSchemeAccess();
+  setMain(html`
+    ${fileCard(icon, realTitle(state.tab) || name, localPath(url))}
+    ${allowed
+      ? html`
+        <p class="small muted">Arquivo do seu computador. A Estudoteca guarda uma cópia para você ler, destacar e anotar na tela principal${isPdf ? ', gerar TL;DR e flashcards do texto inteiro e mandar ao Gemini Notebook' : ''}.</p>
+        <label class="check"><input type="checkbox" id="file-important" /> ★ Importante</label>
+        <div class="actions"><button class="btn btn-primary" id="file-save" type="button">📥 Salvar e abrir na Estudoteca</button></div>`
+      : html`
+        <div class="notice">Para salvar arquivos do computador por aqui, o Chrome precisa de uma permissão: nos <b>detalhes</b> da extensão, ligue <b>Permitir acesso aos URLs de arquivo</b> e clique no ícone de novo.</div>
+        <div class="actions">
+          <button class="btn btn-primary" id="file-details" type="button">Abrir os detalhes da extensão</button>
+          <button class="btn" id="file-pick" type="button" title="Copia o caminho do arquivo para colar na janela de escolher arquivo">Escolher o arquivo na Estudoteca</button>
+        </div>`}`);
+  $('#file-save')?.addEventListener('click', () => openApp(importHash(url, $('#file-important').checked)));
+  $('#file-details')?.addEventListener('click', async () => {
+    await chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+    window.close();
+  });
+  $('#file-pick')?.addEventListener('click', async () => {
+    await copyText(localPath(url));
+    await openApp(importHash(url));
+  });
+}
+
+function renderWebPdf() {
+  const url = state.tab.url;
+  setMain(html`
+    ${fileCard('📕', realTitle(state.tab) || fileNameOf(url) || url, hostOf(url))}
+    <p class="small muted">PDF da web. Com o arquivo, a Estudoteca lê offline, destaca por página, gera TL;DR e flashcards do texto inteiro e manda ao Gemini Notebook.</p>
+    <label class="check"><input type="checkbox" id="file-important" /> ★ Importante</label>
+    <div class="actions">
+      <button class="btn btn-primary" id="file-save" type="button">📥 Salvar e abrir na Estudoteca</button>
+      <button class="btn" id="pdf-link" type="button">Salvar só o link</button>
+    </div>`);
+  $('#file-save').addEventListener('click', () => openApp(importHash(url, $('#file-important').checked)));
+  $('#pdf-link').addEventListener('click', async () => {
+    // Sem título de verdade, fica provisório: ao guardar o arquivo depois, vale o título do próprio PDF.
+    const item = buildFromLink(url, realTitle(state.tab), state.meta);
+    if (item.type === 'article') item.type = 'paper';
+    if ($('#file-important').checked) Object.assign(item, { important: true, triaged: true });
+    try {
+      renderSaved(await sendMessage({ type: 'save-capture', item }));
+    } catch (e) {
+      showError(e);
+    }
+  });
 }
 
 // ---------- item já salvo ----------
@@ -76,10 +157,16 @@ function renderExisting() {
       </div>
       <label class="check"><input type="checkbox" id="ex-important" ${it.important ? 'checked' : ''} /> ★ Importante</label>
     </div>
-    <div class="actions"><button class="btn btn-primary" id="ex-open" type="button">Abrir na Estudoteca</button></div>
+    <div class="actions">
+      <button class="btn btn-primary" id="ex-open" type="button">Abrir na Estudoteca</button>
+      ${!it.file && (pdfUrlOf(it.url) || looksLikePdf(state.tab.url))
+        ? html`<button class="btn" id="ex-pdf" type="button" title="Guarda uma cópia do PDF: leitura offline, texto inteiro para TL;DR e flashcards e envio ao Gemini Notebook">📥 Guardar o arquivo do PDF</button>`
+        : ''}
+    </div>
     ${tldrButtons()}`);
 
   $('#ex-open').addEventListener('click', () => openApp(`#/item/${it.id}`));
+  $('#ex-pdf')?.addEventListener('click', () => openApp(importHash(state.tab.url)));
   for (const button of main.querySelectorAll('#ex-status [data-status]')) {
     button.addEventListener('click', async () => {
       const fresh = (await db.getItem(it.id)) || it;
@@ -330,6 +417,28 @@ async function renderBulk() {
   });
 }
 
+// ---------- tópico rápido ----------
+
+function initTopicForm() {
+  $('#topic-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('#topic-input');
+    const title = input.value.trim();
+    if (!title) {
+      input.focus();
+      return;
+    }
+    const seenAt = state.tab && canCapture(state.tab.url) ? { title: state.tab.title || '', url: state.tab.url } : null;
+    try {
+      const result = await sendMessage({ type: 'save-topic', title, seenAt });
+      input.value = '';
+      $('#topic-status').textContent = result.duplicate ? `Já estava anotado: "${result.title}".` : `💡 Anotado: "${result.title}".`;
+    } catch (err) {
+      showError(err);
+    }
+  });
+}
+
 // ---------- início ----------
 
 async function init() {
@@ -338,6 +447,7 @@ async function init() {
   applyTheme(state.meta.settings.theme);
   $('#open-app').addEventListener('click', () => openApp('#/painel'));
   $('#open-settings').addEventListener('click', () => openApp('#/config'));
+  initTopicForm();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && $('#save')) {
       e.preventDefault();
@@ -346,6 +456,10 @@ async function init() {
   });
   [state.tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   renderBulk();
+  if (isLocalStudyFile(state.tab?.url)) {
+    await renderLocalFile();
+    return;
+  }
   if (!state.tab || !canCapture(state.tab.url)) {
     renderUnsupported();
     return;
@@ -355,8 +469,17 @@ async function init() {
     renderExisting();
     return;
   }
+  if (looksLikePdf(state.tab.url)) {
+    renderWebPdf();
+    return;
+  }
   setMain(html`<div class="state"><span class="spinner"></span> Analisando a página…</div>`);
   state.extraction = await extractFromTab(state.tab);
+  // PDF sem ".pdf" no endereço (ex.: download?id=42): o tipo do documento entrega.
+  if (/pdf/i.test(state.extraction.contentType || '')) {
+    renderWebPdf();
+    return;
+  }
   rebuildDraft();
   renderForm();
 }

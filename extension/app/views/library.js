@@ -5,14 +5,18 @@ import { STATUSES, TYPES } from '../../lib/taxonomy.js';
 import { sortByPriority, isReviewDue, isQuick, isForgotten, withStatus } from '../../lib/insights.js';
 import { normalizeText, debounce, uniqueStrings } from '../../lib/util.js';
 import { confirmDialog, promptDialog, toast } from '../ui.js';
-import { addLinks, createProjectFromItems } from '../actions.js';
+import { createProjectFromItems } from '../actions.js';
+import { openAddDialog } from '../add.js';
 
 const PAGE = 120;
 const EXTRAS = [
   { id: '', label: 'Sem filtro extra' },
   { id: 'important', label: '★ Só importantes' },
   { id: 'review', label: '🔁 Para revisar' },
+  { id: 'tired', label: '⚡ Associados aos dias cansados' },
   { id: 'quick', label: '⚡ Rápidos (até 15 min)' },
+  { id: 'materials', label: '🧠 Com materiais (flashcards, resumos, vídeos)' },
+  { id: 'files', label: '📎 Arquivos locais (PDF, vídeo, áudio)' },
   { id: 'forgotten', label: '🕸️ Esquecidos (30+ dias sem abrir)' },
 ];
 const STATUS_FILTERS = [
@@ -35,7 +39,7 @@ function searchText(it) {
   let text = searchCache.get(it);
   if (!text) {
     text = normalizeText(
-      [it.title, it.description, it.notes, it.summary, it.subcategories.join(' '), it.source.author, it.source.siteName, it.url, store.category(it.category).name, it.highlights.map((h) => h.text).join(' ')].join(' '),
+      [it.title, it.description, it.notes, it.summary, it.subcategories.join(' '), it.source.author, it.source.siteName, it.url, it.file?.name || '', store.category(it.category).name, it.highlights.map((h) => h.text).join(' ')].join(' '),
     );
     searchCache.set(it, text);
   }
@@ -83,6 +87,9 @@ function applyFilters(f) {
     if (f.extra === 'important' && !it.important) return false;
     if (f.extra === 'review' && !isReviewDue(it, now)) return false;
     if (f.extra === 'quick' && !isQuick(it)) return false;
+    if (f.extra === 'tired' && !it.tired) return false;
+    if (f.extra === 'materials' && !it.materials.length) return false;
+    if (f.extra === 'files' && !it.file) return false;
     if (f.extra === 'forgotten' && !isForgotten(it, now)) return false;
     if (words.length) {
       const hay = searchText(it);
@@ -123,7 +130,7 @@ export function render(view, route) {
       <header class="page-head">
         <div class="row"><h1>📚 Biblioteca</h1><span class="muted" id="lib-count"></span></div>
         <div class="row">
-          <button class="btn" type="button" id="lib-add">＋ Adicionar links</button>
+          <button class="btn" type="button" id="lib-add">＋ Adicionar</button>
           <button class="btn" type="button" id="lib-select">☑ Selecionar</button>
           <button class="btn" type="button" id="lib-layout" title="Alternar grade/lista">${f.layout === 'grid' ? '☰ Lista' : '⊞ Grade'}</button>
         </div>
@@ -160,6 +167,7 @@ export function render(view, route) {
       <button class="btn btn-sm" type="button" data-bulk="doing" ${selected.size ? '' : 'disabled'}>◐ Estudando</button>
       <button class="btn btn-sm" type="button" data-bulk="todo" ${selected.size ? '' : 'disabled'}>○ A estudar</button>
       <button class="btn btn-sm" type="button" data-bulk="important" ${selected.size ? '' : 'disabled'}>★ Importante</button>
+      <button class="btn btn-sm" type="button" data-bulk="tired" ${selected.size ? '' : 'disabled'} title="Associar aos dias cansados">⚡ Dias cansados</button>
       <button class="btn btn-sm" type="button" data-bulk="discarded" ${selected.size ? '' : 'disabled'}>🗑 Descartável</button>
       <select class="btn-sm" data-bulk-move ${selected.size ? '' : 'disabled'}><option value="">Mover para área…</option>${categories.map((c) => html`<option value="${c.id}">${c.icon} ${c.name}</option>`)}</select>
       <button class="btn btn-sm" type="button" data-bulk="project" ${selected.size ? '' : 'disabled'}>🚀 Criar projeto</button>
@@ -227,10 +235,7 @@ export function render(view, route) {
     drawBulk();
     drawResults();
   });
-  view.querySelector('#lib-add').addEventListener('click', async () => {
-    const text = await promptDialog({ title: 'Adicionar links', label: 'Cole um ou mais links (um por linha).', multiline: true, okLabel: 'Salvar links' });
-    if (text) await addLinks(text);
-  });
+  view.querySelector('#lib-add').addEventListener('click', () => openAddDialog(f.type === 'topic' ? 'topic' : 'links'));
   moreBtn.addEventListener('click', () => {
     limit += PAGE;
     drawResults();
@@ -269,6 +274,9 @@ export function render(view, route) {
     } else if (action === 'important') {
       for (const id of ids) await store.updateItem(id, { important: true, triaged: true });
       toast(`${ids.length} item(ns) marcado(s) como importante.`, { type: 'ok' });
+    } else if (action === 'tired') {
+      for (const id of ids) await store.updateItem(id, { tired: true, triaged: true }, 'tired');
+      toast(`⚡ ${ids.length} item(ns) associado(s) aos dias cansados.`, { type: 'ok', action: { label: 'Ver', onClick: () => (location.hash = '#/cansado') } });
     } else if (action === 'project') {
       const name = await promptDialog({ title: 'Criar projeto', label: 'Nome do projeto', placeholder: 'Ex.: API de tarefas com Clean Architecture', okLabel: 'Criar' });
       if (name?.trim()) await createProjectFromItems(ids, name.trim());

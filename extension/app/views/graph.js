@@ -73,7 +73,7 @@ function buildGraph() {
       nodes.push({
         id: `i:${it.id}`,
         kind: 'item',
-        label: it.title,
+        label: it.type === 'topic' ? `💡 ${it.title}` : it.title,
         color: catColor(it.category),
         r: it.important ? 7 : 5.5,
         status: it.status,
@@ -137,7 +137,7 @@ function infoFor(node) {
       <div data-item-id="${it.id}">
         <div class="row row-wrap">${categoryChip(it.category)} ${statusBadge(it.status)}</div>
         <h3><a href="#/item/${it.id}">${it.title}</a></h3>
-        <p class="small muted">${type.icon} ${type.label}${it.estimatedMinutes ? ` · ${formatMinutes(it.estimatedMinutes)}` : ''} · ${it.source.author || it.source.domain}</p>
+        <p class="small muted">${type.icon} ${type.label}${it.estimatedMinutes ? ` · ${formatMinutes(it.estimatedMinutes)}` : ''} · ${it.source.author || it.source.siteName || it.source.domain}</p>
         ${it.subcategories.length ? html`<div class="chips">${it.subcategories.map((s) => html`<span class="chip">${s}</span>`)}</div>` : ''}
         <div class="row">${quickActions(it)}<span class="spacer"></span><a class="btn btn-sm btn-primary" href="#/item/${it.id}">Abrir</a></div>
       </div>`;

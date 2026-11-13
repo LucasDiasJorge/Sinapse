@@ -12,8 +12,9 @@ export const TYPES = [
   { id: 'docs', label: 'Documentação', icon: '📚' },
   { id: 'repo', label: 'Repositório', icon: '💻' },
   { id: 'paper', label: 'Paper / PDF', icon: '📑' },
-  { id: 'podcast', label: 'Podcast', icon: '🎧' },
   { id: 'book', label: 'Livro', icon: '📖' },
+  { id: 'podcast', label: 'Podcast / áudio', icon: '🎧' },
+  { id: 'topic', label: 'Tópico para pesquisar', icon: '💡' },
   { id: 'other', label: 'Outro', icon: '🔗' },
 ];
 

@@ -22,7 +22,8 @@ export function buildReadme(project) {
     lines.push('## Referências de estudo', '');
     for (const it of items) {
       const cat = store.category(it.category);
-      lines.push(`- [${it.title.replace(/[[\]]/g, '')}](${it.url}) (${typeById(it.type).label.toLowerCase()}, ${cat.name})`);
+      const title = it.title.replace(/[[\]]/g, '');
+      lines.push(`- ${it.url ? `[${title}](${it.url})` : title} (${typeById(it.type).label.toLowerCase()}, ${cat.name})`);
     }
     lines.push('');
   }
