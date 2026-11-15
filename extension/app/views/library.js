@@ -2,10 +2,10 @@ import { html } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { itemCard, bindItemActions, emptyState } from '../components.js';
 import { STATUSES, TYPES } from '../../lib/taxonomy.js';
-import { sortByPriority, isReviewDue, isQuick, isForgotten, withStatus } from '../../lib/insights.js';
+import { sortByPriority, isReviewDue, isQuick, isForgotten, withStatus, aiScore } from '../../lib/insights.js';
 import { normalizeText, debounce, uniqueStrings } from '../../lib/util.js';
 import { confirmDialog, promptDialog, toast } from '../ui.js';
-import { createProjectFromItems, resetProgressWithFeedback } from '../actions.js';
+import { createProjectFromItems, resetProgressWithFeedback, runAiPrioritization } from '../actions.js';
 import { openAddDialog } from '../add.js';
 
 const PAGE = 120;
@@ -26,6 +26,7 @@ const STATUS_FILTERS = [
 ];
 const SORTS = {
   priority: 'Prioridade',
+  ai: '🎯 Nota da IA',
   recent: 'Mais recentes',
   oldest: 'Mais antigos',
   opened: 'Abertos recentemente',
@@ -111,6 +112,12 @@ function applyFilters(f) {
       return list.sort(byNum((i) => i.progress.percent));
     case 'title':
       return list.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    case 'ai': {
+      // Sem nota (ou nota de outro objetivo) vai para o fim; empates seguem a prioridade normal.
+      const settings = store.settings();
+      const ai = (x) => aiScore(x.item, settings) ?? -1;
+      return sortByPriority(list, settings, now).sort((a, b) => ai(b) - ai(a)).map((x) => x.item);
+    }
     default:
       return sortByPriority(list, store.settings(), now).map((x) => x.item);
   }
@@ -131,6 +138,7 @@ export function render(view, route) {
         <div class="row"><h1>📚 Biblioteca</h1><span class="muted" id="lib-count"></span></div>
         <div class="row">
           <button class="btn" type="button" id="lib-add">＋ Adicionar</button>
+          <button class="btn btn-ai" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
           <button class="btn" type="button" id="lib-select">☑ Selecionar</button>
           <button class="btn" type="button" id="lib-layout" title="Alternar grade/lista">${f.layout === 'grid' ? '☰ Lista' : '⊞ Grade'}</button>
         </div>
@@ -237,6 +245,7 @@ export function render(view, route) {
     drawResults();
   });
   view.querySelector('#lib-add').addEventListener('click', () => openAddDialog(f.type === 'topic' ? 'topic' : 'links'));
+  view.querySelector('#lib-ai').addEventListener('click', () => runAiPrioritization());
   moreBtn.addEventListener('click', () => {
     limit += PAGE;
     drawResults();

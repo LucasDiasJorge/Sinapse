@@ -132,6 +132,23 @@ export async function updateItem(id, patch, origin = '', { touch = true } = {}) 
   return latest || next;
 }
 
+/** Aplica patches[id] em vários itens com uma gravação e um aviso só (ex.: notas da IA para a biblioteca inteira). */
+export async function updateItems(patches, origin = '') {
+  const now = Date.now();
+  const changed = [];
+  for (const [id, patch] of Object.entries(patches)) {
+    const current = state.items.get(id);
+    if (!current) continue;
+    const next = db.normalizeItem({ ...current, ...patch, updatedAt: now });
+    state.items.set(id, next);
+    changed.push(next);
+  }
+  if (!changed.length) return [];
+  emit({ items: changed.map((it) => it.id), origin, local: true });
+  // Grava o estado mais recente: os ouvintes podem ter mexido nos itens (ou excluído algum) durante o aviso.
+  return db.putItems(changed.map((it) => state.items.get(it.id)).filter(Boolean));
+}
+
 export async function addItem(item, content = null) {
   const normalized = db.normalizeItem(item);
   state.items.set(normalized.id, normalized);

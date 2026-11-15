@@ -7,6 +7,26 @@ export const providerOf = (id) => AI_PROVIDERS[id] || AI_PROVIDERS.claude;
 
 /**
  * Executada DENTRO da aba do Claude/ChatGPT via chrome.scripting (precisa ser autocontida).
+ * Devolve os blocos de código e o texto da última resposta da IA, e se ela ainda está escrevendo.
+ */
+export function readAiAnswer() {
+  const codeText = (pre) => (pre.querySelector('code') || pre).textContent || '';
+  const blocks = [...document.querySelectorAll('pre')].map(codeText).slice(-4);
+  const answers = document.querySelectorAll('[data-message-author-role="assistant"], .font-claude-response, .font-claude-message, [data-is-streaming]');
+  const last = answers[answers.length - 1];
+  const busy = !!document.querySelector(
+    'button[data-testid="stop-button"], button[aria-label*="stop" i], button[aria-label*="parar" i], button[aria-label*="interromper" i], [data-is-streaming="true"]',
+  );
+  return {
+    blocks,
+    answerBlocks: last ? [...last.querySelectorAll('pre')].map(codeText) : [],
+    answer: last ? last.innerText || last.textContent || '' : '',
+    busy,
+  };
+}
+
+/**
+ * Executada DENTRO da aba do Claude/ChatGPT via chrome.scripting (precisa ser autocontida).
  * Procura o campo de mensagem, insere o prompt e, se pedido, clica em enviar.
  */
 export async function injectPrompt(prompt, autoSend) {

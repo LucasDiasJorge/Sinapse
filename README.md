@@ -46,6 +46,7 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 - **📕 PDF**: o visualizador do Chrome dentro da Estudoteca. **Ir** abre uma página; **📌 Parei aqui** guarda onde você parou (o visualizador não informa a página atual) e atualiza o progresso.
 - **📖 Texto do PDF**: o texto em blocos de 10 páginas, com parágrafos reconstruídos, fonte ajustável e destaques que lembram a página (**Ir ao trecho** volta ao bloco certo).
 - **TL;DR, flashcards e resumo** de livros: quando o texto passa do limite do prompt, a Estudoteca pergunta o intervalo de páginas (um capítulo, por exemplo) e mostra quantos caracteres ele tem.
+- **📚 Resumir páginas** (na barra do modo PDF e na aba Materiais): escolha "de x a y" e pronto. A IA (Claude ou ChatGPT, conforme Configurações) recebe essas páginas com as marcas `[p. N]` e escreve um resumo de leitura: visão geral, seção por seção com a página citada, conceitos-chave, exemplos e perguntas para revisar. A Estudoteca lê o resumo na aba da IA quando ela termina de escrever, salva como material **📝 Resumo · p. 40–62**, fecha a aba e volta para cá. Resumir o mesmo intervalo de novo substitui o resumo anterior. Se a leitura falhar, a aba fica aberta e o aviso oferece **📋 Colar a resposta**.
 - **📥 Guardar o PDF** (na página original de um paper salvo por link: links diretos para PDF e páginas de artigo do arXiv e do OpenReview): baixa o PDF para ler offline, extrair o texto e mandar ao Gemini Notebook.
 - PDF escaneado (sem texto selecionável): leia no modo PDF e use o Gemini Notebook, que faz OCR.
 
@@ -55,7 +56,7 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 - **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em Estudado ou Descartável volta para A estudar. Descartáveis somem das listas, mas continuam salvos.
 - **↺ Reiniciar progresso.** No topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
 - **Triagem** (<kbd>I</kbd> importante, <kbd>L</kbd> depois, <kbd>Enter</kbd> estudar agora, <kbd>D</kbd> descartável, <kbd>→</kbd> pular): um item por vez, para processar o que você salvou sem pensar muito.
-- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
+- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade ou por nota da IA e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
 
 ### Estudar na tela principal
 
@@ -87,6 +88,18 @@ O prompt também vai para a área de transferência: se o site da IA mudar e a i
 
 Num tópico sem fonte, o TL;DR vira um pedido de orientação (o que é, roteiro de estudo e por onde começar). Em livros, a Estudoteca pergunta antes o intervalo de páginas.
 
+### 🎯 Priorizar com IA
+
+O botão **🎯 Priorizar com IA** (no Painel e na Biblioteca) envia a lista de todos os conteúdos, exceto os descartáveis, para o Claude ou o ChatGPT. A IA dá a cada um uma nota de **0 a 10** segundo o seu **objetivo principal**, com um motivo curto.
+
+1. Escreva ou confirme o objetivo (fica salvo e também pode ser editado em **Configurações → IA**).
+2. A IA abre numa nova aba com a lista: título, tipo, duração, área, subcategorias, status e um trecho da descrição de cada conteúdo. Notas completas, textos salvos e arquivos não são enviados. Cada conteúdo vai como um número (1, 2, 3…), e o id interno não sai da extensão.
+3. A Estudoteca lê a resposta sozinha na aba da IA e aplica as notas quando a IA termina de escrever. Se a leitura falhar (site mudou, aba fechada, mais de 10 minutos), use **📋 Colar a resposta** no aviso e cole o bloco JSON.
+
+A nota aparece como **🎯 8** nos cartões e no topo do estudo (passe o mouse para ver o motivo), na aba **Detalhes** e na ordenação **🎯 Nota da IA** da Biblioteca. Ela também pesa na prioridade de **Próximos passos**: 5 é neutro, 10 soma tanto quanto um estudo em andamento e 0 tira o mesmo tanto. Ao mudar o objetivo, as notas antigas ficam apagadas e deixam de pesar até você priorizar de novo. No backup, cada item fica com a nota mais recente.
+
+Com muitos conteúdos (algumas centenas), a resposta pode ser cortada pela IA: o aviso final diz quantos receberam nota, e os demais mantêm a nota anterior.
+
 ### Gemini Notebook e materiais
 
 O Gemini Notebook (antigo NotebookLM, em `notebook.google.com`) lê PDFs (até 200 MB), links e vídeos do YouTube e gera, no **Estúdio**, flashcards, resumos em vídeo (inclusive no formato curto), resumos em áudio e relatórios. A Estudoteca não acessa a sua conta Google: ela leva a fonte até lá e traz os materiais de volta para o item.
@@ -95,7 +108,7 @@ O Gemini Notebook (antigo NotebookLM, em `notebook.google.com`) lê PDFs (até 2
 2. Gere o que quiser e baixe: flashcards em CSV, o vídeo curto, o áudio, ou copie o texto do relatório.
 3. **📥 Importar materiais**: num diálogo só, escolha o CSV (ou cole os cartões), cole o resumo, anexe vídeos e áudios e, se quiser, o link do caderno (o botão **Abrir o caderno** passa a ir direto para ele). **⚡ Usar nos dias cansados** já vem marcado.
 
-Também dá para gerar materiais com o Claude ou o ChatGPT: **🃏 Flashcards** e **📝 Resumo de 5 min** abrem a IA com o conteúdo e um pedido no formato certo; depois é só **📋 Colar flashcards** ou importar o resumo. **📎 Anexar vídeo ou áudio curto** serve para qualquer vídeo pequeno seu.
+Também dá para gerar materiais com o Claude ou o ChatGPT: **🃏 Flashcards** e **📝 Resumo de 5 min** abrem a IA com o conteúdo e um pedido no formato certo; depois é só **📋 Colar flashcards** ou importar o resumo. Em PDFs, **📚 Resumir páginas** faz tudo sozinho (veja [PDFs de livros e artigos](#pdfs-de-livros-e-artigos)). **📎 Anexar vídeo ou áudio curto** serve para qualquer vídeo pequeno seu.
 
 Formatos de flashcards aceitos: CSV com vírgula, ponto e vírgula ou tabulação (com ou sem cabeçalho, como o do Gemini Notebook e o TSV do Anki), `P:`/`R:` (ou `Q:`/`A:`), `pergunta :: resposta`, tabela Markdown e JSON (`[{ "q": "...", "a": "..." }]`). Cada material tem ⚡, editar, baixar e remover; os cartões de um baralho podem ser vistos, removidos e acrescentados à mão.
 
@@ -112,7 +125,7 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
 
 ### Painel, foco e revisões
 
-- **Painel**: Continuar de onde parei (com alerta de itens parados há 7 dias), Próximos passos por prioridade, Revisar hoje, resumo dos dias cansados, tópicos para pesquisar, Foco do momento (até 3 áreas sobem na prioridade), alerta de muitos estudos em paralelo e mapa por área.
+- **Painel**: Objetivo principal com **🎯 Priorizar com IA**, Continuar de onde parei (com alerta de itens parados há 7 dias), Próximos passos por prioridade, Revisar hoje, resumo dos dias cansados, tópicos para pesquisar, Foco do momento (até 3 áreas sobem na prioridade), alerta de muitos estudos em paralelo e mapa por área.
 - **⏱ Foco**: sessões de 25 min (configurável) com pausa; o tempo focado vai para o item e para o histórico da semana.
 - **Revisões espaçadas**: ao marcar como estudado, a revisão é agendada para 3, 7, 21 e 60 dias (configurável).
 
@@ -200,7 +213,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | `extension/lib/classifier.js`, `taxonomy.js` | Áreas, subcategorias, palavras-chave, classificação por n-gramas e detecção de tipo |
 | `extension/lib/youtube.js` | Metadados e transcrição pela API interna do YouTube (cliente Android) e parser das legendas |
 | `extension/lib/capture.js`, `reader.js` | Captura da aba, item a partir de link, arquivo ou tópico, metadados e modo leitura |
-| `extension/lib/prompt.js`, `ai.js` | Prompts (TL;DR, tópico, flashcards, resumo curto, instruções do Gemini Notebook) e injeção no Claude ou no ChatGPT |
+| `extension/lib/prompt.js`, `ai.js` | Prompts (TL;DR, tópico, flashcards, resumo curto, instruções do Gemini Notebook, priorização com IA e leitura das notas) e injeção no Claude ou no ChatGPT, além da leitura da resposta na aba da IA |
 | `extension/lib/markdown.js`, `sanitize.js` | Markdown das notas e sanitização do HTML dos artigos |
 | `extension/lib/vendor/readability/` | Mozilla Readability 0.6.0 (Apache-2.0, licença na pasta) |
 | `extension/lib/vendor/pdfjs/` | pdf.js 6.5.438 da Mozilla (Apache-2.0, licença na pasta), usado só na tela principal |
@@ -213,6 +226,8 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | "O YouTube não deixou tocar o vídeo aqui" | O dono do vídeo bloqueou a incorporação; use **Abrir no YouTube**. Transcrição, notas e TL;DR continuam funcionando |
 | "Não deu para montar a leitura" | Páginas que dependem de login ou de JavaScript: salve com a página aberta (o texto vem da aba), use **Página original** ou **Colar o texto manualmente** |
 | O prompt não apareceu no Claude ou no ChatGPT | Faça login, clique no campo de mensagem e cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>: o prompt já está na área de transferência |
+| As notas do 🎯 Priorizar com IA não chegaram | Deixe a aba da IA aberta até a resposta terminar. Se mesmo assim não vier, copie o bloco JSON da resposta e use **📋 Colar a resposta** no aviso |
+| O 📚 Resumir páginas não voltou sozinho | O Claude às vezes põe textos longos num artefato (painel ao lado) em vez de um bloco no chat. Copie o resumo e use **📋 Colar a resposta** no aviso; a aba fica aberta quando a leitura falha |
 | Página original em branco | O site exige login ou bloqueia iframes mesmo sem os cabeçalhos; use **↗ Original** |
 | "Esta página não pode ser salva" | Páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões. Do computador, a Estudoteca salva PDFs, vídeos e áudios abertos no Chrome; outros arquivos, não |
 | "Falta uma permissão do Chrome" ao salvar um arquivo do computador | Em `chrome://extensions`, abra **Detalhes** da Estudoteca e ligue **Permitir acesso aos URLs de arquivo** (vem ligado em extensões carregadas sem compactação). Sem mudar nada: **Escolher o arquivo no computador** já copia o caminho; cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> na janela de escolher arquivo |

@@ -31,6 +31,15 @@ export function stalledDays(item, now = Date.now()) {
   return Math.floor((now - last) / DAY_MS);
 }
 
+const sameGoal = (a, b) => String(a || '').trim().replace(/\s+/g, ' ') === String(b || '').trim().replace(/\s+/g, ' ');
+
+/** Nota da IA (0 a 10) válida para o objetivo atual; null se não houver ou se foi dada para outro objetivo. */
+export function aiScore(item, settings) {
+  const ai = item.aiPriority;
+  if (!ai) return null;
+  return !settings?.mainGoal?.trim() || sameGoal(ai.goal, settings.mainGoal) ? ai.score : null;
+}
+
 /** Pontua o que estudar a seguir e explica o porquê (motivos exibidos nos cartões). */
 export function priority(item, settings, now = Date.now()) {
   if (!isActive(item)) return { score: -100, reasons: [] };
@@ -53,6 +62,12 @@ export function priority(item, settings, now = Date.now()) {
   if (settings?.focusCategories?.includes(item.category)) {
     score += 25;
     reasons.push('Foco do momento');
+  }
+  // 5 é neutro: de -30 (nota 0) a +30 (nota 10), no peso de "Em andamento".
+  const ai = aiScore(item, settings);
+  if (ai != null) {
+    score += (ai - 5) * 6;
+    if (ai >= 7) reasons.push(`🎯 IA ${ai}/10`);
   }
   if (item.progress?.percent > 0 && item.progress.percent < 100) score += item.progress.percent / 10;
   if (isQuick(item)) {

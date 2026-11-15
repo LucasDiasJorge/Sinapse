@@ -220,6 +220,20 @@ a.stat:hover {
   gap: 6px;
   margin-bottom: 14px;
 }
+.goal-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.badge-ai {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge-ai.is-stale {
+  opacity: 0.45;
+}
 .chip-toggle {
   cursor: pointer;
 }

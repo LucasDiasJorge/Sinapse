@@ -1,4 +1,4 @@
-import { formatClock, formatMinutes } from './util.js';
+import { formatClock, formatMinutes, clamp, truncate } from './util.js';
 
 export const DEFAULT_PROMPT_TEMPLATE = `Você é meu tutor de computação. Explique o conteúdo abaixo em português do Brasil, de forma ENXUTA e ESTRUTURADA, para eu estudar sem me cansar.
 
@@ -162,6 +162,48 @@ export function buildTiredSummaryPrompt({ item, content, settings, pages }) {
 ${contentBlock(item, content, settings, pages)}`;
 }
 
+export const pagesLabel = (from, to) => (from === to ? `p. ${from}` : `p. ${from}–${to}`);
+
+/** Resumo de leitura de um trecho do livro; a resposta vem num bloco markdown para a Estudoteca copiar sozinha. */
+export function buildReadingSummaryPrompt({ item, content, settings, pages: [from, to] }) {
+  return `Faça um resumo de LEITURA das páginas ${from} a ${to} de "${item.title}", em português do Brasil, para eu estudar por ele: fiel ao texto, na ordem do livro e sem enrolação.
+
+Formato:
+# ${item.title} · ${pagesLabel(from, to)}
+## Visão geral
+3 a 5 linhas: do que trata o trecho e por que importa.
+## Seção por seção
+Para cada seção ou assunto, na ordem: um título "### Assunto (p. N)" e de 3 a 6 bullets com as ideias, definições e argumentos principais.
+## Conceitos-chave
+Um bullet por termo: "**termo**: definição de 1 linha (p. N)".
+## Exemplos
+Os exemplos importantes do trecho, resumidos; código mínimo, se houver.
+## Para revisar
+3 perguntas, cada uma com a resposta logo abaixo.
+
+Regras:
+- Use só o que está no texto; o que for seu, marque com "(inferência)".
+- Cite as páginas a partir das marcas [p. N] do texto.
+- Entregue o resumo inteiro dentro de UM ÚNICO bloco de código markdown, sem nada antes ou depois e sem artefatos ou documentos à parte: a Estudoteca copia o conteúdo desse bloco automaticamente.
+- Dentro do resumo, use ~~~ (e não crases) para blocos de código, para não fechar o bloco markdown.
+
+---
+${contentBlock(item, content, settings, [from, to])}`;
+}
+
+const MIN_SUMMARY_CHARS = 200;
+
+/**
+ * O resumo dentro da leitura da aba da IA (readAiAnswer): o maior bloco de código da última resposta.
+ * Se a IA não usou bloco, o texto da resposta (perde a formatação Markdown). '' = ainda não há resumo.
+ */
+export function pickSummaryAnswer({ answerBlocks = [], blocks = [], answer = '' } = {}) {
+  const candidates = answerBlocks.length || answer.trim() ? answerBlocks : blocks;
+  const block = candidates.map((b) => b.trim()).sort((a, b) => b.length - a.length)[0] || '';
+  if (block.length >= MIN_SUMMARY_CHARS) return block;
+  return answer.trim().length >= MIN_SUMMARY_CHARS ? answer.trim() : '';
+}
+
 /** Textos para colar no campo "personalizar" de cada recurso do Estúdio do Gemini Notebook (ou no chat). */
 export const NOTEBOOK_INSTRUCTIONS = {
   flashcards: 'Em português do Brasil. Uma ideia por cartão, resposta de até 2 linhas, focando em conceitos, comparações (X vs Y), quando usar e armadilhas. Evite datas e nomes próprios.',
@@ -208,4 +250,87 @@ ${tasks}
 
 Estudos de referência:
 ${studies}`;
+}
+
+// ---------- priorização com IA ----------
+
+const oneLine = (value, max) => truncate(String(value || '').replace(/[\s|]+/g, ' ').trim(), max);
+
+/**
+ * Lista os conteúdos com números curtos (1, 2, 3…) no lugar dos ids, para a resposta caber e não errar o id.
+ * refs: número (texto) → id do item.
+ */
+export function buildPriorityPrompt({ goal, items, categoryName, typeLabel, statusLabel }) {
+  const refs = new Map();
+  const lines = items.map((it, index) => {
+    const ref = String(index + 1);
+    refs.set(ref, it.id);
+    const kind = [typeLabel(it.type), it.estimatedMinutes ? formatMinutes(it.estimatedMinutes) : ''].filter(Boolean).join(', ');
+    const area = `${categoryName(it.category)}${it.subcategories.length ? ` › ${it.subcategories.join(', ')}` : ''}`;
+    const percent = it.status === 'doing' && it.progress.percent > 0 ? ` ${Math.round(it.progress.percent)}%` : '';
+    const about = oneLine(it.description || it.summary || it.notes, 120);
+    return [ref, oneLine(it.title, 140), kind, area, `${statusLabel(it.status)}${percent}${it.important ? ' ★' : ''}`, about].filter(Boolean).join(' | ');
+  });
+  const prompt = `Meu objetivo principal de estudo é:
+"""
+${String(goal).trim()}
+"""
+
+Abaixo está a lista dos meus ${items.length} conteúdos salvos. Dê a cada um uma nota de prioridade de 0 a 10, segundo o quanto estudá-lo AGORA me aproxima desse objetivo:
+- 10: essencial e urgente; 7 a 9: muito útil; 4 a 6: útil, mas pode esperar; 1 a 3: pouco relacionado; 0: nada a ver.
+- Pré-requisitos de outros conteúdos importantes valem mais. Itens "Estudado" só merecem nota alta se revisá-los ajudar o objetivo.
+- Motivo: no máximo 12 palavras, em português do Brasil.
+
+Responda SOMENTE com um bloco de código JSON, com todos os ${items.length} itens, usando o número de cada um em "r", a nota em "n" e o motivo em "m":
+\`\`\`json
+{"itens": [{"r": <número>, "n": <nota de 0 a 10>, "m": "<motivo>"}]}
+\`\`\`
+
+Conteúdos (número | título | tipo | área › subcategorias | status | sobre):
+${lines.join('\n')}`;
+  return { prompt, refs };
+}
+
+/** Objetos JSON completos dentro de um texto qualquer (ignora chaves dentro de strings). */
+function jsonObjects(text) {
+  const out = [];
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') inString = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) {
+        try {
+          out.push(JSON.parse(text.slice(start, i + 1)));
+          start = i;
+        } catch {
+          // não é JSON: tenta a partir da próxima chave
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Lê as notas da resposta da IA. Devolve Map id do item → { score, reason }; vazio se não achou um JSON válido. */
+export function parsePriorityAnswer(text, refs) {
+  const objects = jsonObjects(String(text || ''));
+  const withList = objects.filter((o) => Array.isArray(o?.itens));
+  const rows = withList.length ? withList.flatMap((o) => o.itens) : objects.filter((o) => o && 'r' in o && 'n' in o);
+  const result = new Map();
+  for (const row of rows) {
+    const id = refs.get(String(row?.r ?? '').trim());
+    const score = Number(row?.n);
+    if (!id || row?.n === null || row?.n === '' || !Number.isFinite(score)) continue;
+    result.set(id, { score: clamp(Math.round(score), 0, 10), reason: oneLine(row.m, 300) });
+  }
+  return result;
 }

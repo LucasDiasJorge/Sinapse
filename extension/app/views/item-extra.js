@@ -6,7 +6,7 @@ import { toast, confirmDialog, pickItems } from '../ui.js';
 import { emptyState } from '../components.js';
 import { addLinks, runTldr, isPdfItem, isMediaItem, extractPdfTextForItem, onPdfProgress, attachFileToItem, fileBlob, changeStatusWithFeedback } from '../actions.js';
 import { MediaPlayer, fileUrl, isAudioMime } from '../media.js';
-import { openNotebookGuide } from '../materials.js';
+import { openNotebookGuide, runReadingSummary } from '../materials.js';
 
 export const PDF_CHUNK = 10;
 const EXTRA_MODES = new Set(['topic', 'pdf', 'pdftext', 'media']);
@@ -127,6 +127,7 @@ async function renderPdf(ctx) {
         <input type="number" class="input-sm" id="pdf-page" min="1" max="${String(it.file.pages || 1)}" value="${String(page)}" />
         <button class="btn btn-sm" type="button" data-pdf="go" title="Ir para a página">Ir</button>
         <button class="btn btn-sm" type="button" data-pdf="mark" title="Guarda a página em que você parou (o leitor do Chrome não informa a página atual)">📌 Parei aqui</button>
+        <button class="btn btn-sm btn-ai" type="button" data-pdf="summary" title="Escolha as páginas: a IA resume e o resumo volta sozinho para a aba Materiais">📚 Resumir páginas</button>
         <button class="btn btn-sm" type="button" data-pdf="download" title="Baixar o PDF">⬇</button>
       </div>
       <div class="pdf-frame-box" id="pdf-frame-box"></div>
@@ -424,6 +425,8 @@ export async function onExtraPaneClick(ctx, event) {
       await markPdfPage(ctx, page);
       toast(`📌 Página ${page} guardada.`, { type: 'ok' });
     }
+  } else if (pdf === 'summary') {
+    await runReadingSummary(ctx.id);
   } else if (pdf === 'download' || file === 'download') {
     const it = ctx.item();
     const blob = await fileBlob(it.file.id);

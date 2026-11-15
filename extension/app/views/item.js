@@ -1,6 +1,6 @@
 import { html, raw, copyText } from '../../lib/dom.js';
 import * as store from '../store.js';
-import { categoryChip, statusBadge, progressBar, emptyState } from '../components.js';
+import { categoryChip, statusBadge, progressBar, emptyState, aiBadge } from '../components.js';
 import { STATUSES, TYPES, typeById } from '../../lib/taxonomy.js';
 import { renderMarkdown } from '../../lib/markdown.js';
 import { sanitizeHtml } from '../../lib/sanitize.js';
@@ -8,7 +8,7 @@ import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce,
 import { parsePastedTranscript } from '../../lib/youtube.js';
 import { classify } from '../../lib/classifier.js';
 import { transcriptToText } from '../../lib/prompt.js';
-import { nextReview, hasProgress } from '../../lib/insights.js';
+import { nextReview, hasProgress, aiScore } from '../../lib/insights.js';
 import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
 import { applyHighlights, flashText, clearHighlights, setSelectionHandler } from '../highlight.js';
 import { startFocus, isFocusing, stopFocus, onFocusChange } from '../focus.js';
@@ -44,6 +44,7 @@ function renderHead(ctx) {
         ${it.subcategories.slice(0, 4).map((s) => html`<a class="chip" href="#/biblioteca?sub=${encodeURIComponent(s)}">${s}</a>`)}
         <span class="muted">${[`${type.icon} ${type.label}`, it.estimatedMinutes ? formatMinutes(it.estimatedMinutes) : '', it.source.author || it.source.siteName || hostOf(it.url)].filter(Boolean).join(' · ')}</span>
         ${statusBadge(it.status)}
+        ${aiBadge(it)}
         ${it.tired ? html`<span class="badge badge-tired" title="Aparece em Dias cansados">⚡ Dia cansado</span>` : ''}
       </div>
       <h1 title="${it.title}">${it.important ? html`<span class="star">★</span> ` : ''}${it.title}</h1>
@@ -890,6 +891,12 @@ function renderDetails(ctx) {
 
       <h3 class="section-title">🔁 Revisão</h3>
       ${review}
+
+      <h3 class="section-title">🎯 Prioridade da IA</h3>
+      ${it.aiPriority
+        ? html`<p class="small"><b>${String(it.aiPriority.score)}/10</b>${it.aiPriority.reason ? ` · ${it.aiPriority.reason}` : ''}</p>
+            <p class="small faint">Dada ${relativeTime(it.aiPriority.at)} para o objetivo: "${it.aiPriority.goal}"${aiScore(it, store.settings()) == null ? ' (diferente do objetivo atual, não pesa na prioridade)' : ''}.</p>`
+        : html`<p class="small muted">Sem nota ainda. Use 🎯 Priorizar com IA no painel ou na biblioteca.</p>`}
 
       <h3 class="section-title">ℹ Informações</h3>
       <dl class="info">

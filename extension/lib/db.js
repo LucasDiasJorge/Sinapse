@@ -97,6 +97,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   skipPinnedTabs: true,
   transcriptLangs: 'pt, en',
   focusCategories: [],
+  mainGoal: '',
   readerFontSize: 18,
   theme: 'dark',
 });
@@ -198,6 +199,10 @@ export function normalizeItem(raw = {}) {
   it.review = it.review && typeof it.review === 'object' && Number(it.review.nextAt)
     ? { stage: Math.max(0, Number(it.review.stage) || 0), nextAt: Number(it.review.nextAt) }
     : null;
+  const ai = it.aiPriority;
+  it.aiPriority = ai && typeof ai === 'object' && Number.isFinite(Number(ai.score))
+    ? { score: clamp(Math.round(Number(ai.score)), 0, 10), reason: String(ai.reason || '').slice(0, 300), goal: String(ai.goal || '').slice(0, 2000), at: Number(ai.at) || Date.now() }
+    : null;
   it.timeSpentSec = Math.max(0, Math.round(Number(it.timeSpentSec) || 0));
   it.openedAt = Number(it.openedAt) || null;
   it.studiedAt = Number(it.studiedAt) || null;
@@ -289,6 +294,13 @@ export async function getItem(id) {
 export async function putItem(item) {
   const normalized = normalizeItem(item);
   await storage().set({ [ITEM_PREFIX + normalized.id]: normalized });
+  return normalized;
+}
+
+/** Grava vários itens numa escrita só (o chamador define updatedAt). */
+export async function putItems(items) {
+  const normalized = items.map(normalizeItem);
+  await storage().set(Object.fromEntries(normalized.map((it) => [ITEM_PREFIX + it.id, it])));
   return normalized;
 }
 
@@ -448,6 +460,8 @@ function mergeItems(local, incoming) {
     // O arquivo local já está no IndexedDB desta máquina; o de fora só entra se aqui não houver nenhum.
     file: local.file || incoming.file,
     notebook: newer.notebook?.url ? newer.notebook : older.notebook || newer.notebook,
+    // A nota da IA vale pela data em que foi dada, não pela última edição do item.
+    aiPriority: (incoming.aiPriority?.at || 0) > (local.aiPriority?.at || 0) ? incoming.aiPriority : local.aiPriority,
     notes: mergeText(newer.notes, older.notes),
     summary: mergeText(newer.summary, older.summary),
     timeSpentSec: Math.max(local.timeSpentSec, incoming.timeSpentSec),

@@ -74,6 +74,11 @@ export function render(view) {
 
       <section class="panel">
         <h2>✨ IA (TL;DR)</h2>
+        <div class="field">
+          <label for="s-goal">🎯 Objetivo principal (usado no "Priorizar com IA", que dá nota de 0 a 10 a cada conteúdo)</label>
+          <textarea id="s-goal" rows="2" data-set="mainGoal" placeholder="Ex.: ser dev back-end .NET pleno em 6 meses, com foco em APIs, mensageria e testes"></textarea>
+          <p class="small faint">Mudou o objetivo? As notas antigas deixam de pesar na prioridade até você priorizar de novo.</p>
+        </div>
         <div class="field-grid">
           <div class="field">
             <label for="s-ai">IA padrão (cartões, triagem e seleção)</label>

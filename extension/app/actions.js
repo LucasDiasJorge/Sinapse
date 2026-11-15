@@ -1,9 +1,9 @@
 import * as store from './store.js';
-import { toast, openDialog } from './ui.js';
+import { toast, openDialog, promptDialog } from './ui.js';
 import { html, sendMessage, copyText } from '../lib/dom.js';
-import { providerOf } from '../lib/ai.js';
-import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt } from '../lib/prompt.js';
-import { typeById } from '../lib/taxonomy.js';
+import { providerOf, readAiAnswer } from '../lib/ai.js';
+import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer } from '../lib/prompt.js';
+import { typeById, statusById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
 import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch } from '../lib/capture.js';
 import { classify, cleanTitle, estimateMinutes } from '../lib/classifier.js';
@@ -71,16 +71,16 @@ export async function loadTranscriptForItem(id, trackKey = '') {
   return contentPatch.transcript;
 }
 
-async function openAi(prompt, providerId) {
+export async function openAi(prompt, providerId) {
   const settings = store.settings();
   const provider = providerOf(providerId || settings.aiProvider);
   await copyText(prompt);
-  await sendMessage({ type: 'tldr', provider: provider.id, prompt, autoSend: settings.autoSend });
-  return provider;
+  const opened = await sendMessage({ type: 'tldr', provider: provider.id, prompt, autoSend: settings.autoSend });
+  return { ...provider, tabId: opened?.tabId };
 }
 
 /** Garante o melhor texto do item (transcrição, texto do PDF ou artigo) antes de montar um prompt. */
-async function ensureContent(id) {
+export async function ensureContent(id) {
   const item = store.getItem(id);
   const content = (await store.getContent(id)) || {};
   try {
@@ -95,13 +95,16 @@ async function ensureContent(id) {
 
 const pageChars = (pages, from, to) => pages.slice(from - 1, to).reduce((total, p) => total + p.length + 10, 0);
 
-/** Um livro inteiro não cabe no prompt: pergunta o intervalo de páginas. undefined = tudo; null = cancelado. */
-async function choosePages(item, content, purpose) {
+/**
+ * Um livro inteiro não cabe no prompt: pergunta o intervalo de páginas. undefined = tudo; null = cancelado.
+ * always: pergunta mesmo quando o PDF inteiro cabe (ex.: resumir um capítulo).
+ */
+export async function choosePages(item, content, purpose, { always = false } = {}) {
   const pages = content?.pdfText?.pages;
   if (!pages?.length || content.transcript?.segments?.length) return undefined;
   const limit = store.settings().maxPromptChars;
   const total = pageChars(pages, 1, pages.length);
-  if (total <= limit) return undefined;
+  if (total <= limit && !always) return undefined;
   const start = clamp(item.progress.page || 1, 1, pages.length);
   let end = start;
   while (end < pages.length && pageChars(pages, start, end + 1) <= limit) end++;
@@ -195,6 +198,131 @@ export async function runProjectPlan(projectId, providerId) {
   const prompt = buildProjectPrompt({ project, items, categoryName: (id) => store.category(id).name });
   const provider = await openAi(prompt, providerId);
   toast(`Abrindo o ${provider.name} com o plano do projeto.`, { type: 'ok' });
+}
+
+// ---------- respostas lidas na aba da IA ----------
+
+const ANSWER_POLL_MS = 3000;
+const ANSWER_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Lê a aba da IA até a resposta ficar completa: a IA parou de escrever e extract() deu o mesmo resultado em leituras seguidas.
+ * extract(leitura) → { value, key } ou null enquanto não há resposta. Devolve value; null = cancelado (job.cancelled).
+ */
+export async function waitForAiAnswer(tabId, extract, job) {
+  if (!tabId) throw new Error('Não encontrei a aba da IA.');
+  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+  let lastKey = null;
+  let stable = 0;
+  while (!job.cancelled) {
+    if (Date.now() > deadline) throw new Error('A resposta da IA não chegou em 10 minutos.');
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS));
+    if (job.cancelled) break;
+    let read = null;
+    try {
+      [{ result: read } = {}] = await chrome.scripting.executeScript({ target: { tabId }, func: readAiAnswer });
+    } catch {
+      if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new Error('A aba da IA foi fechada antes da resposta.');
+      continue; // carregando ou na tela de login
+    }
+    const found = read ? extract(read) : null;
+    stable = found && found.key === lastKey ? stable + 1 : found ? 1 : 0;
+    lastKey = found ? found.key : null;
+    // Se o site renomear o botão "parar", a repetição em várias leituras seguidas basta.
+    if ((stable >= 2 && !read.busy) || stable >= 4) return found.value;
+  }
+  return null;
+}
+
+/** Fecha a aba da IA e volta para a aba da Estudoteca. */
+export async function closeAiTab(tabId) {
+  const self = await chrome.tabs.getCurrent().catch(() => null);
+  await chrome.tabs.remove(tabId).catch(() => {});
+  if (!self) return;
+  await chrome.tabs.update(self.id, { active: true }).catch(() => {});
+  await chrome.windows.update(self.windowId, { focused: true }).catch(() => {});
+}
+
+// ---------- 🎯 priorizar com IA ----------
+
+let prioritizing = null;
+
+const priorityExtract = (refs) => (read) => {
+  const scores = parsePriorityAnswer([...read.blocks, read.answer].join('\n'), refs);
+  return scores.size ? { value: scores, key: [...scores].map(([id, s]) => `${id}:${s.score}`).join() } : null;
+};
+
+async function applyPriorities(scores, goal, total) {
+  const at = Date.now();
+  await store.updateItems(Object.fromEntries([...scores].map(([id, s]) => [id, { aiPriority: { ...s, goal, at } }])), 'ai-priority');
+  const missing = total - scores.size;
+  toast(`🎯 Notas aplicadas a ${scores.size} de ${total} conteúdos.${missing ? ` ${missing} ficaram sem nota (a resposta pode ter sido cortada).` : ''}`, {
+    type: 'ok',
+    timeout: 10000,
+    action: { label: 'Ver na biblioteca', onClick: () => (location.hash = '#/biblioteca?sort=ai') },
+  });
+}
+
+async function pastePriorities(refs, goal, total) {
+  const text = await promptDialog({ title: '📋 Colar a resposta da IA', label: 'Cole a resposta inteira da IA (o bloco JSON com as notas)', multiline: true, okLabel: 'Aplicar as notas' });
+  if (!text?.trim()) return;
+  const scores = parsePriorityAnswer(text, refs);
+  if (!scores.size) {
+    toast('Não achei notas nessa resposta. Copie o bloco JSON inteiro que a IA devolveu.', { type: 'error' });
+    return;
+  }
+  await applyPriorities(scores, goal, total);
+}
+
+/** Envia a lista de conteúdos (menos descartáveis) para a IA dar nota de 0 a 10 segundo o objetivo principal e lê a resposta na aba dela. */
+export async function runAiPrioritization(providerId) {
+  const answer = await promptDialog({
+    title: '🎯 Priorizar com IA',
+    label: 'Seu objetivo principal',
+    value: store.settings().mainGoal,
+    placeholder: 'Ex.: ser dev back-end .NET pleno em 6 meses, com foco em APIs, mensageria e testes',
+    multiline: true,
+    okLabel: 'Enviar para a IA',
+    hint: 'A IA recebe título, tipo, área, status e um trecho da descrição de cada conteúdo (sem arquivos nem textos salvos) e dá uma nota de 0 a 10. A Estudoteca lê a resposta sozinha na aba da IA.',
+  });
+  if (answer == null) return;
+  const goal = answer.trim();
+  if (!goal) {
+    toast('Escreva o seu objetivo principal para a IA saber o que priorizar.', { type: 'error' });
+    return;
+  }
+  await store.updateSettings({ mainGoal: goal });
+  const items = store.allItems().filter((it) => it.status !== 'discarded');
+  if (!items.length) {
+    toast('Nada para priorizar: salve alguns conteúdos primeiro.');
+    return;
+  }
+  const { prompt, refs } = buildPriorityPrompt({
+    goal,
+    items,
+    categoryName: (id) => store.category(id).name,
+    typeLabel: (id) => typeById(id).label,
+    statusLabel: (id) => statusById(id).label,
+  });
+  if (prioritizing) prioritizing.cancelled = true;
+  const job = { cancelled: false };
+  prioritizing = job;
+  const paste = () => {
+    job.cancelled = true;
+    pastePriorities(refs, goal, items.length);
+  };
+  let waiting = null;
+  try {
+    const provider = await openAi(prompt, providerId);
+    waiting = toast(`🎯 ${items.length} conteúdos enviados ao ${provider.name}. Aguardando a resposta…`, { timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
+    const scores = await waitForAiAnswer(provider.tabId, priorityExtract(refs), job);
+    if (scores && !job.cancelled) await applyPriorities(scores, goal, items.length);
+  } catch (e) {
+    if (!job.cancelled) toast(`${e.message} Copie a resposta da IA e cole aqui.`, { type: 'error', timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
+  } finally {
+    waiting?.remove();
+    if (prioritizing === job) prioritizing = null;
+  }
 }
 
 export async function copyTldrPrompt(id) {

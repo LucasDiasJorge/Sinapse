@@ -6,6 +6,7 @@ import { dueCards, reviewMinutes, SESSION_SIZE } from '../../lib/flashcards.js';
 import { formatMinutes, relativeTime, DAY_MS } from '../../lib/util.js';
 import { toast } from '../ui.js';
 import { openAddDialog } from '../add.js';
+import { runAiPrioritization } from '../actions.js';
 
 const MAX_FOCUS = 3;
 
@@ -101,6 +102,12 @@ function template() {
         <a class="stat${wip ? ' is-warn' : ''}" href="#/biblioteca?status=doing"><b>${counts.doing}</b><span>estudando${wip ? ' ⚠' : ''}</span></a>
         <a class="stat" href="#/biblioteca?status=done"><b>${counts.done}</b><span>estudados · ${doneWeek} na semana</span></a>
         <div class="stat"><b>${formatMinutes(minutesWeek) || '0 min'}</b><span>de foco em 7 dias</span></div>
+      </section>
+
+      <section class="goal-bar">
+        <span class="small muted">🎯 Objetivo principal:</span>
+        <span class="grow ellipsis${settings.mainGoal ? '' : ' faint'}" title="${settings.mainGoal}">${settings.mainGoal || 'ainda não definido: a IA usa ele para dar nota de 0 a 10 a cada conteúdo'}</span>
+        <button class="btn btn-sm btn-ai" type="button" data-dash="prioritize" title="Envia a lista de conteúdos para a IA dar uma nota de prioridade segundo o objetivo">🎯 Priorizar com IA</button>
       </section>
 
       <section class="focus-cats">
@@ -206,6 +213,7 @@ export function render(view) {
     }
     if (event.target.closest('[data-dash="add"]')) await openAddDialog('links');
     else if (event.target.closest('[data-dash="add-topic"]')) await openAddDialog('topic');
+    else if (event.target.closest('[data-dash="prioritize"]')) await runAiPrioritization();
   };
   view.addEventListener('click', onClick);
   const unsubscribe = store.subscribe(draw);

@@ -2,13 +2,13 @@ import * as store from './store.js';
 import { html, raw, copyText } from '../lib/dom.js';
 import { MATERIAL_KINDS, MATERIAL_ORIGINS } from '../lib/db.js';
 import { parseFlashcards, isDue } from '../lib/flashcards.js';
-import { NOTEBOOK_INSTRUCTIONS } from '../lib/prompt.js';
+import { NOTEBOOK_INSTRUCTIONS, buildReadingSummaryPrompt, pickSummaryAnswer, pagesLabel } from '../lib/prompt.js';
 import { putFile, deleteFiles } from '../lib/files.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { formatClock, formatBytes, relativeTime, uid, isHttpUrl, titleFromFilename, downloadBlob, wordCount, debounce } from '../lib/util.js';
 import { openDialog, toast, confirmDialog, promptDialog } from './ui.js';
 import { emptyState } from './components.js';
-import { runMaterialPrompt, isPdfItem, fileBlob, mimeOf, withMime } from './actions.js';
+import { runMaterialPrompt, isPdfItem, fileBlob, mimeOf, withMime, openAi, ensureContent, choosePages, waitForAiAnswer, closeAiTab } from './actions.js';
 import { MediaPlayer, fileUrl, probeDuration, isAudioMime } from './media.js';
 
 export const NOTEBOOK_HOME = 'https://notebook.google.com/';
@@ -48,6 +48,77 @@ export async function markSeen(itemId, materialId) {
 }
 
 const findMaterial = (itemId, materialId) => store.getItem(itemId)?.materials.find((m) => m.id === materialId) || null;
+
+// ---------- 📚 resumo de leitura de páginas do livro ----------
+
+/** Salva o resumo como material; resumir de novo o mesmo intervalo substitui o anterior. Devolve o id do material. */
+async function saveReadingSummary(itemId, title, text) {
+  let materialId = uid('mat');
+  await store.updateItem(
+    itemId,
+    (cur) => {
+      const existing = cur.materials.find((m) => m.kind === 'summary' && m.title === title);
+      if (!existing) return { materials: [...cur.materials, { id: materialId, kind: 'summary', title, text, origin: 'ai', tired: false, createdAt: Date.now() }] };
+      materialId = existing.id;
+      return { materials: cur.materials.map((m) => (m.id === existing.id ? { ...m, text, origin: 'ai', updatedAt: Date.now(), seenAt: null } : m)) };
+    },
+    'materials',
+  );
+  return materialId;
+}
+
+async function pasteReadingSummary(itemId, title) {
+  const text = await promptDialog({ title: `📋 Colar o resumo (${title})`, label: 'Cole o resumo que a IA escreveu', multiline: true, okLabel: 'Salvar nos Materiais' });
+  if (!text?.trim()) return;
+  const materialId = await saveReadingSummary(itemId, title, text.trim());
+  toast(`📝 "${title}" salvo nos Materiais.`, { type: 'ok', action: { label: '📖 Ler', onClick: () => openMaterial(itemId, materialId) } });
+}
+
+/** Um clique: escolhe as páginas, manda à IA, lê o resumo na aba dela, salva como material e fecha a aba. */
+export async function runReadingSummary(itemId) {
+  if (!isPdfItem(store.getItem(itemId) || {})) return;
+  const working = toast('Lendo o texto do PDF…', { timeout: 0 });
+  let content;
+  try {
+    content = await ensureContent(itemId);
+  } finally {
+    working.remove();
+  }
+  if (!content.pdfText?.pages?.some((p) => String(p).trim())) {
+    toast('Este PDF não tem texto selecionável (escaneado?). Use o Gemini Notebook, que faz OCR.', { type: 'error' });
+    return;
+  }
+  const item = store.getItem(itemId);
+  const pages = await choosePages(item, content, '📚 Resumo de leitura', { always: true });
+  if (!pages) return;
+  const title = `Resumo · ${pagesLabel(...pages)}`;
+  const prompt = buildReadingSummaryPrompt({ item, content, settings: store.settings(), pages });
+  const job = { cancelled: false };
+  const paste = () => {
+    job.cancelled = true;
+    pasteReadingSummary(itemId, title);
+  };
+  let waiting = null;
+  try {
+    const provider = await openAi(prompt);
+    waiting = toast(`📚 ${pagesLabel(...pages)} enviadas ao ${provider.name}. O resumo volta sozinho para os Materiais (a aba fecha ao terminar).`, {
+      timeout: 0,
+      action: { label: '📋 Colar a resposta', onClick: paste },
+    });
+    const text = await waitForAiAnswer(provider.tabId, (read) => {
+      const summary = pickSummaryAnswer(read);
+      return summary ? { value: summary, key: summary } : null;
+    }, job);
+    if (text == null || job.cancelled) return;
+    const materialId = await saveReadingSummary(itemId, title, text);
+    await closeAiTab(provider.tabId);
+    toast(`📝 "${title}" salvo nos Materiais.`, { type: 'ok', timeout: 12000, action: { label: '📖 Ler', onClick: () => openMaterial(itemId, materialId) } });
+  } catch (e) {
+    if (!job.cancelled) toast(`${e.message} Copie o resumo da IA e cole aqui.`, { type: 'error', timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
+  } finally {
+    waiting?.remove();
+  }
+}
 
 // ---------- aba Materiais ----------
 
@@ -118,6 +189,7 @@ export function renderMaterialsTab(container, itemId) {
         : html`
           <h3 class="section-title">✨ Gerar com IA (${provider})</h3>
           <div class="row row-wrap">
+            ${pdf ? html`<button class="btn btn-sm btn-ai" type="button" data-mat-item-act="reading-summary" title="Escolha as páginas: a IA resume e o resumo volta sozinho para cá">📚 Resumir páginas</button>` : ''}
             <button class="btn btn-sm btn-ai" type="button" data-mat-item-act="ai-flashcards">🃏 Flashcards</button>
             <button class="btn btn-sm btn-ai" type="button" data-mat-item-act="ai-summary">📝 Resumo de 5 min</button>
             <button class="btn btn-sm" type="button" data-mat-item-act="paste-cards">📋 Colar flashcards</button>
@@ -144,6 +216,7 @@ export async function handleMaterialClick(event, fallbackItemId = '') {
     else if (act === 'paste-cards') await openImportDialog(itemId, { origin: 'ai', focus: 'cards' });
     else if (act === 'ai-flashcards') await runMaterialPrompt(itemId, 'flashcards');
     else if (act === 'ai-summary') await runMaterialPrompt(itemId, 'tired-summary');
+    else if (act === 'reading-summary') await runReadingSummary(itemId);
     else if (act === 'attach') await openImportDialog(itemId, { origin: 'upload', focus: 'media' });
     return true;
   }

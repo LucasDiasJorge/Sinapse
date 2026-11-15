@@ -1,7 +1,7 @@
 import { html } from '../lib/dom.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
 import { faviconUrl, formatMinutes, hostOf, relativeTime, isHttpUrl } from '../lib/util.js';
-import { isReviewDue } from '../lib/insights.js';
+import { isReviewDue, aiScore } from '../lib/insights.js';
 import * as store from './store.js';
 import { runTldr, changeStatusWithFeedback, openOriginal } from './actions.js';
 import { toggleTiredItem } from './materials.js';
@@ -18,6 +18,15 @@ export function statusBadge(status) {
 
 export const progressBar = (percent) =>
   percent > 0 ? html`<div class="progress" title="${Math.round(percent)}% concluído"><span style="width:${Math.min(100, Math.round(percent))}%"></span></div>` : '';
+
+/** Selo 🎯 com a nota da IA; apagado quando a nota foi dada para outro objetivo. */
+export function aiBadge(item) {
+  const ai = item.aiPriority;
+  if (!ai) return '';
+  const current = aiScore(item, store.settings()) != null;
+  const title = `Prioridade da IA: ${ai.score}/10${ai.reason ? ` · ${ai.reason}` : ''}${current ? '' : ' (dada para outro objetivo: priorize de novo)'}`;
+  return html`<span class="badge badge-ai${current ? '' : ' is-stale'}" title="${title}">🎯 ${String(ai.score)}</span>`;
+}
 
 function thumb(item, cls) {
   if (item.thumbnail) return html`<img class="${cls}" src="${item.thumbnail}" data-fallback="${faviconUrl(item.url, 32)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`;
@@ -52,7 +61,7 @@ export function itemCard(item, { reasons = [], selectable = false, selected = fa
       <a class="card-media" href="#/item/${item.id}" tabindex="-1">${thumb(item, 'card-thumb')}</a>
       <div class="card-body">
         <div class="card-top">
-          ${categoryChip(item.category)} ${item.status !== 'todo' ? statusBadge(item.status) : ''}
+          ${categoryChip(item.category)} ${item.status !== 'todo' ? statusBadge(item.status) : ''} ${aiBadge(item)}
           ${isReviewDue(item) ? html`<span class="badge badge-doing">🔁 Revisar</span>` : ''}
           ${item.tired ? html`<span class="badge badge-tired" title="Aparece em Dias cansados">⚡</span>` : ''}
         </div>
