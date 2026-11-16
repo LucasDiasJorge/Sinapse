@@ -13,9 +13,16 @@ export const isAiChatUrl = (url) => /^https:\/\/(chatgpt\.com|chat\.openai\.com|
  * Devolve os blocos de código e o texto da última resposta da IA, e se ela ainda está escrevendo.
  */
 export function readAiAnswer() {
-  const codeText = (pre) => (pre.querySelector('code') || pre).textContent || '';
+  // innerText (página viva) preserva as quebras de linha de blocos desenhados com uma <div>/<span> por linha.
+  const codeText = (pre) => {
+    const code = pre.querySelector('code, .cm-content') || pre;
+    return code.innerText || code.textContent || '';
+  };
   const blocks = [...document.querySelectorAll('pre')].map(codeText).slice(-4);
-  const answers = document.querySelectorAll('[data-message-author-role="assistant"], .font-claude-response, .font-claude-message, [data-is-streaming]');
+  // Marcação atual e anterior do ChatGPT (data-message-role / data-message-author-role) e do Claude (assistant-message / font-claude-*).
+  const answers = document.querySelectorAll(
+    '[data-message-role="assistant"], [data-message-author-role="assistant"], [data-testid="assistant-message"], .font-claude-response, .font-claude-message, [data-is-streaming]',
+  );
   const last = answers[answers.length - 1];
   const busy = !!document.querySelector(
     'button[data-testid="stop-button"], button[aria-label*="stop" i], button[aria-label*="parar" i], button[aria-label*="interromper" i], [data-is-streaming="true"]',

@@ -1333,6 +1333,147 @@ a.stat:hover {
 .project-page .md-box {
   min-height: 240px;
 }
+.project-side {
+  min-width: 0;
+}
+
+/* ---------- repositórios do GitHub ---------- */
+.repo-score {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.repo-score.is-good {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.repo-score.is-mid {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.repo-score.is-low {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.project-card .repo-score {
+  margin-left: 6px;
+}
+.lang-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-elev-2);
+  margin: 6px 0 4px;
+}
+.lang-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.lang-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.repo-checks {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  gap: 3px;
+}
+.repo-checks li.is-ok > span:first-child {
+  color: var(--ok);
+}
+.repo-checks li.is-fail > span:first-child {
+  color: var(--danger);
+}
+.repo-ai {
+  margin-top: 12px;
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+}
+.repo-ai summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.callout-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.gh-steps {
+  padding-left: 1.4em;
+  line-height: 1.8;
+}
+.gh-code {
+  font: 700 32px var(--mono);
+  letter-spacing: 0.12em;
+  margin: 10px 0 14px;
+  user-select: all;
+}
+.gh-user {
+  align-items: center;
+}
+.gh-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.gh-toolbar {
+  margin-bottom: 8px;
+}
+.gh-toolbar input[type='search'] {
+  flex: 1 1 260px;
+}
+.gh-list {
+  display: grid;
+  gap: 6px;
+}
+.gh-repo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.gh-repo .check {
+  align-items: flex-start;
+}
+.gh-repo .check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.gh-desc {
+  overflow-wrap: anywhere;
+}
+.gh-progress {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 4px;
+}
+.gh-progress li.ok {
+  color: var(--ok);
+}
+.gh-progress li.error {
+  color: var(--danger);
+}
+.gh-progress li.pending {
+  color: var(--text-faint);
+}
+.gh-progress a {
+  color: inherit;
+}
 
 /* ---------- triagem ---------- */
 .triage {

@@ -194,6 +194,70 @@ ${contentBlock(item, content, settings, [from, to])}`;
 const MIN_SUMMARY_CHARS = 200;
 
 /**
+ * Revisão de um repositório do GitHub. data: github.collectRepo; analysis: repo-analysis.analyzeRepo; outline: treeOutline.
+ * A resposta vem num bloco markdown para a Estudoteca copiar sozinha (pickSummaryAnswer). O README vai por último: se o
+ * prompt passar de maxChars, é ele que perde o final.
+ */
+export function buildRepoAnalysisPrompt({ data, analysis, outline, maxChars }) {
+  const { repo } = data;
+  const date = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '?');
+  const checks = analysis.checks.map((c) => `- ${c.ok ? '✓' : '✗'} ${c.label}${c.detail ? ` (${c.detail})` : ''}`).join('\n');
+  const commits = data.commits.slice(0, 15).map((c) => `- ${date(c.at)} ${c.author ? `${c.author}: ` : ''}${c.message}`).join('\n') || '- (nenhum)';
+  let manifestBudget = Math.floor(maxChars * 0.2);
+  const manifests = data.manifests
+    .map((m) => {
+      const text = m.text.slice(0, Math.max(0, Math.min(2500, manifestBudget)));
+      manifestBudget -= text.length;
+      return text ? `### ${m.path}\n${text}` : '';
+    })
+    .filter(Boolean)
+    .join('\n\n');
+  const prompt = `Analise o meu repositório do GitHub como um revisor técnico sênior, em português do Brasil, com base nos dados abaixo (metadados, estrutura de arquivos, manifestos, commits e README). O que não der para confirmar só com esses dados, marque com "(suposição)".
+
+Formato:
+## Visão geral
+O que o projeto faz, para quem e em que estágio está.
+## Arquitetura e organização
+Camadas, módulos, padrões e como as pastas se organizam.
+## Pontos fortes
+## Riscos e problemas
+Segurança, manutenção, desempenho e dívida técnica, do mais grave ao menos grave.
+## Próximos passos
+Lista priorizada no formato "- [ ] passo", cada passo pequeno o bastante para uma sessão de trabalho.
+## No portfólio
+O que o projeto demonstra e o que estudar a seguir para evoluí-lo.
+
+Regras:
+- Entregue a análise inteira dentro de UM ÚNICO bloco de código markdown, sem nada antes ou depois e sem artefatos ou documentos à parte: a Estudoteca copia o conteúdo desse bloco automaticamente.
+- Dentro da análise, use ~~~ (e não crases) para blocos de código, para não fechar o bloco markdown.
+
+---
+Repositório: ${repo.fullName} (${repo.private ? 'privado' : 'público'}${repo.archived ? ', arquivado' : ''}${repo.fork ? ', fork' : ''})
+Descrição: ${repo.description || '(sem descrição)'}
+Tópicos: ${repo.topics.join(', ') || '(nenhum)'}
+Licença: ${repo.license || '(nenhuma)'}
+Criado em ${date(repo.createdAt)} · último push em ${date(repo.pushedAt)} · ${repo.stars} estrela(s) · ${repo.forks} fork(s) · ${repo.openIssues} issue(s)/PR(s) abertos
+Linguagens: ${analysis.languages.map((l) => `${l.name} ${l.pct}%`).join(', ') || '(não detectadas)'}
+Stack detectada: ${analysis.stack.join(', ') || '(não detectada)'}
+
+Verificação automática (nota ${analysis.score}/10):
+${checks}
+
+Commits recentes:
+${commits}
+
+Estrutura de arquivos (${data.files.length} arquivo(s)${data.truncated ? ', lista truncada pelo GitHub' : ''}):
+${outline.join('\n')}
+
+Manifestos de dependências:
+${manifests || '(nenhum encontrado)'}
+
+README:
+${data.readme.trim() || '(sem README)'}`;
+  return prompt.length > maxChars ? `${prompt.slice(0, maxChars)}\n[… cortado para caber no limite do prompt]` : prompt;
+}
+
+/**
  * O resumo dentro da leitura da aba da IA (readAiAnswer): o maior bloco de código da última resposta.
  * Se a IA não usou bloco, o texto da resposta (perde a formatação Markdown). '' = ainda não há resumo.
  */

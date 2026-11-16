@@ -136,6 +136,24 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
 - **Grafo**: áreas, subcategorias, estudos e projetos, com as ligações entre estudos. Arraste, use a roda do mouse para zoom, clique para ver detalhes e dê duplo clique para abrir.
 - **Projetos**: junte estudos de referência, tarefas e notas; **Planejar com IA** pede escopo de MVP, stack, estrutura e marcos; **Baixar README.md** gera o README com objetivo, tecnologias, roadmap e referências; **Criar repositório** abre o GitHub com nome e descrição preenchidos.
 
+### 🐙 Importar projetos do GitHub
+
+Em **Projetos → 🐙 Importar do GitHub**, os seus repositórios (inclusive privados e de organizações) viram projetos com uma análise geral de cada um.
+
+1. **Uma vez:** crie um OAuth App em [github.com/settings/applications/new](https://github.com/settings/applications/new): nome `Estudoteca`, Homepage URL e Authorization callback URL `https://github.com`. Depois de registrar, marque **Enable Device Flow**, salve e cole o **Client ID** na tela (não precisa de client secret).
+2. **Entrar com GitHub:** a extensão mostra um código de 8 letras (já copiado) e abre `github.com/login/device`; cole o código e autorize.
+3. Filtre, marque os repositórios e clique em **🔎 Importar e analisar**.
+
+A **análise automática** (sem IA, cerca de 1 s por repositório) lê metadados, linguagens, árvore de arquivos, README, manifestos de dependências e os últimos 100 commits, e mostra no projeto:
+
+- stack detectada (React, Axum, ASP.NET Core, Django, Spring Boot, Docker, GitHub Actions…);
+- checagens de boas práticas: README e instruções de execução, descrição e tópicos, licença, `.gitignore`, testes, CI, lint, pastas geradas e arquivos de segredo versionados, e atividade recente;
+- uma nota de 0 a 10, ponderada pelas checagens.
+
+Cada ponto a melhorar vira uma tarefa do projeto; ao **↻ Reanalisar**, as tarefas resolvidas são marcadas como feitas e nada é duplicado. Até 12 estudos da biblioteca que compartilham subcategorias com a stack (ex.: Rust, APIs) são vinculados. **✨ Aprofundar com Claude/ChatGPT** manda estrutura, README, manifestos, commits e o resultado das checagens para a IA, que devolve visão geral, arquitetura, pontos fortes, riscos, próximos passos e o que o projeto mostra no portfólio; a resposta volta sozinha para o projeto. Um projeto criado à mão também pode ser analisado: basta preencher a URL do repositório.
+
+O token fica só neste navegador (`chrome.storage.local`, fora dos backups) e a extensão só faz leituras (GET). O GitHub não tem escopo só de leitura para OAuth Apps: para ler repositórios privados, o login pede o escopo `repo`. **Sair** apaga o token; para revogar o acesso, remova o app em [github.com/settings/applications](https://github.com/settings/applications).
+
 ## Backup e sincronização entre máquinas
 
 Em **Configurações → Backup**:
@@ -188,7 +206,7 @@ Para trocar, use `chrome://extensions/shortcuts` (há um botão em **Configuraç
 
 ## Permissões e privacidade
 
-Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs, vídeos e áudios) no IndexedDB da extensão. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva e para abrir o Claude, o ChatGPT ou o Gemini Notebook quando você pede.
+Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs, vídeos e áudios) no IndexedDB da extensão. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva, para ler os seus repositórios na API do GitHub quando você importa ou reanalisa um projeto e para abrir o Claude, o ChatGPT ou o Gemini Notebook quando você pede.
 
 | Permissão | Por quê |
 |---|---|
@@ -207,7 +225,9 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | `extension/background.js` | Service worker: menus, atalhos, salvar abas, tópicos, transcrições, metadados de links e injeção do prompt na aba da IA |
 | `extension/popup/` | Popup de salvar, de anotar tópico e de salvar todas as abas |
 | `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
-| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Projetos, Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Projetos, importação do GitHub (`github.js`), Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/app/repos.js` | Importação e análise de repositórios como projetos: tarefas a partir das checagens, estudos relacionados e análise com IA |
+| `extension/lib/github.js`, `repo-analysis.js` | Login por Device Flow, API REST do GitHub (repositórios, árvore, README, commits e manifestos) e a análise automática (stack, checagens e nota) |
 | `extension/content/extract.js` | Injetado sob demanda: metadados, JSON-LD, artigo (Readability), conversas de IA turno a turno (ChatGPT, Claude, Gemini), blocos de código, dados do YouTube e leitura do painel de transcrição |
 | `extension/lib/db.js` | Modelo de dados (itens, arquivos, materiais), armazenamento (`meta`, `item:<id>`, `content:<id>`, `project:<id>`), exportação e importação com mesclagem |
 | `extension/lib/files.js`, `zip.js`, `backup.js` | Arquivos no IndexedDB (com impressão digital SHA-256), ZIP sem dependências e backup .zip/.json com pacote de materiais |
@@ -215,7 +235,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | `extension/lib/classifier.js`, `taxonomy.js` | Áreas, subcategorias, palavras-chave, classificação por n-gramas e detecção de tipo |
 | `extension/lib/youtube.js` | Metadados e transcrição pela API interna do YouTube (cliente Android) e parser das legendas |
 | `extension/lib/capture.js`, `reader.js` | Captura da aba, item a partir de link, arquivo ou tópico, metadados e modo leitura |
-| `extension/lib/prompt.js`, `ai.js` | Prompts (TL;DR, tópico, flashcards, resumo curto, instruções do Gemini Notebook, priorização com IA e leitura das notas) e injeção no Claude ou no ChatGPT, além da leitura da resposta na aba da IA |
+| `extension/lib/prompt.js`, `ai.js` | Prompts (TL;DR, tópico, flashcards, resumo curto, instruções do Gemini Notebook, priorização com IA, análise de repositório e leitura das notas) e injeção no Claude ou no ChatGPT, além da leitura da resposta na aba da IA |
 | `extension/lib/markdown.js`, `sanitize.js` | Markdown das notas e sanitização do HTML dos artigos |
 | `extension/lib/vendor/readability/` | Mozilla Readability 0.6.0 (Apache-2.0, licença na pasta) |
 | `extension/lib/vendor/pdfjs/` | pdf.js 6.5.438 da Mozilla (Apache-2.0, licença na pasta), usado só na tela principal |

@@ -17,6 +17,7 @@ import * as settings from './views/settings.js';
 import * as tired from './views/tired.js';
 import * as flashcards from './views/flashcards.js';
 import * as importView from './views/import.js';
+import * as github from './views/github.js';
 
 const ROUTES = {
   painel: { render: dashboard.render, title: 'Painel' },
@@ -28,6 +29,7 @@ const ROUTES = {
   grafo: { render: graph.render, title: 'Grafo' },
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
+  github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
   triagem: { render: triage.render, title: 'Triagem' },
   config: { render: settings.render, title: 'Configurações' },
 };

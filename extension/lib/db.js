@@ -100,6 +100,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   mainGoal: '',
   readerFontSize: 18,
   theme: 'dark',
+  // Client ID do OAuth App do usuário (público; o token fica fora do meta, em lib/github.js).
+  githubClientId: '',
 });
 
 const storage = () => chrome.storage.local;
@@ -211,6 +213,30 @@ export function normalizeItem(raw = {}) {
   return it;
 }
 
+const list = (value) => (Array.isArray(value) ? value : []);
+
+/** Repositório do GitHub ligado ao projeto: análise automática (lib/repo-analysis.js) e, se pedida, a da IA. */
+function normalizeRepo(raw) {
+  if (!raw || typeof raw !== 'object' || !/^[\w.-]+\/[\w.-]+$/.test(String(raw.fullName || ''))) return null;
+  const a = raw.analysis && typeof raw.analysis === 'object' ? raw.analysis : null;
+  const ai = raw.ai && typeof raw.ai === 'object' && String(raw.ai.text || '').trim() ? raw.ai : null;
+  return {
+    fullName: String(raw.fullName),
+    private: !!raw.private,
+    analyzedAt: Number(raw.analyzedAt) || 0,
+    analysis: a && {
+      score: clamp(Number(a.score) || 0, 0, 10),
+      summary: String(a.summary || '').slice(0, 2000),
+      languages: list(a.languages).slice(0, 10).map((l) => ({ name: String(l.name || ''), pct: Number(l.pct) || 0 })),
+      stack: uniqueStrings(a.stack).slice(0, 40),
+      checks: list(a.checks).slice(0, 30).map((c) => ({ id: String(c.id || ''), label: String(c.label || ''), ok: !!c.ok, detail: String(c.detail || '').slice(0, 300) })),
+      improvements: list(a.improvements).slice(0, 30).map((i) => ({ id: String(i.id || ''), text: String(i.text || '').slice(0, 300), detail: String(i.detail || '').slice(0, 300) })),
+      stats: Object.fromEntries(Object.entries(a.stats && typeof a.stats === 'object' ? a.stats : {}).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')),
+    },
+    ai: ai && { text: String(ai.text).slice(0, 100000), provider: String(ai.provider || ''), at: Number(ai.at) || Date.now() },
+  };
+}
+
 export function normalizeProject(raw = {}) {
   return {
     id: String(raw.id || uid('prj')),
@@ -219,6 +245,7 @@ export function normalizeProject(raw = {}) {
     goal: String(raw.goal || ''),
     status: PROJECT_STATUSES.some((s) => s.id === raw.status) ? raw.status : 'idea',
     repoUrl: isHttpUrl(raw.repoUrl) ? raw.repoUrl : '',
+    repo: normalizeRepo(raw.repo),
     itemIds: uniqueStrings(raw.itemIds),
     tasks: (Array.isArray(raw.tasks) ? raw.tasks : [])
       .filter((t) => t && String(t.text || '').trim())
