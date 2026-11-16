@@ -1,11 +1,11 @@
 import * as store from './store.js';
 import { toast, openDialog, promptDialog } from './ui.js';
 import { html, sendMessage, copyText } from '../lib/dom.js';
-import { providerOf, readAiAnswer } from '../lib/ai.js';
+import { providerOf, readAiAnswer, isAiChatUrl } from '../lib/ai.js';
 import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer } from '../lib/prompt.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
-import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch } from '../lib/capture.js';
+import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch, readChatFromTab } from '../lib/capture.js';
 import { classify, cleanTitle, estimateMinutes } from '../lib/classifier.js';
 import { formatDate, isHttpUrl, normalizeUrl, normalizeText, uniqueStrings, uid, wordCount, clamp, looksLikePdf, pdfUrlOf, isFileUrl, fileNameOf, localPath } from '../lib/util.js';
 import { createProject } from '../lib/db.js';
@@ -32,10 +32,10 @@ export function mimeOf(file) {
 /** O tipo do blob decide como o Chrome abre a URL blob: (leitor de PDF, player). */
 export const withMime = (file, mime) => (file.type === mime ? file : new Blob([file], { type: mime }));
 
-/** Baixa o texto principal do site e atualiza título, descrição, tempo e categoria (se ainda automática). */
+/** Baixa o texto principal do site (ou lê a conversa, se for um chat de IA) e atualiza título, descrição, tempo e categoria (se ainda automática). */
 export async function loadArticleForItem(id) {
   const item = store.getItem(id);
-  const { article, meta: page } = await fetchArticle(item.url);
+  const { article, meta: page } = isAiChatUrl(item.url) ? await readChatFromTab(item.url) : await fetchArticle(item.url);
   await store.saveContent(id, { article });
   const current = store.getItem(id) || item;
   const patch = { hasArticle: true };

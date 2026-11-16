@@ -855,6 +855,31 @@ a.stat:hover {
   padding: 0;
   font-size: 0.85em;
 }
+.markdown pre[data-lang]::before {
+  content: attr(data-lang);
+  display: block;
+  margin-bottom: 6px;
+  font: 0.72em var(--mono);
+  color: var(--text-faint);
+  text-transform: lowercase;
+}
+.markdown section[data-chat-role] > h2:first-child {
+  margin: 0 0 0.5em;
+  font-size: 0.78em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.markdown section[data-chat-role='user'] {
+  margin: 2em 0 1.2em;
+  padding: 10px 16px 2px;
+  background: var(--bg-elev-2);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.markdown section[data-chat-role='user'] > p {
+  white-space: pre-wrap;
+}
 .markdown img {
   max-width: 100%;
   height: auto;

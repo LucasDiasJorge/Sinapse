@@ -29,7 +29,9 @@ O Chrome mostra o aviso "Ler e alterar todos os dados nos sites" porque a extens
 | Arrastar arquivos | Solte PDFs, vídeos ou áudios em qualquer lugar da tela principal |
 | Campo 💡 do popup | Anota um tópico rápido; se a página aberta já estiver salva, o tópico fica ligado a ela |
 
-Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Vídeos de playlist podem ser salvos como **curso** (opção no popup). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast/áudio e livro. Arquivos e tópicos têm tipo próprio: PDFs com 50 páginas ou mais viram **livro**, os menores viram **paper**.
+Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Blocos de código são lidos da página com as quebras de linha e a linguagem (`rust`, `python`…), sem os botões de copiar. Vídeos de playlist podem ser salvos como **curso** (opção no popup). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast/áudio e livro. Arquivos e tópicos têm tipo próprio: PDFs com 50 páginas ou mais viram **livro**, os menores viram **paper**.
+
+Conversas do **ChatGPT**, **Claude** e **Gemini** (abas de IA) não passam pelo Readability: a Estudoteca lê todos os turnos, e a 📖 Leitura mostra cada prompt (🧑 Você, em destaque) seguido da resposta, com os blocos de código formatados. Em conversas salvas antes desta versão, ou salvas só pelo link, use **↻ Atualizar** na Leitura: a extensão mostra por alguns segundos a aba da conversa (uma já aberta ou uma nova, com o seu login), rola do início ao fim para ler os turnos que o site só desenha quando aparecem na tela (o Claude faz isso) e volta para a Estudoteca.
 
 ### Tópicos para pesquisar (sem fonte)
 
@@ -206,7 +208,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | `extension/popup/` | Popup de salvar, de anotar tópico e de salvar todas as abas |
 | `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
 | `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Projetos, Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
-| `extension/content/extract.js` | Injetado sob demanda: metadados, JSON-LD, artigo (Readability), dados do YouTube e leitura do painel de transcrição |
+| `extension/content/extract.js` | Injetado sob demanda: metadados, JSON-LD, artigo (Readability), conversas de IA turno a turno (ChatGPT, Claude, Gemini), blocos de código, dados do YouTube e leitura do painel de transcrição |
 | `extension/lib/db.js` | Modelo de dados (itens, arquivos, materiais), armazenamento (`meta`, `item:<id>`, `content:<id>`, `project:<id>`), exportação e importação com mesclagem |
 | `extension/lib/files.js`, `zip.js`, `backup.js` | Arquivos no IndexedDB (com impressão digital SHA-256), ZIP sem dependências e backup .zip/.json com pacote de materiais |
 | `extension/lib/pdf.js`, `flashcards.js` | Leitura de PDF (metadados, título e texto por página) e flashcards (formatos de importação e revisão Leitner) |
@@ -225,6 +227,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | "Sem transcrição por aqui" | O vídeo pode não ter legendas. Tente **Ler da página do YouTube** ou **Colar manualmente** (copie de "Mostrar transcrição" no YouTube) |
 | "O YouTube não deixou tocar o vídeo aqui" | O dono do vídeo bloqueou a incorporação; use **Abrir no YouTube**. Transcrição, notas e TL;DR continuam funcionando |
 | "Não deu para montar a leitura" | Páginas que dependem de login ou de JavaScript: salve com a página aberta (o texto vem da aba), use **Página original** ou **Colar o texto manualmente** |
+| A Leitura de uma conversa de IA mostra só parte dos prompts | Abra a conversa e use **↻ Atualizar** na Leitura. Se ela foi salva antes desta versão, o texto antigo veio do Readability, que guarda só um trecho. No Gemini, conversas muito longas carregam os turnos antigos ao rolar: deixe a aba aberta e role até o início antes de atualizar |
 | O prompt não apareceu no Claude ou no ChatGPT | Faça login, clique no campo de mensagem e cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>: o prompt já está na área de transferência |
 | As notas do 🎯 Priorizar com IA não chegaram | Deixe a aba da IA aberta até a resposta terminar. Se mesmo assim não vier, copie o bloco JSON da resposta e use **📋 Colar a resposta** no aviso |
 | O 📚 Resumir páginas não voltou sozinho | O Claude às vezes põe textos longos num artefato (painel ao lado) em vez de um bloco no chat. Copie o resumo e use **📋 Colar a resposta** no aviso; a aba fica aberta quando a leitura falha |

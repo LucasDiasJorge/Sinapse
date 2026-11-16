@@ -5,6 +5,9 @@ export const AI_PROVIDERS = {
 
 export const providerOf = (id) => AI_PROVIDERS[id] || AI_PROVIDERS.claude;
 
+/** Conversas que content/extract.js sabe ler turno a turno (manter em sincronia com AI_CHATS de lá). */
+export const isAiChatUrl = (url) => /^https:\/\/(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)\//.test(String(url || ''));
+
 /**
  * Executada DENTRO da aba do Claude/ChatGPT via chrome.scripting (precisa ser autocontida).
  * Devolve os blocos de código e o texto da última resposta da IA, e se ela ainda está escrevendo.

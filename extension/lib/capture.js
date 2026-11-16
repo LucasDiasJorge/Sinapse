@@ -1,10 +1,13 @@
 import { classify, detectType, estimateMinutes, cleanTitle } from './classifier.js';
-import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, titleFromFilename, decodeHtmlEntities } from './util.js';
+import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, titleFromFilename, decodeHtmlEntities, normalizeUrl } from './util.js';
 import { createItem } from './db.js';
 import { fetchTranscript, fetchVideoInfo, preferredLangs } from './youtube.js';
+import { isAiChatUrl } from './ai.js';
 
 const BLOCKED = /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/;
 const EXTRACT_TIMEOUT_MS = 15000;
+// Conversas virtualizadas são lidas rolando do topo ao fim (até 40 s em content/extract.js).
+const CHAT_SWEEP_MS = 45000;
 
 export const canCapture = (url) => isHttpUrl(url) && !BLOCKED.test(url);
 
@@ -28,7 +31,7 @@ function readYouTubePlayer() {
   };
 }
 
-export async function extractFromTab(tab) {
+export async function extractFromTab(tab, { waitForChatMs = 0 } = {}) {
   const result = { url: tab.url || '', title: tab.title || '' };
   if (!canCapture(result.url) || tab.discarded) return result;
   const target = { tabId: tab.id };
@@ -36,10 +39,10 @@ export async function extractFromTab(tab) {
     await withTimeout(
       (async () => {
         await chrome.scripting.executeScript({ target, files: ['lib/vendor/readability/Readability.js', 'content/extract.js'] });
-        const [res] = await chrome.scripting.executeScript({ target, func: () => globalThis.__estudotecaExtract?.() });
+        const [res] = await chrome.scripting.executeScript({ target, func: (options) => globalThis.__estudotecaExtract?.(options), args: [{ waitMs: waitForChatMs }] });
         if (res?.result) Object.assign(result, res.result);
       })(),
-      EXTRACT_TIMEOUT_MS,
+      EXTRACT_TIMEOUT_MS + waitForChatMs + (isAiChatUrl(result.url) ? CHAT_SWEEP_MS : 0),
     );
   } catch (error) {
     result.error = String(error?.message || error);
@@ -66,8 +69,10 @@ export function buildFromExtraction(ex, meta, { asPlaylist = false } = {}) {
   const type = playlist ? 'course' : detectType(url, { ogType: ex.meta?.type, ldTypes: ex.ldTypes, contentType: ex.contentType });
   const title = playlist
     ? ex.youtube?.playlistTitle || cleanTitle(ex.title)
-    : player?.title || cleanTitle(ex.meta?.ogTitle || ex.title || article?.title || url, siteName);
-  const description = playlist ? '' : player?.description || ex.youtube?.description || ex.meta?.description || article?.excerpt || '';
+    : player?.title || (article?.chat ? article.title : cleanTitle(ex.meta?.ogTitle || ex.title || article?.title || url, siteName));
+  const description = playlist
+    ? ''
+    : player?.description || ex.youtube?.description || (article?.chat ? article.excerpt : ex.meta?.description || article?.excerpt) || '';
   const channel = player?.channel || ex.youtube?.channel || '';
   const durationSec = playlist ? 0 : player?.durationSec || Math.round(ex.youtube?.duration || 0) || parseIsoDuration(ex.meta?.duration);
   const words = article ? wordCount(article.text) : 0;
@@ -94,22 +99,72 @@ export function buildFromExtraction(ex, meta, { asPlaylist = false } = {}) {
     progress: !playlist && durationSec && position > 30 ? { position: Math.floor(position), percent: Math.min(100, (position / durationSec) * 100) } : undefined,
     hasArticle: !!article,
   });
-  const content = article
-    ? {
-        article: {
-          html: article.html,
-          text: article.text,
-          title: article.title,
-          byline: article.byline,
-          siteName: article.siteName,
-          lang: article.lang,
-          wordCount: words,
-          source: 'tab',
-          fetchedAt: Date.now(),
-        },
-      }
-    : null;
+  const content = article ? { article: storedArticle(article) } : null;
   return { item, content, classification, selection: ex.selection || '', playlistId: yt?.videoId ? yt.playlistId : null };
+}
+
+const storedArticle = (article) => ({
+  html: article.html,
+  text: article.text,
+  title: article.title,
+  byline: article.byline,
+  siteName: article.siteName,
+  lang: article.lang,
+  wordCount: wordCount(article.text),
+  chat: article.chat || '',
+  prompts: article.prompts || 0,
+  source: 'tab',
+  fetchedAt: Date.now(),
+});
+
+export function waitForTabComplete(tabId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error('A página demorou demais para carregar.'));
+    }, timeoutMs);
+    const listener = (id, info) => {
+      if (id === tabId && info.status === 'complete') {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+/**
+ * Conversas de IA são SPAs: baixar a URL traz só a casca. Lê a conversa numa aba já aberta
+ * ou abre uma (com o login do usuário) e a fecha depois. A aba fica visível durante a leitura:
+ * oculta, o site pode não desenhar os turnos ao rolar (listas virtualizadas, como no Claude).
+ */
+export async function readChatFromTab(url) {
+  const wanted = normalizeUrl(url);
+  const [previous] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  let tab = (await chrome.tabs.query({})).find((t) => !t.discarded && normalizeUrl(t.url) === wanted);
+  const created = !tab;
+  if (created) {
+    tab = await chrome.tabs.create({ url, active: true, windowId: previous?.windowId });
+  } else {
+    await chrome.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== previous?.windowId) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  }
+  try {
+    if (created) {
+      await waitForTabComplete(tab.id, 30000);
+      tab = await chrome.tabs.get(tab.id);
+    }
+    const ex = await extractFromTab(tab, { waitForChatMs: 12000 });
+    if (!ex.article?.chat) throw new Error('Não consegui ler a conversa. Abra o link, confira se você está logado no site da IA e tente de novo.');
+    return { meta: { title: ex.article.title, description: ex.article.excerpt, image: '', siteName: ex.article.siteName }, article: storedArticle(ex.article) };
+  } finally {
+    if (created) await chrome.tabs.remove(tab.id).catch(() => {});
+    if (previous && previous.id !== tab.id) {
+      await chrome.tabs.update(previous.id, { active: true }).catch(() => {});
+      if (tab.windowId !== previous.windowId) await chrome.windows.update(previous.windowId, { focused: true }).catch(() => {});
+    }
+  }
 }
 
 export async function captureTab(tab, meta, options) {

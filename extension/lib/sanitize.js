@@ -22,8 +22,9 @@ const TAG_ATTRS = {
   blockquote: ['cite'],
   q: ['cite'],
   abbr: ['title'],
+  section: ['data-chat-role'],
   code: ['class'],
-  pre: ['class'],
+  pre: ['class', 'data-lang'],
 };
 const GLOBAL_ATTRS = ['lang', 'dir'];
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-srcset'];
@@ -67,6 +68,8 @@ function copyAttributes(src, dst, tag, base) {
     } else if (name === 'class') {
       value = value.split(/\s+/).filter((c) => /^(language|lang)-[\w+#.-]+$/.test(c)).join(' ');
       if (!value) continue;
+    } else if (name.startsWith('data-')) {
+      if (!/^[\w+#.-]{1,25}$/.test(value)) continue;
     } else if (['width', 'height', 'colspan', 'rowspan', 'start', 'value'].includes(name)) {
       if (!/^\d{1,5}$/.test(value)) continue;
     }

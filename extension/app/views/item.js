@@ -7,6 +7,8 @@ import { sanitizeHtml } from '../../lib/sanitize.js';
 import { formatClock, formatMinutes, formatDate, relativeTime, hostOf, debounce, throttle, uid, uniqueStrings, isHttpUrl, normalizeText, escapeHtml, wordCount, formatBytes, looksLikePdf, pdfUrlOf } from '../../lib/util.js';
 import { parsePastedTranscript } from '../../lib/youtube.js';
 import { classify } from '../../lib/classifier.js';
+import { waitForTabComplete } from '../../lib/capture.js';
+import { isAiChatUrl } from '../../lib/ai.js';
 import { transcriptToText } from '../../lib/prompt.js';
 import { nextReview, hasProgress, aiScore } from '../../lib/insights.js';
 import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
@@ -340,23 +342,6 @@ function savePlayerProgress(ctx, force = false) {
   );
 }
 
-function waitForTabComplete(tabId, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      reject(new Error('A página do YouTube demorou demais para carregar.'));
-    }, timeoutMs);
-    const listener = (id, info) => {
-      if (id === tabId && info.status === 'complete') {
-        clearTimeout(timer);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
-      }
-    };
-    chrome.tabs.onUpdated.addListener(listener);
-  });
-}
-
 async function captureTranscriptFromPage(ctx) {
   const it = ctx.item();
   const body = ctx.pane.querySelector('#tr-body');
@@ -463,14 +448,16 @@ function drawArticle(ctx, article) {
         .join('');
   const minutes = Math.max(1, Math.round((article.wordCount || wordCount(article.text)) / 200));
   const origin = { tab: 'capturado da aba', fetch: 'baixado do site', manual: 'colado manualmente' }[article.source] || '';
+  const chat = article.chat ? ` · conversa no ${article.chat}${article.prompts ? ` (${article.prompts} prompt${article.prompts > 1 ? 's' : ''})` : ''}` : '';
+  const reloadTitle = isAiChatUrl(it.url) ? 'Ler a conversa inteira de novo na aba da IA' : 'Baixar o texto de novo do site';
   ctx.pane.innerHTML = String(html`
     <div class="reader">
       <div class="reader-bar">
         <button class="btn btn-sm" type="button" data-rd="smaller" title="Diminuir a fonte">A−</button>
         <button class="btn btn-sm" type="button" data-rd="bigger" title="Aumentar a fonte">A+</button>
-        <span class="small muted ellipsis">📖 ${formatMinutes(minutes)} de leitura${article.byline ? ` · ${article.byline}` : ''}${origin ? ` · ${origin} ${relativeTime(article.fetchedAt)}` : ''}</span>
+        <span class="small muted ellipsis">📖 ${formatMinutes(minutes)} de leitura${chat}${article.byline ? ` · ${article.byline}` : ''}${origin ? ` · ${origin} ${relativeTime(article.fetchedAt)}` : ''}</span>
         <span class="spacer"></span>
-        ${canReadArticle(it) ? html`<button class="btn btn-sm" type="button" data-rd="reload" title="Baixar o texto de novo do site">↻ Atualizar</button>` : ''}
+        ${canReadArticle(it) ? html`<button class="btn btn-sm" type="button" data-rd="reload" title="${reloadTitle}">↻ Atualizar</button>` : ''}
       </div>
       <article class="reader-body markdown" id="reader-body" style="font-size:${String(fontSize)}px">
         <h1 class="reader-title">${article.title || it.title}</h1>
@@ -1126,7 +1113,8 @@ async function onPaneClick(ctx, event) {
     if (body) body.style.fontSize = `${prefs.fontSize}px`;
     store.updateSettings({ readerFontSize: prefs.fontSize });
   } else if (rd === 'reload') {
-    ctx.pane.innerHTML = '<div class="reader"><div class="state"><span class="spinner"></span> Baixando o texto do site…</div></div>';
+    const loading = isAiChatUrl(ctx.item().url) ? 'Lendo a conversa inteira na aba da IA…' : 'Baixando o texto do site…';
+    ctx.pane.innerHTML = `<div class="reader"><div class="state"><span class="spinner"></span> ${loading}</div></div>`;
     try {
       const article = await loadArticleForItem(ctx.id);
       if (ctx.mode === 'reader') drawArticle(ctx, article);
