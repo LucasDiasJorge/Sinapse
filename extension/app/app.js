@@ -63,14 +63,25 @@ function route() {
     viewEl.innerHTML = String(html`<div class="page"><div class="callout">Algo deu errado ao abrir esta tela: ${e.message}</div></div>`);
   }
   const nav = config.nav || current.name;
-  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('is-on', a.dataset.route === nav);
+  for (const a of document.querySelectorAll('.sidebar [data-route]')) a.classList.toggle('is-on', a.dataset.route === nav);
+  markSideLinks();
   const item = current.name === 'item' ? store.getItem(current.id) : null;
   document.title = item ? `${item.title} · Estudoteca` : `${config.title} · Estudoteca`;
 }
 
+/** Destaca o atalho ou a área da barra lateral que corresponde exatamente à biblioteca filtrada na tela. */
+function markSideLinks() {
+  const hash = location.hash;
+  for (const a of document.querySelectorAll('.side-link, .side-cat')) a.classList.toggle('is-on', a.getAttribute('href') === hash);
+}
+
 function setCount(id, value) {
   const el = document.getElementById(id);
-  if (el) el.textContent = value ? String(value) : '';
+  if (!el) return;
+  el.textContent = value ? String(value) : '';
+  // Atalho sem nada para mostrar fica escondido: a barra lateral só aponta para o que tem conteúdo.
+  const shortcut = el.closest('.side-link');
+  if (shortcut) shortcut.hidden = !value;
 }
 
 function renderSidebar() {
@@ -85,12 +96,47 @@ function renderSidebar() {
   setCount('nav-count-review', items.filter((i) => isReviewDue(i, now)).length);
   setCount('nav-count-topics', active.filter((i) => i.type === 'topic' && i.status !== 'done').length);
   setCount('nav-count-tired', dueCards(items, { tiredOnly: true, now }).length);
+  const shortcuts = document.getElementById('side-shortcuts');
+  shortcuts.hidden = !shortcuts.querySelector('.side-link:not([hidden])');
   const counts = new Map();
   for (const it of active) counts.set(it.category, (counts.get(it.category) || 0) + 1);
   const cats = store.state.meta.categories.filter((c) => counts.get(c.id)).sort((a, b) => counts.get(b.id) - counts.get(a.id));
   document.getElementById('side-categories').innerHTML = cats.length
     ? String(html`${cats.map((c) => html`<a class="side-cat" href="#/biblioteca?cat=${c.id}" title="${c.name}"><span class="dot" style="background:${c.color}"></span><span class="grow ellipsis">${c.icon} ${c.name}</span><em>${String(counts.get(c.id))}</em></a>`)}`)
     : '<p class="small faint">As áreas aparecem aqui conforme você salva conteúdos.</p>';
+  markSideLinks();
+}
+
+function initSidebar() {
+  const areas = document.getElementById('side-areas');
+  try {
+    // Começa recolhida (menos coisa na tela); abrir uma vez já fica lembrado.
+    areas.open = localStorage.getItem('estudoteca.sidebar.areas') === '1';
+    areas.addEventListener('toggle', () => localStorage.setItem('estudoteca.sidebar.areas', areas.open ? '1' : '0'));
+  } catch {
+    // sem localStorage: a seção só não lembra se estava aberta
+  }
+  // A biblioteca reescreve o endereço (history.replaceState) ao filtrar, sem hashchange.
+  window.addEventListener('estudoteca:location', markSideLinks);
+}
+
+/** Menus suspensos (<details class="menu">): fecham ao escolher uma opção, ao clicar fora e com Esc. */
+function initMenus() {
+  document.addEventListener('click', (e) => {
+    for (const menu of document.querySelectorAll('details.menu[open]')) {
+      if (!menu.contains(e.target) || e.target.closest('.menu-item')) menu.open = false;
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const open = [...document.querySelectorAll('details.menu[open]')];
+    if (!open.length) return;
+    e.preventDefault();
+    for (const menu of open) {
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    }
+  });
 }
 
 /** Arrastar arquivos para qualquer lugar do app adiciona PDFs, vídeos e áudios. */
@@ -134,12 +180,21 @@ async function init() {
   initSelectionBar();
   initFocusWidget();
   initFileDrop();
+  initSidebar();
+  initMenus();
   document.getElementById('quick-add').addEventListener('click', () => openAddDialog());
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest('input, textarea, select, [contenteditable="true"]') || document.getElementById('dialog').open) return;
     e.preventDefault();
-    if (parseRoute().name !== 'biblioteca') location.hash = '#/biblioteca';
+    // A tela com busca própria (biblioteca, grafo) foca a dela; nas outras, "/" leva à busca da biblioteca.
+    const local = viewEl.querySelector('[data-slash-search]');
+    if (local) {
+      local.focus();
+      local.select();
+      return;
+    }
+    location.hash = '#/biblioteca';
     setTimeout(() => document.getElementById('f-q')?.focus(), 50);
   });
   renderSidebar();

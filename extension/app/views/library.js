@@ -1,7 +1,7 @@
 import { html } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { itemCard, bindItemActions, emptyState } from '../components.js';
-import { STATUSES, TYPES } from '../../lib/taxonomy.js';
+import { TYPES } from '../../lib/taxonomy.js';
 import { sortByPriority, isReviewDue, isQuick, isForgotten, withStatus, aiScore } from '../../lib/insights.js';
 import { normalizeText, debounce, uniqueStrings } from '../../lib/util.js';
 import { confirmDialog, promptDialog, toast } from '../ui.js';
@@ -20,10 +20,17 @@ const EXTRAS = [
   { id: 'forgotten', label: '🕸️ Esquecidos (30+ dias sem abrir)' },
 ];
 const STATUS_FILTERS = [
-  { id: 'active', label: 'Ativos (sem descartáveis)' },
-  ...STATUSES.map((s) => ({ id: s.id, label: `${s.icon} ${s.label}` })),
+  { id: 'active', label: 'Ativos', title: 'Tudo, menos os descartáveis' },
+  { id: 'todo', label: '○ A estudar' },
+  { id: 'doing', label: '◐ Estudando' },
+  { id: 'done', label: '✓ Estudados' },
+  { id: 'discarded', label: '🗑 Descartáveis' },
   { id: 'all', label: 'Todos' },
 ];
+// Filtros do painel "Filtros" (os chips removíveis mostram os ativos).
+const ADVANCED = ['type', 'cat', 'sub', 'extra'];
+// O painel de filtros fica como o usuário deixou durante a sessão.
+let panelOpen = false;
 const SORTS = {
   priority: 'Prioridade',
   ai: '🎯 Nota da IA',
@@ -51,7 +58,7 @@ function readFilters(params) {
   const extra = EXTRAS.find((e) => e.id && params.get(e.id) === '1')?.id || '';
   return {
     q: params.get('q') || '',
-    status: params.get('status') || 'active',
+    status: STATUS_FILTERS.some((s) => s.id === params.get('status')) ? params.get('status') : 'active',
     type: params.get('type') || '',
     cat: params.get('cat') || '',
     sub: params.get('sub') || '',
@@ -73,33 +80,42 @@ function writeFilters(f) {
   if (f.layout !== 'grid') params.set('layout', f.layout);
   const qs = params.toString();
   history.replaceState(null, '', `#/biblioteca${qs ? `?${qs}` : ''}`);
+  window.dispatchEvent(new Event('estudoteca:location'));
 }
 
+/** Filtra por tudo menos o status (para contar cada pílula) e depois pelo status escolhido. */
 function applyFilters(f) {
   const now = Date.now();
   const words = normalizeText(f.q).split(/\s+/).filter(Boolean);
   const sub = normalizeText(f.sub).trim();
-  const list = store.allItems().filter((it) => {
-    if (f.status === 'active' && it.status === 'discarded') return false;
-    if (!['active', 'all'].includes(f.status) && it.status !== f.status) return false;
-    if (f.type && it.type !== f.type) return false;
-    if (f.cat && it.category !== f.cat) return false;
-    if (sub && !it.subcategories.some((s) => normalizeText(s) === sub)) return false;
-    if (f.extra === 'important' && !it.important) return false;
-    if (f.extra === 'review' && !isReviewDue(it, now)) return false;
-    if (f.extra === 'quick' && !isQuick(it)) return false;
-    if (f.extra === 'tired' && !it.tired) return false;
-    if (f.extra === 'materials' && !it.materials.length) return false;
-    if (f.extra === 'files' && !it.file) return false;
-    if (f.extra === 'forgotten' && !isForgotten(it, now)) return false;
+  const counts = { active: 0, todo: 0, doing: 0, done: 0, discarded: 0, all: 0 };
+  const list = [];
+  for (const it of store.allItems()) {
+    if (f.type && it.type !== f.type) continue;
+    if (f.cat && it.category !== f.cat) continue;
+    if (sub && !it.subcategories.some((s) => normalizeText(s) === sub)) continue;
+    if (f.extra === 'important' && !it.important) continue;
+    if (f.extra === 'review' && !isReviewDue(it, now)) continue;
+    if (f.extra === 'quick' && !isQuick(it)) continue;
+    if (f.extra === 'tired' && !it.tired) continue;
+    if (f.extra === 'materials' && !it.materials.length) continue;
+    if (f.extra === 'files' && !it.file) continue;
+    if (f.extra === 'forgotten' && !isForgotten(it, now)) continue;
     if (words.length) {
       const hay = searchText(it);
-      if (!words.every((w) => hay.includes(w))) return false;
+      if (!words.every((w) => hay.includes(w))) continue;
     }
-    return true;
-  });
+    counts.all++;
+    counts[it.status]++;
+    if (it.status !== 'discarded') counts.active++;
+    if (f.status === 'all' || (f.status === 'active' ? it.status !== 'discarded' : it.status === f.status)) list.push(it);
+  }
+  return { list: sortItems(list, f.sort, now), counts };
+}
+
+function sortItems(list, sort, now) {
   const byNum = (fn, dir = -1) => (a, b) => dir * (fn(a) - fn(b));
-  switch (f.sort) {
+  switch (sort) {
     case 'recent':
       return list.sort(byNum((i) => i.createdAt));
     case 'oldest':
@@ -137,22 +153,31 @@ export function render(view, route) {
       <header class="page-head">
         <div class="row"><h1>📚 Biblioteca</h1><span class="muted" id="lib-count"></span></div>
         <div class="row">
-          <button class="btn" type="button" id="lib-add">＋ Adicionar</button>
-          <button class="btn btn-ai" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
-          <button class="btn" type="button" id="lib-select">☑ Selecionar</button>
+          <button class="btn btn-ghost" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
+          <button class="btn" type="button" id="lib-select" title="Selecionar vários para mudar status, área, criar projeto…">☑ Selecionar</button>
           <button class="btn" type="button" id="lib-layout" title="Alternar grade/lista">${f.layout === 'grid' ? '☰ Lista' : '⊞ Grade'}</button>
+          <button class="btn" type="button" id="lib-add">＋ Adicionar</button>
         </div>
       </header>
       <div class="toolbar">
-        <input type="search" id="f-q" placeholder="Buscar em títulos, notas, destaques, subcategorias, autores…" value="${f.q}" />
-        <select id="f-status" title="Status">${STATUS_FILTERS.map((s) => html`<option value="${s.id}" ${f.status === s.id ? 'selected' : ''}>${s.label}</option>`)}</select>
-        <select id="f-type" title="Tipo"><option value="">Todos os tipos</option>${TYPES.map((t) => html`<option value="${t.id}" ${f.type === t.id ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select>
-        <select id="f-cat" title="Área"><option value="">Todas as áreas</option>${categories.map((c) => html`<option value="${c.id}" ${f.cat === c.id ? 'selected' : ''}>${c.icon} ${c.name}</option>`)}</select>
-        <input type="text" id="f-sub" list="dl-lib-subs" placeholder="Subcategoria" value="${f.sub}" />
-        <datalist id="dl-lib-subs">${allSubs.map((s) => html`<option value="${s}"></option>`)}</datalist>
-        <select id="f-extra" title="Filtro extra">${EXTRAS.map((e) => html`<option value="${e.id}" ${f.extra === e.id ? 'selected' : ''}>${e.label}</option>`)}</select>
-        <select id="f-sort" title="Ordenar">${Object.entries(SORTS).map(([id, label]) => html`<option value="${id}" ${f.sort === id ? 'selected' : ''}>↕ ${label}</option>`)}</select>
-        <button class="btn btn-ghost" type="button" id="f-clear">Limpar</button>
+        <div class="toolbar-row">
+          <input type="search" id="f-q" data-slash-search placeholder="Buscar em títulos, notas, destaques, subcategorias, autores…  ( / )" value="${f.q}" />
+          <select id="f-sort" title="Ordenar">${Object.entries(SORTS).map(([id, label]) => html`<option value="${id}" ${f.sort === id ? 'selected' : ''}>↕ ${label}</option>`)}</select>
+          <button class="btn" type="button" id="f-toggle" aria-controls="f-panel" aria-expanded="${String(panelOpen)}" title="Tipo, área, subcategoria e filtros especiais">⚙ Filtros<span class="count-badge" id="f-toggle-count"></span></button>
+        </div>
+        <div class="toolbar-row">
+          <div class="pills" id="f-status" role="group" aria-label="Status">
+            ${STATUS_FILTERS.map((s) => html`<button type="button" class="pill${f.status === s.id ? ' is-on' : ''}" data-status="${s.id}" title="${s.title || ''}" aria-pressed="${String(f.status === s.id)}">${s.label}<em data-status-count="${s.id}"></em></button>`)}
+          </div>
+          <div class="active-filters" id="f-active"></div>
+        </div>
+        <div class="filters-panel" id="f-panel" ${panelOpen ? '' : 'hidden'}>
+          <select id="f-type" title="Tipo"><option value="">Todos os tipos</option>${TYPES.map((t) => html`<option value="${t.id}" ${f.type === t.id ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select>
+          <select id="f-cat" title="Área"><option value="">Todas as áreas</option>${categories.map((c) => html`<option value="${c.id}" ${f.cat === c.id ? 'selected' : ''}>${c.icon} ${c.name}</option>`)}</select>
+          <input type="text" id="f-sub" list="dl-lib-subs" placeholder="Subcategoria" value="${f.sub}" />
+          <datalist id="dl-lib-subs">${allSubs.map((s) => html`<option value="${s}"></option>`)}</datalist>
+          <select id="f-extra" title="Filtro especial">${EXTRAS.map((e) => html`<option value="${e.id}" ${f.extra === e.id ? 'selected' : ''}>${e.label}</option>`)}</select>
+        </div>
       </div>
       <div class="bulk-bar" id="bulk-bar" hidden></div>
       <div id="results"></div>
@@ -163,6 +188,10 @@ export function render(view, route) {
   const countEl = view.querySelector('#lib-count');
   const moreBtn = view.querySelector('#more');
   const bulkBar = view.querySelector('#bulk-bar');
+  const panel = view.querySelector('#f-panel');
+  const toggle = view.querySelector('#f-toggle');
+  const activeEl = view.querySelector('#f-active');
+  const controls = { type: '#f-type', cat: '#f-cat', sub: '#f-sub', extra: '#f-extra' };
 
   const drawBulk = () => {
     bulkBar.hidden = !selecting;
@@ -183,18 +212,50 @@ export function render(view, route) {
       <button class="btn btn-sm btn-danger" type="button" data-bulk="delete" ${selected.size ? '' : 'disabled'}>Excluir</button>`);
   };
 
+  const chipLabel = (key) => {
+    if (key === 'type') {
+      const t = TYPES.find((x) => x.id === f.type);
+      return t ? `${t.icon} ${t.label}` : f.type;
+    }
+    if (key === 'cat') {
+      const c = store.category(f.cat);
+      return `${c.icon} ${c.name}`;
+    }
+    if (key === 'sub') return `# ${f.sub}`;
+    return EXTRAS.find((e) => e.id === f.extra)?.label || f.extra;
+  };
+  const hasFilters = () => !!(f.q || f.status !== 'active' || ADVANCED.some((k) => f[k]));
+  const drawFilters = (counts) => {
+    for (const el of view.querySelectorAll('[data-status-count]')) el.textContent = counts[el.dataset.statusCount] ? String(counts[el.dataset.statusCount]) : '';
+    for (const pill of view.querySelectorAll('[data-status]')) {
+      const on = pill.dataset.status === f.status;
+      pill.classList.toggle('is-on', on);
+      pill.setAttribute('aria-pressed', String(on));
+    }
+    const active = ADVANCED.filter((k) => f[k]);
+    view.querySelector('#f-toggle-count').textContent = active.length ? String(active.length) : '';
+    activeEl.innerHTML = String(html`
+      ${active.map((k) => html`<span class="chip chip-filter">${chipLabel(k)}<button type="button" data-clear="${k}" title="Tirar este filtro">×</button></span>`)}
+      ${hasFilters() || f.sort !== 'priority' ? html`<button class="btn btn-ghost btn-sm" type="button" data-clear="all">Limpar tudo</button>` : ''}`);
+  };
+
   let visible = [];
   const drawResults = () => {
-    visible = applyFilters(f);
+    const { list, counts } = applyFilters(f);
+    visible = list;
+    drawFilters(counts);
     countEl.textContent = `${visible.length} ${visible.length === 1 ? 'item' : 'itens'}`;
     if (!visible.length) {
-      const hasFilters = f.q || f.type || f.cat || f.sub || f.extra || f.status !== 'active';
+      const filtered = hasFilters();
       results.className = '';
       results.innerHTML = String(
         emptyState({
-          icon: hasFilters ? '🔍' : '📭',
-          title: hasFilters ? 'Nada encontrado com esses filtros' : 'Sua biblioteca está vazia',
-          text: hasFilters ? 'Tente limpar os filtros ou buscar outra palavra.' : 'Salve páginas pelo ícone da extensão, pelo botão direito ou com Alt+Shift+S.',
+          icon: filtered ? '🔍' : '📭',
+          title: filtered ? 'Nada encontrado com esses filtros' : 'Sua biblioteca está vazia',
+          text: filtered ? 'Tente limpar os filtros ou buscar outra palavra.' : 'Salve páginas pelo ícone da extensão, pelo botão direito ou com Alt+Shift+S.',
+          actions: filtered
+            ? html`<button class="btn" type="button" data-clear="all">Limpar filtros</button>`
+            : html`<button class="btn btn-primary" type="button" data-lib="add">＋ Adicionar</button>`,
         }),
       );
       moreBtn.hidden = true;
@@ -212,12 +273,23 @@ export function render(view, route) {
     drawResults();
   };
   const updateSearch = debounce(update, 200);
+  const clearFilter = (key) => {
+    if (key === 'all') {
+      Object.assign(f, { q: '', status: 'active', type: '', cat: '', sub: '', extra: '', sort: 'priority' });
+      view.querySelector('#f-q').value = '';
+      view.querySelector('#f-sort').value = 'priority';
+    } else {
+      f[key] = '';
+    }
+    for (const [key2, selector] of Object.entries(controls)) view.querySelector(selector).value = f[key2];
+    update();
+  };
 
   view.querySelector('#f-q').addEventListener('input', (e) => {
     f.q = e.target.value;
     updateSearch();
   });
-  for (const [id, key] of [['#f-status', 'status'], ['#f-type', 'type'], ['#f-cat', 'cat'], ['#f-extra', 'extra'], ['#f-sort', 'sort']]) {
+  for (const [id, key] of [['#f-type', 'type'], ['#f-cat', 'cat'], ['#f-extra', 'extra'], ['#f-sort', 'sort']]) {
     view.querySelector(id).addEventListener('change', (e) => {
       f[key] = e.target.value;
       update();
@@ -227,11 +299,27 @@ export function render(view, route) {
     f.sub = e.target.value.trim();
     update();
   });
-  view.querySelector('#f-clear').addEventListener('click', () => {
-    Object.assign(f, { q: '', status: 'active', type: '', cat: '', sub: '', extra: '', sort: 'priority' });
-    for (const [id, value] of [['#f-q', ''], ['#f-status', 'active'], ['#f-type', ''], ['#f-cat', ''], ['#f-sub', ''], ['#f-extra', ''], ['#f-sort', 'priority']]) view.querySelector(id).value = value;
+  view.querySelector('#f-status').addEventListener('click', (e) => {
+    const status = e.target.closest('[data-status]')?.dataset.status;
+    if (!status || status === f.status) return;
+    f.status = status;
     update();
   });
+  toggle.classList.toggle('is-on', panelOpen);
+  toggle.addEventListener('click', () => {
+    panelOpen = !panelOpen;
+    panel.hidden = !panelOpen;
+    toggle.setAttribute('aria-expanded', String(panelOpen));
+    toggle.classList.toggle('is-on', panelOpen);
+    if (panelOpen) panel.querySelector('select')?.focus();
+  });
+  const onClear = (e) => {
+    const key = e.target.closest('[data-clear]')?.dataset.clear;
+    if (key) clearFilter(key);
+    else if (e.target.closest('[data-lib="add"]')) openAddDialog(f.type === 'topic' ? 'topic' : 'links');
+  };
+  activeEl.addEventListener('click', onClear);
+  results.addEventListener('click', onClear);
   view.querySelector('#lib-layout').addEventListener('click', (e) => {
     f.layout = f.layout === 'grid' ? 'list' : 'grid';
     e.currentTarget.textContent = f.layout === 'grid' ? '☰ Lista' : '⊞ Grade';

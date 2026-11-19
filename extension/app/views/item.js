@@ -30,6 +30,7 @@ const SIDE_TABS = [
   ['details', '⚙ Detalhes'],
 ];
 const hasTimeline = (it) => !!it.video?.id || isMediaItem(it);
+const AI_NAMES = { claude: 'Claude', chatgpt: 'ChatGPT' };
 
 // ---------- cabeçalho ----------
 
@@ -38,7 +39,15 @@ function renderHead(ctx) {
   if (!it) return;
   const type = typeById(it.type);
   const focusing = isFocusing(it.id);
-  ctx.view.querySelector('#head').innerHTML = String(html`
+  const done = it.status === 'done';
+  const discarded = it.status === 'discarded';
+  // O botão principal usa a IA escolhida nas Configurações; a outra fica no menu "⋯".
+  const provider = store.settings().aiProvider === 'chatgpt' ? 'chatgpt' : 'claude';
+  const other = provider === 'chatgpt' ? 'claude' : 'chatgpt';
+  const head = ctx.view.querySelector('#head');
+  // O cabeçalho é redesenhado a cada gravação de progresso (o vídeo tocando, por exemplo): o menu aberto continua aberto.
+  const menuOpen = !!head.querySelector('details.menu')?.open;
+  head.innerHTML = String(html`
     <a class="icon-btn" href="#/biblioteca" title="Voltar para a biblioteca">←</a>
     <div class="grow study-title">
       <div class="row row-wrap small">
@@ -53,17 +62,23 @@ function renderHead(ctx) {
       ${progressBar(it.progress.percent)}
     </div>
     <div class="study-actions">
-      <button class="btn btn-sm is-done${it.status === 'done' ? ' is-on' : ''}" type="button" data-head="done">✓ Estudado</button>
-      <button class="btn btn-sm is-star${it.important ? ' is-on' : ''}" type="button" data-head="important">★ Importante</button>
-      <button class="btn btn-sm is-discard${it.status === 'discarded' ? ' is-on' : ''}" type="button" data-head="discard">🗑 Descartável</button>
-      ${hasProgress(it) ? html`<button class="btn btn-sm" type="button" data-head="reset" title="Estudar de novo do começo: zera posição, página, rolagem e aulas e volta para A estudar. Notas, destaques e materiais ficam">↺ Reiniciar</button>` : ''}
-      <button class="btn btn-sm is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="Associar aos dias cansados (aparece na lista de até 15 min)">⚡</button>
+      <button class="btn btn-sm is-done${done ? ' is-on' : ''}" type="button" data-head="done" title="${done ? 'Estudado (clique para desfazer)' : 'Marcar como estudado'}">✓ Estudado</button>
+      <button class="icon-btn is-star${it.important ? ' is-on' : ''}" type="button" data-head="important" title="${it.important ? 'Importante (clique para desmarcar)' : 'Marcar como importante'}" aria-pressed="${String(it.important)}">★</button>
+      <button class="icon-btn is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="${it.tired ? 'Associado aos dias cansados (clique para tirar)' : 'Associar aos dias cansados (aparece na lista de até 15 min)'}" aria-pressed="${String(it.tired)}">⚡</button>
       <span class="divider"></span>
-      <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="claude" title="Abre o Claude com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR Claude</button>
-      <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="chatgpt" title="Abre o ChatGPT com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR ChatGPT</button>
-      <button class="btn btn-sm${focusing ? ' is-on' : ''}" type="button" data-head="focus" title="Sessão de foco com pausa">${focusing ? '■ Parar foco' : `⏱ Foco ${store.settings().focusMinutes} min`}</button>
-      <button class="btn btn-sm" type="button" data-head="original" title="Abrir o site original em uma nova aba" ${isHttpUrl(it.url) ? '' : 'disabled'}>↗ Original</button>
+      <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="${provider}" title="Abre o ${AI_NAMES[provider]} com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR</button>
+      <button class="btn btn-sm${focusing ? ' is-on' : ''}" type="button" data-head="focus" title="${focusing ? 'Encerrar a sessão de foco' : `Sessão de foco de ${store.settings().focusMinutes} min, com pausa no fim`}">${focusing ? '■ Parar foco' : '⏱ Foco'}</button>
+      <details class="menu menu-right">
+        <summary class="icon-btn" title="Mais ações" aria-label="Mais ações">⋯</summary>
+        <div class="menu-list">
+          <button class="menu-item" type="button" data-head="tldr" data-provider="${other}">✨ TL;DR com ${AI_NAMES[other]}</button>
+          ${isHttpUrl(it.url) ? html`<button class="menu-item" type="button" data-head="original">↗ Abrir o original em outra aba</button>` : ''}
+          ${hasProgress(it) ? html`<button class="menu-item" type="button" data-head="reset" title="Estudar de novo do começo: zera posição, página, rolagem e aulas e volta para A estudar. Notas, destaques e materiais ficam">↺ Reiniciar progresso</button>` : ''}
+          <button class="menu-item${discarded ? '' : ' is-danger'}" type="button" data-head="discard">${discarded ? '↩ Tirar dos descartáveis' : '🗑 Marcar como descartável'}</button>
+        </div>
+      </details>
     </div>`);
+  if (menuOpen) head.querySelector('details.menu').open = true;
 }
 
 async function onHeadClick(ctx, event) {

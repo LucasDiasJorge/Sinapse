@@ -12,31 +12,32 @@
     <div class="layout">
       <aside class="sidebar">
         <a class="brand" href="#/painel"><img src="../icons/icon48.png" width="28" height="28" alt="" /><span>Estudoteca</span></a>
-        <button class="btn btn-primary quick-add" id="quick-add" type="button" title="Links, PDFs, vídeos, áudios ou um tópico para pesquisar">＋ Adicionar</button>
+        <button class="btn btn-primary quick-add" id="quick-add" type="button" title="Links, PDFs, vídeos, áudios ou um tópico para pesquisar"><span aria-hidden="true">＋</span><span class="quick-add-label">Adicionar</span></button>
         <nav class="nav" id="nav">
-          <a href="#/painel" data-route="painel"><span class="nav-icon">🏠</span>Painel</a>
-          <a href="#/biblioteca" data-route="biblioteca"><span class="nav-icon">📚</span>Biblioteca<em id="nav-count-all"></em></a>
-          <a href="#/triagem" data-route="triagem"><span class="nav-icon">🧹</span>Triagem<em id="nav-count-triage"></em></a>
-          <a href="#/cansado" data-route="cansado"><span class="nav-icon">⚡</span>Dias cansados<em id="nav-count-tired"></em></a>
-          <a href="#/grafo" data-route="grafo"><span class="nav-icon">🕸️</span>Grafo</a>
-          <a href="#/projetos" data-route="projetos"><span class="nav-icon">🚀</span>Projetos<em id="nav-count-projects"></em></a>
-          <a href="#/config" data-route="config"><span class="nav-icon">⚙️</span>Configurações</a>
+          <a href="#/painel" data-route="painel" title="Painel"><span class="nav-icon">🏠</span><span class="nav-label">Painel</span></a>
+          <a href="#/biblioteca" data-route="biblioteca" title="Biblioteca"><span class="nav-icon">📚</span><span class="nav-label">Biblioteca</span><em id="nav-count-all"></em></a>
+          <a href="#/triagem" data-route="triagem" title="Triagem: decida em segundos o que fazer com o que salvou"><span class="nav-icon">🧹</span><span class="nav-label">Triagem</span><em id="nav-count-triage"></em></a>
+          <a href="#/cansado" data-route="cansado" title="Dias cansados: o que dá para fazer em até 15 minutos"><span class="nav-icon">⚡</span><span class="nav-label">Dias cansados</span><em id="nav-count-tired"></em></a>
+          <a href="#/grafo" data-route="grafo" title="Grafo"><span class="nav-icon">🕸️</span><span class="nav-label">Grafo</span></a>
+          <a href="#/projetos" data-route="projetos" title="Projetos"><span class="nav-icon">🚀</span><span class="nav-label">Projetos</span><em id="nav-count-projects"></em></a>
         </nav>
-        <div class="side-section">
+        <div class="side-section" id="side-shortcuts" hidden>
           <div class="side-title">Atalhos</div>
-          <a class="side-link" href="#/biblioteca?important=1">★ Importantes<em id="nav-count-important"></em></a>
-          <a class="side-link" href="#/biblioteca?status=doing">◐ Estudando<em id="nav-count-doing"></em></a>
-          <a class="side-link" href="#/biblioteca?review=1">🔁 Para revisar<em id="nav-count-review"></em></a>
-          <a class="side-link" href="#/biblioteca?type=topic">💡 Tópicos para pesquisar<em id="nav-count-topics"></em></a>
-          <a class="side-link" href="#/biblioteca?quick=1">⚡ Rápidos (até 15 min)</a>
-          <a class="side-link" href="#/biblioteca?status=done">✓ Estudados</a>
-          <a class="side-link" href="#/biblioteca?status=discarded">🗑 Descartáveis</a>
+          <a class="side-link" href="#/biblioteca?important=1" hidden>★ Importantes<em id="nav-count-important"></em></a>
+          <a class="side-link" href="#/biblioteca?status=doing" hidden>◐ Estudando<em id="nav-count-doing"></em></a>
+          <a class="side-link" href="#/biblioteca?review=1" hidden>🔁 Para revisar<em id="nav-count-review"></em></a>
+          <a class="side-link" href="#/biblioteca?type=topic" hidden>💡 Tópicos para pesquisar<em id="nav-count-topics"></em></a>
         </div>
-        <div class="side-section side-cats-section">
-          <div class="side-title">Áreas</div>
+        <details class="side-section side-cats-section" id="side-areas">
+          <summary class="side-title">Áreas</summary>
           <div id="side-categories" class="side-cats"></div>
+        </details>
+        <div class="side-bottom">
+          <div id="focus-widget" class="focus-widget" hidden></div>
+          <nav class="nav nav-bottom">
+            <a href="#/config" data-route="config" title="Configurações"><span class="nav-icon">⚙️</span><span class="nav-label">Configurações</span></a>
+          </nav>
         </div>
-        <div id="focus-widget" class="focus-widget" hidden></div>
       </aside>
       <main id="view" class="view" tabindex="-1"></main>
     </div>

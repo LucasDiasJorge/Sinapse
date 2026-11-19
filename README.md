@@ -55,14 +55,15 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 ### Organizar
 
 - **Área principal e subcategorias.** São 16 áreas de computação (Algoritmos, Linguagens, Web, Mobile, Engenharia de Software, Arquitetura & System Design, Banco de Dados, IA & ML, Dados & Analytics, DevOps & Cloud, Sistemas & Redes, Segurança, Ferramentas, Carreira, Games, Outros), cada uma com subcategorias e palavras-chave. O título pesa mais que a URL, a descrição e o texto. Ao corrigir a área de um item, a fonte (canal do YouTube, autor ou site) passa a puxar aquela área nos próximos salvamentos.
-- **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em Estudado ou Descartável volta para A estudar. Descartáveis somem das listas, mas continuam salvos.
-- **↺ Reiniciar progresso.** No topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
+- **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em **✓ Estudado** volta para A estudar; no topo do estudo, **Marcar como descartável** e **Tirar dos descartáveis** ficam no menu **⋯**. Descartáveis somem das listas, mas continuam salvos.
+- **↺ Reiniciar progresso.** No menu **⋯** do topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
 - **Triagem** (<kbd>I</kbd> importante, <kbd>L</kbd> depois, <kbd>Enter</kbd> estudar agora, <kbd>D</kbd> descartável, <kbd>→</kbd> pular): um item por vez, para processar o que você salvou sem pensar muito.
-- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>), filtros por status, tipo, área, subcategoria, importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos, ordenação por prioridade ou por nota da IA e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
+- **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>) e status em botões com a contagem de cada um (Ativos, A estudar, Estudando, Estudados, Descartáveis, Todos). **⚙ Filtros** abre tipo, área, subcategoria e os filtros especiais (importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos); cada filtro ativo vira um chip com ×, e **Limpar tudo** volta ao começo. Ordenação por prioridade ou por nota da IA e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
+- **Barra lateral.** Os atalhos (★ Importantes, ◐ Estudando, 🔁 Para revisar, 💡 Tópicos) só aparecem quando têm algo; **Áreas** começa recolhida e lembra como você a deixou; o foco em andamento e as **Configurações** ficam fixos no rodapé.
 
 ### Estudar na tela principal
 
-Cada item abre com o conteúdo à esquerda e o painel de estudo à direita.
+Cada item abre com o conteúdo à esquerda e o painel de estudo à direita. No topo ficam **✓ Estudado**, **★** (importante), **⚡** (dias cansados), **✨ TL;DR** e **⏱ Foco**; o menu **⋯** guarda o resto: TL;DR com a outra IA, abrir o original em outra aba, reiniciar o progresso e marcar como descartável.
 
 | Modo | Para quê |
 |---|---|
@@ -84,7 +85,7 @@ No painel lateral:
 
 ### TL;DR com Claude ou ChatGPT
 
-Os botões **✨ TL;DR** montam um prompt com o título, a fonte, a área e o conteúdo (transcrição ou texto do artigo; se faltar, a extensão busca na hora), abrem o Claude ou o ChatGPT numa nova aba e inserem o prompt, com ou sem envio automático. O prompt pede: TL;DR, conceitos-chave, como funciona, exemplo, armadilhas, perguntas de fixação e uma ideia de mini-projeto para o GitHub. O modelo é editável em **Configurações**.
+O botão **✨ TL;DR** (no topo do estudo, com a IA escolhida em **Configurações**; a outra fica no menu **⋯**) monta um prompt com o título, a fonte, a área e o conteúdo (transcrição ou texto do artigo; se faltar, a extensão busca na hora), abre o Claude ou o ChatGPT numa nova aba e insere o prompt, com ou sem envio automático. O prompt pede: TL;DR, conceitos-chave, como funciona, exemplo, armadilhas, perguntas de fixação e uma ideia de mini-projeto para o GitHub. O modelo é editável em **Configurações**.
 
 O prompt também vai para a área de transferência: se o site da IA mudar e a inserção falhar, ou se você não estiver logado, basta colar com <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
@@ -127,13 +128,13 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
 
 ### Painel, foco e revisões
 
-- **Painel**: Objetivo principal com **🎯 Priorizar com IA**, Continuar de onde parei (com alerta de itens parados há 7 dias), Próximos passos por prioridade, Revisar hoje, resumo dos dias cansados, tópicos para pesquisar, Foco do momento (até 3 áreas sobem na prioridade), alerta de muitos estudos em paralelo e mapa por área.
+- **Painel**: feito para começar rápido, com pouca coisa na tela. No topo fica o próximo passo em destaque (o estudo em andamento aberto por último ou, sem nada em andamento, a melhor sugestão), com **▶ Continuar** e **⏱ Foco** num clique. Abaixo vem **Para hoje**: até 5 itens numa lista só (revisões vencidas, o que já está em andamento, com aviso dos parados há 7 dias, e as melhores sugestões); a linha inteira abre o estudo. Depois, uma linha de pendências leva à tela que resolve cada uma (triagem, revisões, estudos demais em paralelo, flashcards, tópicos e esquecidos). **🎯 Prioridades** (objetivo principal, **🎯 Priorizar com IA** e Foco do momento, em que até 3 áreas sobem na prioridade) e **📊 Mapa por área** ficam recolhidos, com um resumo no título, e lembram se você os abriu.
 - **⏱ Foco**: sessões de 25 min (configurável) com pausa; o tempo focado vai para o item e para o histórico da semana.
 - **Revisões espaçadas**: ao marcar como estudado, a revisão é agendada para 3, 7, 21 e 60 dias (configurável).
 
 ### Grafo e projetos
 
-- **Grafo**: áreas, subcategorias, estudos e projetos, com as ligações entre estudos. Arraste, use a roda do mouse para zoom, clique para ver detalhes e dê duplo clique para abrir.
+- **Grafo**: áreas, subcategorias, estudos e projetos, com as ligações entre estudos. Arraste, use a roda do mouse (ou **＋**, **−** e **⤢** no canto) para zoom, clique para ver detalhes e dê duplo clique para abrir. A busca destaca o que combina e <kbd>Enter</kbd> vai de um resultado ao próximo; **👁 Exibir** escolhe se aparecem estudos, subcategorias, projetos e descartáveis. Teclas: <kbd>+</kbd> e <kbd>−</kbd> (zoom), <kbd>0</kbd> (enquadrar) e <kbd>Esc</kbd> (fechar os detalhes). O layout fica salvo neste navegador: ao voltar, o mapa reaparece onde estava, sem recalcular tudo. Bibliotecas com milhares de estudos continuam fluidas (simulação Barnes–Hut com tempo limitado por quadro, só o que está na tela é desenhado, rótulos sem sobreposição).
 - **Projetos**: junte estudos de referência, tarefas e notas; **Planejar com IA** pede escopo de MVP, stack, estrutura e marcos; **Baixar README.md** gera o README com objetivo, tecnologias, roadmap e referências; **Criar repositório** abre o GitHub com nome e descrição preenchidos.
 
 ### 🐙 Importar projetos do GitHub
@@ -200,7 +201,7 @@ O item é encontrado por `id`, `url` ou `sha256` (basta um; o `sha256` e o `id` 
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Abrir o popup |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salvar a aba atual |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Abrir a tela principal |
-| <kbd>/</kbd> | Buscar na biblioteca |
+| <kbd>/</kbd> | Buscar (na Biblioteca e no Grafo, vai para a busca da própria tela) |
 
 Para trocar, use `chrome://extensions/shortcuts` (há um botão em **Configurações**).
 

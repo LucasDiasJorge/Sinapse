@@ -35,6 +35,8 @@ function thumb(item, cls) {
   return html`<span class="${cls} ${cls}-icon"><img src="${faviconUrl(item.url, 32)}" alt="" width="24" height="24" /></span>`;
 }
 
+export const itemThumb = thumb;
+
 export function quickActions(item) {
   return html`
     <button class="icon-btn is-done${item.status === 'done' ? ' is-on' : ''}" type="button" data-action="done" title="${item.status === 'done' ? 'Estudado (clique para desfazer)' : 'Marcar como estudado'}">✓</button>
@@ -75,7 +77,22 @@ export function itemCard(item, { reasons = [], selectable = false, selected = fa
     </article>`;
 }
 
-export function miniRow(item, { note = '', extraActions = '' } = {}) {
+export function miniRow(item, { note = '', extraActions = '', compact = false } = {}) {
+  if (compact) {
+    // Versão calma do painel: ícone do tipo, título e o motivo; as ações rápidas ficam na biblioteca e no estudo.
+    const cat = store.category(item.category);
+    const type = typeById(item.type);
+    const meta = [`${cat.icon} ${cat.name}`, item.estimatedMinutes ? formatMinutes(item.estimatedMinutes) : ''].filter(Boolean).join(' · ');
+    return html`
+      <div class="mini is-compact is-${item.status}" data-item-id="${item.id}">
+        <span class="mini-type" title="${type.label}">${type.icon}</span>
+        <div class="grow">
+          <a class="mini-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
+          <div class="mini-meta">${meta}${note ? html` · <strong>${note}</strong>` : ''}</div>
+        </div>
+        ${extraActions ? html`<div class="mini-actions">${extraActions}</div>` : ''}
+      </div>`;
+  }
   return html`
     <div class="mini is-${item.status}" data-item-id="${item.id}">
       <a href="#/item/${item.id}" tabindex="-1">${thumb(item, 'mini-thumb')}</a>
