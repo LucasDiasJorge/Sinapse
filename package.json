@@ -1,0 +1,11 @@
+{
+  "name": "estudoteca",
+  "private": true,
+  "description": "Extensão do Chrome: biblioteca de estudos de computação, com o Roadmap Dev Sênior.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "roadmap:md": "node scripts/build-roadmap-md.mjs",
+    "books": "node scripts/build-books.mjs"
+  }
+}

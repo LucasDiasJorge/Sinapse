@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { createWorkspace, normalizeConfig } from '../host/workspace.js';
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'estudoteca-host-'));
+after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const put = (clone, relative, text) => {
+  const file = path.join(clone, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+
+/** Um remoto e dois clones (duas máquinas), cada um com o seu host. */
+function machines(name) {
+  const remote = path.join(root, `${name}.git`);
+  git(root, 'init', '-q', '--bare', '-b', 'main', remote);
+  const clone = (label) => {
+    const dir = path.join(root, `${name}-${label}`);
+    git(root, 'clone', '-q', remote, dir);
+    git(dir, 'config', 'user.name', label);
+    git(dir, 'config', 'user.email', `${label}@example.com`);
+    git(dir, 'config', 'core.autocrlf', 'false');
+    return dir;
+  };
+  const a = clone('a');
+  put(a, 'README.md', 'workspace\n');
+  put(a, 'books/livro.pdf', Buffer.from(Array.from({ length: 1_200_000 }, (_, index) => index % 251)));
+  git(a, 'add', '-A');
+  git(a, 'commit', '-q', '-m', 'início');
+  git(a, 'push', '-q', '-u', 'origin', 'main');
+  const b = clone('b');
+  const host = (dir, extra = {}) => createWorkspace(normalizeConfig({ workspace: dir, ...extra }));
+  return { a, b, hostA: host(a), hostB: host(b), host };
+}
+
+test('arquivos: a extensão só grava JSON na biblioteca, e a leitura devolve tudo em respostas de menos de 1 MB', async () => {
+  const { a, hostA } = machines('arquivos');
+  const big = `{"texto":"${'ação "citada" '.repeat(160_000)}"}\n`;
+  const files = [
+    { path: 'library/items/a.json', text: '{"id":"a"}\n' },
+    { path: 'library/contents/a.json', text: big },
+  ];
+  assert.deepEqual(await hostA.write({ files }), { written: 2, removed: 0 });
+  // Mesmo texto (ainda que com CRLF): nada é regravado.
+  assert.deepEqual(await hostA.write({ files: [{ path: 'library/items/a.json', text: '{"id":"a"}\r\n' }] }), { written: 0, removed: 0 });
+  for (const bad of ['../fora.json', 'library/../../fora.json', 'roadmaps/dev/roadmap.json', 'library/nota.md', 'C:/fora.json']) {
+    await assert.rejects(hostA.write({ files: [{ path: bad, text: '{}' }] }), { code: 'INVALID' }, bad);
+  }
+  assert.equal(fs.existsSync(path.join(a, 'docs', 'fora.json')), false);
+
+  const listed = await hostA.list({});
+  assert.deepEqual(listed.files.map((file) => file.path), ['library/contents/a.json', 'library/items/a.json']);
+  assert.match(listed.files[1].hash, /^[0-9a-f]{16}$/);
+
+  const paths = ['library/items/a.json', 'library/items/nao-existe.json', 'library/contents/a.json'];
+  const first = await hostA.read({ paths });
+  assert.deepEqual([first.files, first.missing, first.partial], [[files[0]], ['library/items/nao-existe.json'], null]);
+  let text = '';
+  let offset = 0;
+  let parts = 0;
+  while (offset != null) {
+    const response = await hostA.read({ paths: ['library/contents/a.json'], offset });
+    assert.ok(Buffer.byteLength(JSON.stringify(response)) < 1000 * 1024);
+    text += response.partial.text;
+    offset = response.partial.next;
+    parts++;
+  }
+  assert.ok(parts > 1);
+  assert.equal(text, big);
+  assert.deepEqual(await hostA.write({ remove: ['library/contents/a.json', 'library/items/sumiu.json'] }), { written: 0, removed: 1 });
+});
+
+test('git: o commit leva só a pasta de dados, e o pull da outra máquina traz o que foi enviado', async () => {
+  const { a, b, hostA, hostB } = machines('git');
+  put(a, 'tools/rascunho.txt', 'trabalho em andamento\n');
+  git(a, 'add', 'tools/rascunho.txt');
+  await hostA.write({ files: [{ path: 'library/items/x.json', text: '{"id":"x"}\n' }] });
+  put(a, 'docs/estudoteca/roadmaps/dev/about.md', 'editado à mão\n');
+
+  assert.deepEqual([(await hostA.status({})).pending, (await hostA.status({})).ahead], [2, 0]);
+  const commit = await hostA.commit({ message: 'estudoteca: teste' });
+  assert.deepEqual([commit.committed, commit.files], [true, 2]);
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'estudoteca: teste');
+  assert.equal(git(a, 'show', '--name-only', '--format=', 'HEAD'), 'docs/estudoteca/library/items/x.json\ndocs/estudoteca/roadmaps/dev/about.md');
+  // O que já estava preparado fora da pasta continua preparado, fora do commit.
+  assert.equal(git(a, 'status', '--porcelain'), 'A  tools/rascunho.txt');
+  assert.deepEqual(await hostA.commit({}), { committed: false, files: 0 });
+  assert.deepEqual(await hostA.push(), { pushed: true });
+
+  assert.deepEqual(await hostB.pull(), { pulled: true, changed: true, resolved: 0 });
+  assert.equal(fs.readFileSync(path.join(b, 'docs/estudoteca/library/items/x.json'), 'utf8'), '{"id":"x"}\n');
+  const status = await hostB.status({ fetch: true });
+  assert.deepEqual([status.branch, status.upstream, status.ahead, status.behind, status.pending, status.last.subject], ['main', 'origin/main', 0, 0, 0, 'estudoteca: teste']);
+});
+
+test('git: conflito na biblioteca fica com a versão de fora; conflito fora dela cancela o merge', async () => {
+  const { a, b, hostA, hostB, host } = machines('conflito');
+  const item = 'library/items/x.json';
+  const edit = async (machine, text, message) => {
+    await machine.write({ files: [{ path: item, text }] });
+    await machine.commit({ message });
+  };
+  await edit(hostA, '{"id":"x","v":1}\n', 'base');
+  await hostA.push();
+  await hostB.pull();
+
+  await edit(hostA, '{"id":"x","v":"A"}\n', 'de A');
+  await hostA.push();
+  await edit(hostB, '{"id":"x","v":"B"}\n', 'de B');
+  await assert.rejects(hostB.push(), { code: 'REJECTED' });
+  assert.deepEqual(await hostB.pull(), { pulled: true, changed: true, resolved: 1 });
+  assert.equal(fs.readFileSync(path.join(b, 'docs/estudoteca', item), 'utf8'), '{"id":"x","v":"A"}\n');
+  assert.equal((await hostB.status({})).merging, false);
+  await hostB.push();
+  await hostA.pull();
+
+  put(a, 'README.md', 'de A\n');
+  git(a, 'commit', '-q', '-am', 'readme A');
+  git(a, 'push', '-q');
+  put(b, 'README.md', 'de B\n');
+  git(b, 'commit', '-q', '-am', 'readme B');
+  await assert.rejects(hostB.pull(), { code: 'CONFLICT', message: /README\.md/ });
+  assert.deepEqual([(await hostB.status({})).merging, fs.readFileSync(path.join(b, 'README.md'), 'utf8')], [false, 'de B\n']);
+
+  await assert.rejects(host(b, { branch: 'estudos' }).commit({}), { code: 'BRANCH' });
+});
+
+test('livros: o PDF de books/ chega inteiro, em blocos, e só de dentro da pasta de livros', async () => {
+  const { a, hostA } = machines('livros');
+  const parts = [];
+  let offset = 0;
+  while (offset != null) {
+    const chunk = await hostA.bookChunk({ file: 'livro.pdf', offset });
+    assert.ok(chunk.data.length < 700 * 1024);
+    parts.push(chunk.data);
+    offset = chunk.next;
+  }
+  assert.ok(parts.length > 1);
+  // Blocos múltiplos de 3 bytes: o base64 pode ser concatenado direto.
+  assert.ok(Buffer.from(parts.join(''), 'base64').equals(fs.readFileSync(path.join(a, 'books', 'livro.pdf'))));
+  await assert.rejects(hostA.bookChunk({ file: '../README.md' }), { code: 'INVALID' });
+  await assert.rejects(hostA.bookChunk({ file: 'outro.pdf' }), { code: 'NOT_FOUND' });
+  assert.throws(() => normalizeConfig({ workspace: a, dataDir: '../fora' }), { code: 'INVALID' });
+});

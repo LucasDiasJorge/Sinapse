@@ -69,6 +69,56 @@ body {
   width: 20px;
   text-align: center;
 }
+.nav-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.is-syncing .nav-button .nav-icon {
+  animation: sync-spin 1s linear infinite;
+}
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ws-status {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.ws-status dt {
+  color: var(--text-dim);
+}
+.ws-status dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ws-command {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .nav em,
 .side-link em,
 .side-cat em {
@@ -144,7 +194,8 @@ summary.side-title:hover {
   outline: none;
 }
 .view-item,
-.view-grafo {
+.view-grafo,
+.view-roadmap {
   overflow: hidden;
 }
 
@@ -1605,6 +1656,559 @@ summary.side-title:hover {
   flex-direction: column;
   gap: 4px;
   font-size: 13px;
+}
+
+/* ---------- roadmap (reaproveita a barra e a área do grafo) ---------- */
+.roadmap-mode button {
+  padding: 5px 12px;
+}
+.roadmap-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.roadmap-progress .progress {
+  width: 110px;
+}
+.roadmap-next {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.roadmap-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+/* Legenda em rodapé, fora do canvas: não cobre os nós em telas baixas. */
+.roadmap-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-dim);
+}
+.roadmap-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.roadmap-legend-break {
+  flex-basis: 100%;
+  height: 0;
+}
+.roadmap-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.roadmap-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.roadmap-chip {
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.roadmap-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.roadmap-chip.is-doing {
+  border-color: color-mix(in srgb, var(--warn) 60%, transparent);
+}
+.roadmap-chip.is-done {
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.roadmap-chip.is-discarded,
+.roadmap-row.is-discarded {
+  opacity: 0.55;
+}
+.roadmap-sublevel {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+.roadmap-sub {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.roadmap-sub p {
+  margin: 8px 0 0;
+}
+.roadmap-sub .chips {
+  margin-top: 10px;
+}
+.rt-sub-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.rt-sub-head input {
+  flex: none;
+  width: auto;
+  margin: 4px 0 0;
+}
+.roadmap-sub.is-done {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+.roadmap-sub.is-done .rt-sub-head strong {
+  color: var(--text-dim);
+}
+/* Subtópico apontado pelo grafo. */
+.roadmap-sub.is-flash {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.rt-proof {
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-elev-2);
+}
+.roadmap-book {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.roadmap-book:hover {
+  text-decoration: underline;
+}
+.roadmap-refs .chips {
+  margin-top: 5px;
+}
+a.roadmap-chip:hover,
+a.roadmap-row:hover {
+  text-decoration: none;
+}
+.roadmap-row-go {
+  color: var(--text-faint);
+  font-size: 18px;
+}
+/* Cartão do nó selecionado no grafo: resumo e botão para abrir a tela de estudo. */
+.roadmap-peek {
+  width: 360px;
+  max-height: calc(100% - 24px);
+}
+.roadmap-peek > .row {
+  flex-direction: row;
+  margin-right: 26px;
+}
+.roadmap-peek h3 {
+  margin: 0;
+}
+.roadmap-peek p {
+  margin: 0;
+}
+.roadmap-peek .btn {
+  align-self: flex-start;
+}
+.roadmap-stars {
+  color: var(--star);
+  font-size: 12px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.roadmap-refs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.roadmap-refs li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.roadmap-refs .btn {
+  flex: none;
+}
+.roadmap-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 60px;
+}
+.roadmap-phase {
+  max-width: 980px;
+  margin: 0 auto 20px;
+}
+.roadmap-phase h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.roadmap-phase h2 span {
+  font-weight: 400;
+}
+.roadmap-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.roadmap-row:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.roadmap-row.is-on {
+  border-color: var(--accent);
+}
+.roadmap-row .grow {
+  display: flex;
+  flex-direction: column;
+}
+.roadmap-status {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.roadmap-row.is-doing .roadmap-status {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.roadmap-row.is-done .roadmap-status {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.lg-requires,
+.lg-neighbor {
+  width: 18px;
+  height: 0;
+  border-radius: 0;
+  border-top: 2px solid var(--accent-2);
+}
+.lg-neighbor {
+  border-top-color: var(--border-strong);
+}
+/* ---------- roadmap: tela de estudo de um conhecimento ---------- */
+.rt-page {
+  /* Conteúdo centrado, com no máximo 1240px; o fundo das abas vai de ponta a ponta. */
+  --rt-gutter: max(28px, calc((100% - 1240px) / 2));
+  height: 100vh;
+  overflow-y: auto;
+}
+.rt-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px var(--rt-gutter) 14px;
+}
+.rt-head h1 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.rt-head .lead {
+  max-width: 900px;
+  margin: 0;
+}
+.rt-crumbs,
+.rt-actions {
+  gap: 8px 10px;
+}
+.rt-neighbor {
+  max-width: 250px;
+}
+.rt-blockers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+}
+.rt-actions .segmented button {
+  padding: 6px 12px;
+}
+.rt-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 0 var(--rt-gutter);
+  background: var(--bg);
+}
+.rt-tabs .tab {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.rt-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  padding: 20px var(--rt-gutter) 80px;
+}
+.rt-body.has-notes {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.rt-content {
+  min-width: 0;
+}
+.rt-content .panel h2 {
+  font-size: 16px;
+}
+.rt-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.rt-cols > .panel {
+  margin-bottom: 0;
+}
+/* Visão geral: o briefing para ler e, ao lado, as conexões e de onde o assunto vem. */
+.rt-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.rt-body.has-notes .rt-overview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rt-prose {
+  max-width: 78ch;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.rt-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.rt-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rt-step:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+.rt-step-icon {
+  font-size: 22px;
+}
+.rt-step strong {
+  font-size: 15px;
+}
+.rt-step .progress {
+  width: 100%;
+  margin-top: 4px;
+}
+/* Artigo: coluna de leitura estreita, com o índice das seções ao lado. */
+.rt-article {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 720px);
+  justify-content: center;
+  align-items: start;
+  gap: 36px;
+}
+.rt-toc {
+  position: sticky;
+  top: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
+}
+.rt-toc > span {
+  margin-bottom: 6px;
+}
+.rt-toc button {
+  padding: 5px 9px;
+  border: 0;
+  border-left: 2px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rt-toc button:hover {
+  color: var(--text);
+}
+.rt-toc button.is-on {
+  border-left-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.rt-reading {
+  min-width: 0;
+}
+.rt-article-title {
+  margin: 8px 0 18px;
+  font-size: 24px;
+  line-height: 1.25;
+}
+.roadmap-article {
+  font-size: 16px;
+  line-height: 1.75;
+}
+.roadmap-article h2 {
+  margin-top: 1.8em;
+  font-size: 20px;
+  /* As abas ficam presas no topo: a seção para logo abaixo delas. */
+  scroll-margin-top: 64px;
+}
+.rt-after {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+/* Com as anotações abertas, o índice dá lugar ao texto. */
+.rt-body.has-notes .rt-article {
+  grid-template-columns: minmax(0, 720px);
+}
+.rt-body.has-notes .rt-toc {
+  display: none;
+}
+.rt-subs {
+  max-width: 940px;
+  margin: 0 auto;
+}
+.rt-subs-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+.rt-subs-head p {
+  margin: 0;
+}
+.rt-sub-graph {
+  flex: none;
+  height: 440px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.rt-cards-head {
+  align-items: center;
+  margin: 14px 0 8px;
+}
+.rt-cards-head h3 {
+  font-size: 14px;
+}
+.rt-card {
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.rt-card summary {
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rt-card[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+.rt-card .markdown {
+  padding: 9px 12px;
+}
+.rt-notes {
+  position: sticky;
+  top: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 80px);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.rt-notes-head {
+  align-items: center;
+}
+.rt-notes-head h2 {
+  font-size: 15px;
+}
+.rt-notes textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.rt-notes p {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .rt-article,
+  .rt-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rt-toc {
+    display: none;
+  }
+  /* Tela estreita: as anotações vão para cima do conteúdo, em vez de espremê-lo. */
+  .rt-body.has-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rt-notes {
+    position: static;
+    order: -1;
+    height: 260px;
+  }
 }
 
 /* ---------- projetos ---------- */

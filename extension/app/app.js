@@ -7,10 +7,14 @@ import { initSelectionBar } from './highlight.js';
 import { initFocusWidget } from './focus.js';
 import { addFiles } from './actions.js';
 import { openAddDialog } from './add.js';
+import { initSyncButton } from './workspace-panel.js';
+import { openBookLink } from './sync.js';
+import { toast } from './ui.js';
 import * as dashboard from './views/dashboard.js';
 import * as library from './views/library.js';
 import * as itemView from './views/item.js';
 import * as graph from './views/graph.js';
+import * as roadmap from './views/roadmap.js';
 import * as projects from './views/projects.js';
 import * as triage from './views/triage.js';
 import * as settings from './views/settings.js';
@@ -27,6 +31,7 @@ const ROUTES = {
   cansado: { render: tired.render, title: 'Dias cansados' },
   flashcards: { render: flashcards.render, title: 'Flashcards', nav: 'cansado' },
   grafo: { render: graph.render, title: 'Grafo' },
+  roadmap: { render: roadmap.render, title: 'Roadmap' },
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
   github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
@@ -172,6 +177,16 @@ function initFileDrop() {
   });
 }
 
+/** Citações de livro ([...](#/livro/<id>/<página>)) em artigos, materiais e notas abrem o PDF do workspace na página. */
+function initBookLinks() {
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest?.('a[href^="#/livro/"]');
+    if (!link) return;
+    e.preventDefault();
+    openBookLink(link.getAttribute('href')).catch((error) => toast(`Não deu para abrir o livro: ${error.message}`, { type: 'error', timeout: 9000 }));
+  });
+}
+
 async function init() {
   installImageFallback();
   await store.init();
@@ -182,6 +197,8 @@ async function init() {
   initFileDrop();
   initSidebar();
   initMenus();
+  initSyncButton();
+  initBookLinks();
   document.getElementById('quick-add').addEventListener('click', () => openAddDialog());
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;

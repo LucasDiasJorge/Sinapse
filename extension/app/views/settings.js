@@ -6,6 +6,7 @@ import { DEFAULT_PROMPT_TEMPLATE, PROMPT_VARIABLES } from '../../lib/prompt.js';
 import { classify } from '../../lib/classifier.js';
 import { downloadBlob, formatBytes, todayKey, slugify, uniqueStrings, formatDate } from '../../lib/util.js';
 import { toast, confirmDialog, promptDialog, openDialog } from '../ui.js';
+import { mountWorkspacePanel } from '../workspace-panel.js';
 import { exportBackup, readBackup, importBackup, importMaterialsPack, MATERIALS_PACK } from '../../lib/backup.js';
 
 const NUMBER_LIMITS = {
@@ -56,8 +57,10 @@ export function render(view) {
     <div class="page settings">
       <header class="page-head"><h1>⚙️ Configurações</h1></header>
 
+      <section class="panel" id="workspace-panel"></section>
+
       <section class="panel">
-        <h2>💾 Backup e sincronização entre máquinas</h2>
+        <h2>💾 Backup em arquivo</h2>
         <p class="small muted">Exporte em uma máquina e importe na outra. A mesclagem não apaga nada: itens iguais (mesmo id, mesma URL ou mesmo PDF) ficam com a versão mais recente, notas diferentes são juntadas e o progresso dos flashcards fica com a revisão mais recente.</p>
         <div class="row row-wrap">
           <button class="btn btn-primary" type="button" data-s="export">⬇ Exportar backup</button>
@@ -444,6 +447,7 @@ export function render(view) {
     }
   };
 
+  const unmountWorkspace = mountWorkspacePanel(view.querySelector('#workspace-panel'));
   view.addEventListener('change', onChange);
   view.addEventListener('click', onClick);
   view.addEventListener('toggle', onToggle, true);
@@ -456,6 +460,7 @@ export function render(view) {
     view.removeEventListener('change', onChange);
     view.removeEventListener('click', onClick);
     view.removeEventListener('toggle', onToggle, true);
+    unmountWorkspace();
     unsubscribe();
   };
 }

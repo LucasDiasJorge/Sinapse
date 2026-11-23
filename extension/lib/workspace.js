@@ -1,0 +1,94 @@
+// Biblioteca ↔ arquivos da pasta de dados do workspace: um JSON por estudo, projeto e texto capturado, para o Git
+// mostrar diffs pequenos e mesclar por arquivo. Funções puras: quem lê e grava é o host local (app/sync.js).
+// Um item excluído não some da pasta: o arquivo dele vira uma lápide ({ id, deleted, updatedAt }), que leva a
+// exclusão para as outras máquinas.
+
+export const LIBRARY_DIR = 'library';
+export const META_FILE = `${LIBRARY_DIR}/meta.json`;
+const DIRS = { items: `${LIBRARY_DIR}/items`, projects: `${LIBRARY_DIR}/projects`, contents: `${LIBRARY_DIR}/contents` };
+
+/** Nome de arquivo para um id: minúsculas, números, "-" e "_" ficam; o resto vira ~hex (o Windows não diferencia maiúsculas). */
+export const fileNameOf = (id) => String(id).replace(/[^a-z0-9_-]/g, (char) => `~${char.codePointAt(0).toString(16)}`) || '~';
+
+const sortKeys = (value) => {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sortKeys(value[key])]),
+  );
+};
+
+/** JSON estável (chaves em ordem alfabética, 2 espaços): o mesmo dado gera sempre o mesmo arquivo. */
+export const stableJson = (value) => `${JSON.stringify(sortKeys(value), null, 2)}\n`;
+
+const emptyTombstones = () => ({ items: {}, projects: {} });
+
+/** Une duas listas de lápides; para o mesmo id, vale a exclusão mais recente. */
+export function mergeTombstones(a = emptyTombstones(), b = emptyTombstones()) {
+  const merged = emptyTombstones();
+  for (const kind of Object.keys(merged)) {
+    for (const [id, at] of [...Object.entries(a[kind] ?? {}), ...Object.entries(b[kind] ?? {})]) merged[kind][id] = Math.max(merged[kind][id] ?? 0, Number(at) || 0);
+  }
+  return merged;
+}
+
+/**
+ * Arquivos da biblioteca: { caminho: texto }. data é o resultado de db.exportData. Lápide de id que existe é
+ * ignorada: o item foi recriado.
+ */
+export function libraryToFiles({ meta, items, projects = [], contents = {} }, tombstones = emptyTombstones()) {
+  const files = { [META_FILE]: stableJson(meta) };
+  const write = (dir, list, graves) => {
+    const live = new Set(list.map((entry) => entry.id));
+    for (const entry of list) files[`${dir}/${fileNameOf(entry.id)}.json`] = stableJson(entry);
+    for (const [id, updatedAt] of Object.entries(graves ?? {})) if (!live.has(id)) files[`${dir}/${fileNameOf(id)}.json`] = stableJson({ id, deleted: true, updatedAt });
+    return live;
+  };
+  const live = write(DIRS.items, items, tombstones.items);
+  write(DIRS.projects, projects, tombstones.projects);
+  for (const [id, content] of Object.entries(contents)) if (live.has(id)) files[`${DIRS.contents}/${fileNameOf(id)}.json`] = stableJson({ id, content });
+  return files;
+}
+
+/** O inverso: arquivos lidos da pasta → dados para db.importData, lápides e os arquivos que não deu para ler. */
+export function filesToLibrary(files) {
+  const out = { meta: null, items: [], projects: [], contents: {}, tombstones: emptyTombstones(), unreadable: [] };
+  for (const [path, text] of Object.entries(files)) {
+    if (!path.startsWith(`${LIBRARY_DIR}/`) || !path.endsWith('.json')) continue;
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      out.unreadable.push(path);
+      continue;
+    }
+    const kind = Object.keys(DIRS).find((key) => path.startsWith(`${DIRS[key]}/`));
+    if (path === META_FILE) out.meta = value;
+    else if (!kind || !value || typeof value.id !== 'string') out.unreadable.push(path);
+    else if (kind === 'contents') out.contents[value.id] = value.content;
+    else if (value.deleted) out.tombstones[kind][value.id] = Number(value.updatedAt) || 0;
+    else out[kind].push(value);
+  }
+  return out;
+}
+
+/**
+ * Cruza o que veio da pasta com o que há aqui, para itens ou projetos:
+ * - accept: o que entra (fica de fora o que foi excluído aqui depois da última edição de lá);
+ * - remove: ids a excluir aqui (excluídos lá depois da última edição daqui).
+ * local: Map id → updatedAt. Edição mais nova que a exclusão ganha: o item volta.
+ */
+export function reconcile(incoming, incomingGraves, local, localGraves) {
+  return {
+    accept: incoming.filter((entry) => !((localGraves[entry.id] ?? -1) >= entry.updatedAt)),
+    remove: Object.entries(incomingGraves)
+      .filter(([id, at]) => local.has(id) && local.get(id) <= at)
+      .map(([id]) => id),
+  };
+}
+
+/** Caminho do arquivo de um item da biblioteca, e do texto capturado dele. */
+export const itemFile = (id) => `${DIRS.items}/${fileNameOf(id)}.json`;
+export const contentFile = (id) => `${DIRS.contents}/${fileNameOf(id)}.json`;

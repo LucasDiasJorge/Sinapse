@@ -10,6 +10,7 @@ const META_KEY = 'meta';
 export const ITEM_PREFIX = 'item:';
 export const CONTENT_PREFIX = 'content:';
 export const PROJECT_PREFIX = 'project:';
+const TOMBSTONES_KEY = 'tombstones';
 
 const STATUS_IDS = new Set(STATUSES.map((s) => s.id));
 const TYPE_IDS = new Set(TYPES.map((t) => t.id));
@@ -348,6 +349,7 @@ export async function deleteItems(ids) {
   const fileIds = before.filter((it) => idSet.has(it.id)).flatMap(fileIdsOfItem);
   await storage().remove([...idSet].flatMap((id) => [ITEM_PREFIX + id, CONTENT_PREFIX + id]));
   if (fileIds.length) await deleteFiles(fileIds).catch((e) => console.warn('Estudoteca: arquivos não removidos', e));
+  await rememberDeleted('items', [...idSet]);
   const [items, projects] = await Promise.all([listItems(), listProjects()]);
   const writes = {};
   const now = Date.now();
@@ -383,6 +385,24 @@ export async function putProject(project) {
 
 export async function deleteProject(id) {
   await storage().remove(PROJECT_PREFIX + id);
+  await rememberDeleted('projects', [id]);
+}
+
+/**
+ * Exclusões lembradas: { items: { id: quando }, projects: { id: quando } }. A sincronização com o workspace
+ * grava cada uma como lápide na pasta, para a exclusão chegar às outras máquinas em vez de o item voltar.
+ */
+export async function getTombstones() {
+  const { [TOMBSTONES_KEY]: raw } = await storage().get(TOMBSTONES_KEY);
+  return { items: { ...(raw?.items || {}) }, projects: { ...(raw?.projects || {}) } };
+}
+
+export const saveTombstones = (tombstones) => storage().set({ [TOMBSTONES_KEY]: tombstones });
+
+async function rememberDeleted(kind, ids) {
+  const tombstones = await getTombstones();
+  for (const id of ids) tombstones[kind][id] = Date.now();
+  await saveTombstones(tombstones);
 }
 
 /** Apaga tudo: chrome.storage e os arquivos (PDFs, vídeos, áudios) do IndexedDB. */

@@ -55,16 +55,21 @@ function cssVar(name, fallback) {
 }
 
 export class ForceGraph {
-  constructor(canvas, { onSelect, onOpen, onHover, onSettle } = {}) {
+  /** labelMinZoom: { tipo: zoom } troca, só nesta instância, o zoom a partir do qual os rótulos de um tipo aparecem. */
+  constructor(canvas, { onSelect, onOpen, onHover, onSettle, labelMinZoom = {} } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.handlers = { onSelect, onOpen, onHover, onSettle };
+    this.labelMinZoom = labelMinZoom;
+    // Margem, em pixels, ao enquadrar: quem tem rótulos largos nas bordas pode aumentar.
+    this.fitPadding = 60;
     this.nodes = [];
     this.links = [];
     this.byId = new Map();
     this.byKind = { category: [], subcategory: [], item: [], project: [] };
     this.groups = [];
     this.linksByKind = LINK_KINDS.map(() => []);
+    this.directedKinds = LINK_KINDS.map(() => false);
     this.important = [];
     this.structure = '';
     this.view = { x: 0, y: 0, k: 1 };
@@ -173,14 +178,17 @@ export class ForceGraph {
 
     this.links = [];
     this.linksByKind = LINK_KINDS.map(() => []);
+    this.directedKinds = LINK_KINDS.map(() => false);
     for (const l of links) {
       const source = this.byId.get(l.source);
       const target = this.byId.get(l.target);
       if (!source || !target || source === target) continue;
       const kindIndex = Math.max(0, LINK_KINDS.indexOf(l.kind));
-      const link = { source, target, kind: LINK_KINDS[kindIndex], kindIndex, distance: Number(l.distance) || 50, strength: l.strength ?? 1, bias: 0.5 };
+      // directed: a ligação ganha uma ponta de seta no destino.
+      const link = { source, target, kind: LINK_KINDS[kindIndex], kindIndex, distance: Number(l.distance) || 50, strength: l.strength ?? 1, bias: 0.5, directed: !!l.directed };
       this.links.push(link);
       this.linksByKind[kindIndex].push(link);
+      if (link.directed) this.directedKinds[kindIndex] = true;
       source.degree++;
       target.degree++;
       source.adj.push(target);
@@ -547,7 +555,7 @@ export class ForceGraph {
       maxX = Math.max(maxX, n.x + n.r);
       maxY = Math.max(maxY, n.y + n.r);
     }
-    const pad = 60;
+    const pad = this.fitPadding;
     const k = clamp(Math.min((this.width - pad * 2) / (maxX - minX || 1), (this.height - pad * 2) / (maxY - minY || 1)), 0.15, 2.2);
     const target = { k, x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k };
     if (animate) this.animateTo(target);
@@ -815,8 +823,40 @@ export class ForceGraph {
       ctx.lineWidth = (related ? 1.8 : 1) * thin;
       ctx.setLineDash(related ? [5 / k, 4 / k] : []);
       ctx.stroke();
+      if (this.directedKinds[kind]) this.drawArrows(this.linksByKind[kind], dimPass, bounds, thin);
     }
     ctx.setLineDash([]);
+  }
+
+  /** Pontas de seta das ligações com direção, encostadas na borda do nó de destino (fora do anel de importante). */
+  drawArrows(links, dimPass, bounds, thin) {
+    const { ctx } = this;
+    const [x0, y0, x1, y1] = bounds;
+    const size = 8 * thin;
+    ctx.beginPath();
+    for (const l of links) {
+      const s = l.source;
+      const t = l.target;
+      if (!l.directed || (s.dim || t.dim) !== dimPass || t.x < x0 || t.x > x1 || t.y < y0 || t.y > y1) continue;
+      const dx = t.x - s.x;
+      const dy = t.y - s.y;
+      const length = Math.hypot(dx, dy);
+      const gap = t.r + (t.important ? 5 : 2) * thin;
+      if (length <= gap + size) continue;
+      const ux = dx / length;
+      const uy = dy / length;
+      const tipX = t.x - ux * gap;
+      const tipY = t.y - uy * gap;
+      const baseX = tipX - ux * size;
+      const baseY = tipY - uy * size;
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(baseX - uy * size * 0.45, baseY + ux * size * 0.45);
+      ctx.lineTo(baseX + uy * size * 0.45, baseY - ux * size * 0.45);
+      ctx.closePath();
+    }
+    ctx.globalAlpha = dimPass ? 0.08 : 0.9;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fill();
   }
 
   drawNodes(dimPass, k) {
@@ -938,7 +978,7 @@ export class ForceGraph {
     if (this.hasQuery) for (const n of this.nodes) if (n.match && n.vis && !n.dim) place(n, false);
     if (near) for (const n of near) if (n.vis && !n.dim) place(n, false);
     for (const kind of LABEL_PRIORITY) {
-      if (k <= LABEL_STYLE[kind].minZoom || placed >= MAX_LABELS) continue;
+      if (k <= (this.labelMinZoom[kind] ?? LABEL_STYLE[kind].minZoom) || placed >= MAX_LABELS) continue;
       for (const n of this.byKind[kind]) {
         if (n.vis && !n.dim) place(n, false);
         if (placed >= MAX_LABELS) break;

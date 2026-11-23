@@ -1,14 +1,16 @@
 # Estudoteca
 
-Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, triagem rápida, timer de foco, revisões espaçadas e projetos para o GitHub.
+Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, triagem rápida, timer de foco, revisões espaçadas, projetos para o GitHub e o [Roadmap Dev Sênior](#-roadmap-dev-sênior), um plano de estudo em grafo. Os dados podem morar no workspace e ir para o Git por um botão: veja [Dados no workspace e Git](#-dados-no-workspace-e-git).
 
-Não tem instalador, build nem dependências: é carregar a pasta e usar.
+A extensão não tem build nem dependências: é carregar a pasta e usar. Só a ligação com o workspace pede um passo a mais, o host local.
 
 ## Instalação
 
 1. Abra `chrome://extensions` e ligue o **Modo do desenvolvedor**.
 2. Clique em **Carregar sem compactação** e escolha a pasta `tools\estudoteca\extension`.
 3. Fixe o ícone da Estudoteca na barra (ícone de quebra-cabeça → alfinete).
+
+4. Para os dados virem do workspace (roadmap, livros e sincronização com o Git), instale o host local uma vez, no PowerShell, na raiz do workspace: `powershell -ExecutionPolicy Bypass -File tools\estudoteca\host\install.ps1`. Precisa do Node.js e do Git.
 
 Na primeira instalação a tela principal abre sozinha. Depois de mudar o código, clique em recarregar na extensão em `chrome://extensions` e recarregue a aba da Estudoteca.
 
@@ -137,6 +139,61 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
 - **Grafo**: áreas, subcategorias, estudos e projetos, com as ligações entre estudos. Arraste, use a roda do mouse (ou **＋**, **−** e **⤢** no canto) para zoom, clique para ver detalhes e dê duplo clique para abrir. A busca destaca o que combina e <kbd>Enter</kbd> vai de um resultado ao próximo; **👁 Exibir** escolhe se aparecem estudos, subcategorias, projetos e descartáveis. Teclas: <kbd>+</kbd> e <kbd>−</kbd> (zoom), <kbd>0</kbd> (enquadrar) e <kbd>Esc</kbd> (fechar os detalhes). O layout fica salvo neste navegador: ao voltar, o mapa reaparece onde estava, sem recalcular tudo. Bibliotecas com milhares de estudos continuam fluidas (simulação Barnes–Hut com tempo limitado por quadro, só o que está na tela é desenhado, rótulos sem sobreposição).
 - **Projetos**: junte estudos de referência, tarefas e notas; **Planejar com IA** pede escopo de MVP, stack, estrutura e marcos; **Baixar README.md** gera o README com objetivo, tecnologias, roadmap e referências; **Criar repositório** abre o GitHub com nome e descrição preenchidos.
 
+### 🧭 Roadmap Dev Sênior
+
+Em **Roadmap** fica um plano de estudo com 32 conhecimentos em 8 trilhas e cerca de 320 subtópicos, montado a partir das tasks de `docs/tasks` e do que o mercado cobra de um dev sênior que escreve código à mão e decide arquitetura sem depender de IA. **⋯ → Sobre este roadmap** mostra de onde a lista vem. O conteúdo vem da pasta de dados do workspace (precisa do host local na primeira abertura; depois a última leitura fica guardada).
+
+- **🕸️ Grafo**: os conhecimentos da esquerda para a direita, na ordem de estudo. O tamanho do nó é a importância (★★★ essencial, com anel; ★★ importante; ★ diferencial), a cor é a trilha, a seta sai do que se estuda antes e a linha discreta liga assuntos relacionados. Clicar num nó destaca de onde ele vem e o que ele libera e mostra um cartão com o resumo; **📖 Abrir para estudar**, <kbd>Enter</kbd> ou duplo clique no nó abre a tela de estudo. Dá para arrastar os nós (o desenho fica salvo neste navegador) e **↻** volta ao layout original.
+- **📋 Trilha**: a mesma ordem em lista, etapa por etapa, com o que ainda está travado por pré-requisito (🔒) e quantos subtópicos de cada conhecimento já foram estudados. Clicar num conhecimento abre a tela de estudo dele.
+- **Tela de estudo**: cada conhecimento abre em tela inteira, com endereço próprio (`#/roadmap/<conhecimento>`). No topo ficam o status, o conhecimento anterior e o próximo na ordem de estudo e o aviso do que convém estudar antes. **📝 Anotações** abre as suas notas ao lado do conteúdo, em qualquer aba; elas são as notas do tópico na biblioteca. <kbd>Esc</kbd> volta ao roadmap, no ponto de onde você saiu. O conteúdo fica em cinco abas:
+  - **🧭 Visão geral**: o plano de estudo (ler o artigo, praticar os subtópicos, revisar e aprofundar), o briefing, as conexões com outros conhecimentos e onde o assunto aparece nas suas tasks.
+  - **📝 Artigo**: um artigo próprio (de 10 a 12 minutos de leitura nos essenciais e de 6 a 8 nos demais), escrito por IA a partir de trechos dos livros de `books/`, em coluna de leitura e com o índice das seções ao lado. Cada citação abre o PDF na página citada, para conferir na fonte, e a seção "O que os livros do workspace não cobrem" diz o que precisa vir de outras referências.
+  - **☑ Subtópicos**: cerca de 10 por conhecimento, em três níveis (intermediário, avançado e especialista). Cada um diz o que estudar, traz uma **prova de domínio** (um exercício feito à mão) e aponta os capítulos dos livros que tratam do assunto. Marcar a caixa registra o progresso. **🕸️ Ver no grafo** desenha os subtópicos, uma coluna por nível: clique num nó para ir ao subtópico e dê duplo clique para marcá-lo.
+  - **⚡ Revisão**: o resumo de 5 minutos e de 12 a 16 flashcards. **🃏 Revisar** abre a revisão espaçada só deste conhecimento, e o **autoteste** lista as perguntas para responder de cabeça e conferir. O resumo e os flashcards entram em **Dias cansados** quando o conhecimento vai para a biblioteca; num tópico que já existia, use **⚡ Levar para dias cansados**. Quando o arquivo do estudo muda, o botão vira **↻ Atualizar dias cansados** e a atualização mantém o progresso dos cartões.
+  - **📚 Livros e referências**: os PDFs da pasta `books/` do workspace com os capítulos relevantes (clicar num capítulo abre o PDF no Chrome, na página do capítulo; **📥 Biblioteca** copia o PDF para a Estudoteca, para ler com destaques, notas, progresso e texto pesquisável, já ligado ao conhecimento), os livros de referência que não estão no workspace, pelo menos 4 artigos, cursos em inglês e em português e as fontes primárias (documentação oficial, especificação ou palestra de referência). **＋ Biblioteca** salva o material como estudo ligado ao conhecimento.
+- **Progresso**: escolher **A estudar**, **Estudando** ou **Estudado**, ou marcar um subtópico, leva o conhecimento para a biblioteca como tópico (id fixo, igual em todas as máquinas), com os subtópicos como aulas e as conexões, referências e livros nas notas. É nesse tópico que ficam as suas anotações, fontes e flashcards; o roadmap só lê o status e as aulas dele. O percentual pesa a importância e **Próximos passos** mostra o que está em andamento e o que já foi liberado pelos pré-requisitos.
+- **⋯**: **Recarregar do workspace** relê os arquivos do roadmap (depois de editar à mão, sem precisar de commit), **Levar tudo para a biblioteca** cria os tópicos que faltam e **Baixar em Markdown** gera o mesmo arquivo de [`docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md`](../../docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md).
+
+O roadmap é dado, não código: fica em [`docs/estudoteca/`](../../docs/estudoteca) e pode ser editado à mão (o [README da pasta](../../docs/estudoteca/README.md) descreve cada arquivo). O `.md` de estudo é gerado, não editado.
+
+```powershell
+cd tools\estudoteca
+npm test             # contrato do conteúdo, grafo, progresso, sincronização, host e se o .md está em dia
+npm run roadmap:md   # valida o roadmap e regrava o .md em docs\learning-roadmaps
+npm run books        # cria no catálogo (docs\estudoteca\books.json) as entradas dos PDFs novos de books\
+```
+
+Os comandos usam só o Node (sem instalar pacotes). A validação recusa ligação com nó inexistente, ciclo de pré-requisitos, link repetido, conhecimento com menos de 2 artigos, sem curso em inglês e em português, sem fonte primária, sem livro ou com menos de 8 subtópicos, capítulo que não existe no catálogo e briefing com menos de 50 linhas. No estudo escrito por IA, recusa conhecimento sem estudo, artigo com menos de 2.000 palavras nos essenciais ou 1.000 nos demais, resumo com menos de 100 palavras, menos de 10 flashcards, menos de 2 citações de livro e citação de livro fora do catálogo ou de página que o PDF não tem. Ela não confere se a frase citada está mesmo na página: ao editar uma citação, abra o PDF e confira. `npm run books` lê o sumário de cada PDF novo (capítulo e página); confira o resultado e ajuste id, título e capítulos à mão.
+
+### 🗂 Dados no workspace e Git
+
+Com o host local instalado, os dados da Estudoteca moram numa pasta do workspace (padrão `docs/estudoteca`), em arquivos que o Git versiona bem: um JSON por estudo, por projeto e por texto capturado, além do roadmap e do catálogo de livros.
+
+**🔄 Sincronizar** (na barra lateral e em **Configurações → Workspace e Git**) faz, em ordem:
+
+1. `git pull` na branch atual do workspace.
+2. Mescla na biblioteca o que mudou na pasta, com as mesmas regras do backup: vale a edição mais recente, notas diferentes são juntadas e nada se perde.
+3. Grava na pasta o que mudou aqui.
+4. `git commit` só da pasta de dados. O que mais estiver alterado ou preparado no workspace fica como está.
+5. `git push`.
+
+**⬇ Só puxar** faz os passos 1 e 2; **⬆ Só enviar** faz do 2 ao 5. Nada roda sozinho: só quando você clica.
+
+| Situação | O que acontece |
+|---|---|
+| O mesmo estudo foi editado em duas máquinas | A mesclagem é feita pela extensão, não pelo Git. Se o `git pull` acusar conflito num arquivo da biblioteca, o host fica com a versão de fora e a extensão mescla com a daqui, que continua na base dela |
+| Conflito fora da biblioteca (outro arquivo do workspace) | O merge é cancelado e a mensagem lista os arquivos. Resolva no Git e sincronize de novo |
+| Estudo excluído numa máquina | O arquivo vira uma marca de exclusão, e a outra máquina exclui também. Se o estudo foi editado lá depois da exclusão, ele volta |
+| A branch tem outros commits ainda não enviados | O push envia todos, como qualquer `git push`. O painel avisa quantos são |
+| Roadmap editado à mão no VS Code | Entra no commit da próxima sincronização, e **Roadmap → ⋯ → Recarregar do workspace** mostra a mudança na hora |
+| Sem remoto ou sem rede | O commit fica local; o push dá erro com a mensagem do Git, e a próxima sincronização envia |
+
+O que vai para o Git: estudos, notas, destaques, flashcards, projetos, categorias, progresso e, se a opção estiver ligada, os textos capturados (artigos, transcrições e texto dos PDFs). O que não vai: PDFs, vídeos e áudios guardados na extensão (use o backup .zip), o token do GitHub e as opções do host.
+
+Em **Configurações → Workspace e Git** dá para mudar a pasta de dados, a pasta dos livros, a mensagem do commit, travar a sincronização numa branch e desligar os textos capturados. As opções ficam nesta máquina, em `host/config.json`. O caminho do workspace só muda rodando o `install.ps1` de novo (`-Workspace`, `-DataDir`, `-BooksDir`); `host\uninstall.ps1` remove o registro.
+
+O host é um programa Node que o Chrome inicia quando a extensão pede (native messaging). Ele só lê e grava dentro do workspace configurado, só aceita gravação de JSON em `<dados>/library`, só lê PDFs da pasta dos livros e só responde à extensão cujo ID está no registro. O ID de uma extensão carregada sem compactação vem do caminho da pasta: o `install.ps1` calcula o de `tools\estudoteca\extension`; se a extensão foi carregada de outro lugar, a tela mostra o comando com `-ExtensionId`.
+
 ### 🐙 Importar projetos do GitHub
 
 Em **Projetos → 🐙 Importar do GitHub**, os seus repositórios (inclusive privados e de organizações) viram projetos com uma análise geral de cada um.
@@ -155,15 +212,15 @@ Cada ponto a melhorar vira uma tarefa do projeto; ao **↻ Reanalisar**, as tare
 
 O token fica só neste navegador (`chrome.storage.local`, fora dos backups) e a extensão só faz leituras (GET). O GitHub não tem escopo só de leitura para OAuth Apps: para ler repositórios privados, o login pede o escopo `repo`. **Sair** apaga o token; para revogar o acesso, remova o app em [github.com/settings/applications](https://github.com/settings/applications).
 
-## Backup e sincronização entre máquinas
+## Backup em arquivo
 
-Em **Configurações → Backup**:
+Para manter duas máquinas iguais no dia a dia, use [Dados no workspace e Git](#-dados-no-workspace-e-git). O backup em arquivo serve para levar tudo de uma vez, inclusive PDFs, vídeos e áudios, que não vão para o Git. Em **Configurações → Backup em arquivo**:
 
 - **Exportar backup → Completo (.zip)** baixa `estudoteca-backup-AAAA-MM-DD.zip` com os dados (`estudoteca.json`) e os arquivos (PDFs, vídeos e áudios, em `files/`). **Só dados (.json)** é bem menor, mas os arquivos ficam só na máquina de origem. Com **Incluir textos salvos**, vão também artigos, transcrições e o texto dos PDFs.
 - **Importar backup → Mesclar** (aceita .zip e .json) junta com a base atual sem apagar nada: itens iguais (mesmo id, mesma URL ou, para arquivos sem link, o mesmo PDF) ficam com a versão editada por último (só abrir um estudo, ver um material ou revisar cartões não conta como edição), notas e resumos diferentes são concatenados, destaques, subcategorias, ligações e materiais são unidos, cada material fica com a sua edição mais recente (um resumo editado nas duas máquinas guarda as duas versões) e cada flashcard fica com a revisão mais recente. Importar o mesmo arquivo de novo não muda nada.
 - **Importar backup → Substituir tudo** apaga a base da máquina e deixa igual ao arquivo.
 
-Para usar no trabalho e em casa: exporte numa máquina e importe (mesclar) na outra. Se você importar um .json, os itens com arquivo mostram **📎 Anexar o arquivo** ao abrir: escolha o mesmo PDF e tudo (notas, destaques, materiais) continua valendo.
+Se você importar um .json, os itens com arquivo mostram **📎 Anexar o arquivo** ao abrir: escolha o mesmo PDF e tudo (notas, destaques, materiais) continua valendo.
 
 ## Automação futura (Gemini Notebook)
 
@@ -201,7 +258,7 @@ O item é encontrado por `id`, `url` ou `sha256` (basta um; o `sha256` e o `id` 
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Abrir o popup |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salvar a aba atual |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Abrir a tela principal |
-| <kbd>/</kbd> | Buscar (na Biblioteca e no Grafo, vai para a busca da própria tela) |
+| <kbd>/</kbd> | Buscar (na Biblioteca, no Grafo e no Roadmap, vai para a busca da própria tela) |
 
 Para trocar, use `chrome://extensions/shortcuts` (há um botão em **Configurações**).
 
@@ -214,6 +271,7 @@ Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs,
 | `<all_urls>`, `scripting`, `tabs` | Ler a página ao salvar, salvar todas as abas, baixar o texto ou os metadados de links salvos sem abrir e guardar PDFs de links. Arquivos do computador (`file://`) só são lidos quando você pede para salvar o PDF, vídeo ou áudio aberto na aba |
 | `storage`, `unlimitedStorage` | Guardar itens, textos, transcrições e arquivos sem o limite de 10 MB |
 | `declarativeNetRequestWithHostAccess` | Três regras, só para requisições feitas pela própria extensão: usar o Origin do YouTube ao buscar transcrições (a API recusa o da extensão), mandar um Referer ao player embutido (sem ele o YouTube mostra "Erro 153") e remover `X-Frame-Options`/CSP dos iframes da tela principal, para abrir a página original ali. A navegação normal não é afetada |
+| `nativeMessaging` | Falar com o host local (`tools/estudoteca/host`), que lê e grava a pasta de dados do workspace, entrega os livros e roda o Git. Sem o host instalado, nada disso é usado |
 | `contextMenus`, `notifications`, `clipboardWrite`, `favicon` | Menu do botão direito, aviso do fim do foco, prompt na área de transferência e ícone dos sites |
 
 O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão das extensões impede scripts das páginas. A página original embutida roda num iframe com `sandbox`, que impede o site de navegar a Estudoteca; a exceção são os PDFs, porque o Chrome não abre o visualizador de PDF em iframe com `sandbox`.
@@ -226,7 +284,13 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | `extension/background.js` | Service worker: menus, atalhos, salvar abas, tópicos, transcrições, metadados de links e injeção do prompt na aba da IA |
 | `extension/popup/` | Popup de salvar, de anotar tópico e de salvar todas as abas |
 | `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
-| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Projetos, importação do GitHub (`github.js`), Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Roadmap (`roadmap.js`) e a tela de estudo de cada conhecimento (`roadmap-topic.js`), Projetos, importação do GitHub (`github.js`), Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/lib/roadmap.js`, `roadmap-markdown.js` | Regras do roadmap, sem DOM: montagem a partir dos arquivos do workspace, validação, etapas, ordem de estudo, layout em camadas do grafo, subtópicos, livros, estudo escrito por IA (artigo, resumo e flashcards), progresso, próximos passos e o tópico da biblioteca; e a geração do Markdown |
+| `extension/lib/workspace.js` | Biblioteca ↔ arquivos da pasta de dados (um JSON por estudo, projeto e texto), marcas de exclusão e a regra de quem ganha entre exclusão e edição |
+| `extension/app/sync.js`, `workspace-panel.js` | Conversa com o host local, a sincronização (pull, mesclar, gravar, commit e push), a leitura do roadmap e dos livros, o botão **Sincronizar** e o painel das configurações |
+| `host/` | Host local de native messaging: `host.js` (protocolo), `workspace.js` (arquivos da pasta de dados, livros em blocos e Git) e `install.ps1` / `uninstall.ps1` |
+| `scripts/`, `test/`, `package.json` | Gerador do `.md` do roadmap (`build-roadmap-md.mjs`), catálogo dos livros (`build-books.mjs`) e testes (`node --test`); não fazem parte da extensão carregada no Chrome |
+| [`docs/estudoteca/`](../../docs/estudoteca) | Os dados: roadmap, catálogo de livros e a biblioteca sincronizada |
 | `extension/app/repos.js` | Importação e análise de repositórios como projetos: tarefas a partir das checagens, estudos relacionados e análise com IA |
 | `extension/lib/github.js`, `repo-analysis.js` | Login por Device Flow, API REST do GitHub (repositórios, árvore, README, commits e manifestos) e a análise automática (stack, checagens e nota) |
 | `extension/content/extract.js` | Injetado sob demanda: metadados, JSON-LD, artigo (Readability), conversas de IA turno a turno (ChatGPT, Claude, Gemini), blocos de código, dados do YouTube e leitura do painel de transcrição |
@@ -245,6 +309,12 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 
 | Sintoma | O que fazer |
 |---|---|
+| "O host local da Estudoteca não está instalado nesta máquina" | Rode `tools\estudoteca\host\install.ps1` (o comando completo aparece em **Configurações → Workspace e Git**). Não precisa reiniciar o navegador |
+| "O host local está instalado, mas não aceita esta extensão" | A extensão foi carregada de outra pasta, então tem outro ID. Rode o comando mostrado na tela, que leva `-ExtensionId` |
+| "O remoto tem commits que ainda não estão aqui" | Alguém enviou entre o seu pull e o seu push: clique em **Sincronizar** de novo |
+| "O pull encontrou conflito fora da biblioteca e foi cancelado" | O conflito é em outro arquivo do workspace: resolva com o Git (pull, corrigir, commit) e sincronize de novo |
+| "O git pull falhou: ... would be overwritten by merge" | Há um arquivo alterado à mão que também mudou no remoto. Faça commit ou descarte a alteração e sincronize de novo |
+| O capítulo do livro não abre | O PDF precisa estar na pasta dos livros do workspace, com o nome do catálogo (`docs/estudoteca/books.json`). Confira a pasta em **Configurações → Workspace e Git** |
 | "Sem transcrição por aqui" | O vídeo pode não ter legendas. Tente **Ler da página do YouTube** ou **Colar manualmente** (copie de "Mostrar transcrição" no YouTube) |
 | "O YouTube não deixou tocar o vídeo aqui" | O dono do vídeo bloqueou a incorporação; use **Abrir no YouTube**. Transcrição, notas e TL;DR continuam funcionando |
 | "Não deu para montar a leitura" | Páginas que dependem de login ou de JavaScript: salve com a página aberta (o texto vem da aba), use **Página original** ou **Colar o texto manualmente** |
