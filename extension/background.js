@@ -1,12 +1,16 @@
 import * as db from './lib/db.js';
 import { installNetworkRules } from './lib/net-rules.js';
 import { captureTab, buildFromLink, buildTopic, canCapture, enrichYouTubeItem, isEnrichableVideo, fetchLinkMetadata, linkMetadataPatch } from './lib/capture.js';
-import { injectPrompt, providerOf } from './lib/ai.js';
+import { injectPrompt, providerOf, waitForAiAnswer } from './lib/ai.js';
+import { buildPriorityPrompt, priorityAnswerReader } from './lib/prompt.js';
+import { AUTO_SCORE_FAILED_KEY, AUTO_SCORE_PAUSE_MS, needsAutoScore } from './lib/insights.js';
+import { statusById, typeById } from './lib/taxonomy.js';
 import { normalizeUrl, normalizeText, uid, isLocalStudyFile } from './lib/util.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
 const AI_PENDING_PREFIX = 'ai:';
 const AI_PENDING_TTL_MS = 10 * 60 * 1000;
+const LOGIN_PATH = /\/(login|signin|sign-in|auth)\b/i;
 
 // ---------- instalação ----------
 
@@ -23,6 +27,9 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 chrome.runtime.onStartup.addListener(() => installNetworkRules());
+
+// O ícone da extensão abre o painel lateral (panel/), à direita, como o Gemini no Chrome; o atalho do ícone também.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((e) => console.warn('Estudoteca: painel lateral', e));
 
 // ---------- utilitários ----------
 
@@ -227,7 +234,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
     return;
   }
   // Ainda carregando o site, ou na tela de login: espera a próxima navegação.
-  if (!target.origin.test(tab.url) || /\/(login|signin|sign-in|auth)\b/i.test(path)) return;
+  if (!target.origin.test(tab.url) || LOGIN_PATH.test(path)) return;
   await chrome.storage.session.remove(key);
   try {
     await chrome.scripting.executeScript({ target: { tabId }, func: injectPrompt, args: [pending.prompt, pending.autoSend] });
@@ -239,6 +246,131 @@ chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(AI_PENDING_PREFIX + tabId).catch(() => {});
 });
+
+// ---------- 🎯 nota da IA ao adicionar ----------
+
+// Espera os salvamentos em sequência (ex.: "Salvar todas") para mandar um pedido só.
+const AUTO_SCORE_DELAY_MS = 6000;
+let autoScoreTimer = null;
+let autoScoring = false;
+let autoScoreAgain = false;
+
+// Item novo por qualquer caminho (painel, menus, atalho, tela principal, sincronização) agenda o pedido.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  const now = Date.now();
+  const added = Object.entries(changes).some(
+    ([key, { oldValue, newValue }]) => key.startsWith(db.ITEM_PREFIX) && newValue && !oldValue && needsAutoScore(db.normalizeItem(newValue), now),
+  );
+  if (added) scheduleAutoScore();
+});
+
+function scheduleAutoScore() {
+  clearTimeout(autoScoreTimer);
+  autoScoreTimer = setTimeout(async () => {
+    if (autoScoring) {
+      autoScoreAgain = true;
+      return;
+    }
+    autoScoring = true;
+    try {
+      await autoScore();
+    } catch (e) {
+      console.warn('Estudoteca: nota da IA ao adicionar', e);
+    } finally {
+      autoScoring = false;
+      if (autoScoreAgain) {
+        autoScoreAgain = false;
+        scheduleAutoScore();
+      }
+    }
+  }, AUTO_SCORE_DELAY_MS);
+}
+
+/**
+ * Pede a nota dos conteúdos salvos nas últimas 24 h que ainda não têm nota, com o prompt do "Priorizar com IA",
+ * numa aba da IA em segundo plano que fecha sozinha. Depois de uma falha, só tenta de novo 10 minutos depois.
+ */
+async function autoScore() {
+  const meta = await db.getMeta();
+  const { autoScore: enabled, mainGoal, aiProvider } = meta.settings;
+  const goal = String(mainGoal || '').trim();
+  if (!enabled || !goal) return;
+  const { [AUTO_SCORE_FAILED_KEY]: failed } = await chrome.storage.session.get(AUTO_SCORE_FAILED_KEY);
+  if (failed && Date.now() - failed.at < AUTO_SCORE_PAUSE_MS) return;
+  const now = Date.now();
+  const items = (await db.listItems()).filter((item) => needsAutoScore(item, now));
+  if (!items.length) return;
+  const categoryName = (id) => meta.categories.find((c) => c.id === id)?.name ?? id;
+  const { prompt, refs } = buildPriorityPrompt({ goal, items, categoryName, typeLabel: (id) => typeById(id).label, statusLabel: (id) => statusById(id).label });
+  let tabId = null;
+  try {
+    tabId = await askAiInBackground(aiProvider, prompt);
+    const scores = await waitForAiAnswer(tabId, priorityAnswerReader(refs), { cancelled: false });
+    const at = Date.now();
+    // Relê: o item pode ter mudado (ou ganhado nota) enquanto a IA respondia. A nota não conta como edição.
+    const fresh = await Promise.all([...scores.keys()].map((id) => db.getItem(id)));
+    await db.putItems(fresh.filter((item) => item && !item.aiPriority).map((item) => ({ ...item, aiPriority: { ...scores.get(item.id), goal, at } })));
+    await chrome.storage.session.remove(AUTO_SCORE_FAILED_KEY);
+  } catch (e) {
+    const why = String(e?.message || e).replace(/\.$/, '');
+    console.warn('Estudoteca: nota da IA ao adicionar', e);
+    await chrome.storage.session.set({ [AUTO_SCORE_FAILED_KEY]: { at: Date.now(), error: why } });
+    notify('Estudoteca: nota da IA', `Não consegui a nota de ${items.length} conteúdo(s) novo(s): ${why}. Tento de novo nos próximos salvamentos; enquanto isso, use 🎯 Priorizar com IA.`);
+  } finally {
+    if (tabId) chrome.tabs.remove(tabId).catch(() => {});
+  }
+}
+
+/** Abre a IA numa aba em segundo plano, cola o prompt e envia. Devolve o id da aba; se falhar, fecha a aba. */
+async function askAiInBackground(providerId, prompt) {
+  const target = providerOf(providerId);
+  // Como no TL;DR: cria em branco e só então navega, com a aba já pronta quando o site começa a carregar.
+  const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+  try {
+    await tabLoaded(tab.id, (url) => url === 'about:blank');
+    await chrome.tabs.update(tab.id, { url: target.url });
+    const url = await tabLoaded(tab.id, (url) => /^https:/.test(url));
+    if (!target.origin.test(url) || LOGIN_PATH.test(new URL(url).pathname)) throw new Error(`entre no ${target.name} neste navegador`);
+    // Página de erro (sem internet, site fora do ar) não aceita script: vira uma frase legível no aviso.
+    const [{ result } = {}] = await chrome.scripting
+      .executeScript({ target: { tabId: tab.id }, func: injectPrompt, args: [prompt, true] })
+      .catch(() => {
+        throw new Error(`o ${target.name} não abriu (sem internet ou fora do ar?)`);
+      });
+    if (!result?.sent) {
+      throw new Error(result?.reason === 'editor-not-found' ? `não achei o campo de mensagem do ${target.name} (você está logado?)` : `não consegui enviar o pedido ao ${target.name}`);
+    }
+    return tab.id;
+  } catch (e) {
+    chrome.tabs.remove(tab.id).catch(() => {});
+    throw e;
+  }
+}
+
+/** Espera a aba terminar de carregar um endereço aceito por accept() e devolve esse endereço (o site pode redirecionar para o login). */
+function tabLoaded(tabId, accept, timeoutMs = 60_000) {
+  return new Promise((resolve, reject) => {
+    const finish = (settle, value) => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      settle(value);
+    };
+    const done = (tab) => tab.status === 'complete' && accept(tab.url || '') && finish(resolve, tab.url);
+    const onUpdated = (id, change, tab) => {
+      if (id === tabId && change.status === 'complete') done(tab);
+    };
+    const onRemoved = (id) => {
+      if (id === tabId) finish(reject, new Error('a aba da IA foi fechada'));
+    };
+    const timer = setTimeout(() => finish(reject, new Error('a IA não abriu em 1 minuto')), timeoutMs);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    // A página pode ter terminado de carregar antes de os ouvintes existirem.
+    chrome.tabs.get(tabId).then(done, () => {});
+  });
+}
 
 // ---------- menus, atalhos e mensagens ----------
 

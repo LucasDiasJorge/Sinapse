@@ -2,13 +2,16 @@
 // Funções puras (sem chrome.* nem DOM): servem à tela, ao gerador do Markdown e aos testes.
 // O progresso não tem armazenamento próprio: cada conhecimento vira um "tópico para pesquisar" da biblioteca,
 // com id fixo, e o status do roadmap é o status desse item (que já entra no backup e na mesclagem).
+import { keepProgress } from './flashcards.js';
 import { normalizeText, wordCount } from './util.js';
 
+// scores: a faixa da nota de importância (0 a 10) de cada nível; dentro dela, o roadmap dá a nota de cada conhecimento.
 export const LEVELS = {
-  3: { label: 'Essencial', stars: '★★★', hint: 'Base da senioridade: cobrado em entrevista e decisivo em incidente e em decisão de arquitetura.' },
-  2: { label: 'Importante', stars: '★★', hint: 'Esperado de quem é sênior: sem ele você depende de outra pessoa para fechar a entrega.' },
-  1: { label: 'Diferencial', stars: '★', hint: 'Aprofunde quando o trabalho pedir: destaca, mas não bloqueia os outros.' },
+  3: { label: 'Essencial', stars: '★★★', scores: [8, 10], hint: 'Base da senioridade: cobrado em entrevista e decisivo em incidente e em decisão de arquitetura.' },
+  2: { label: 'Importante', stars: '★★', scores: [5, 7], hint: 'Esperado de quem é sênior: sem ele você depende de outra pessoa para fechar a entrega.' },
+  1: { label: 'Diferencial', stars: '★', scores: [2, 4], hint: 'Aprofunde quando o trabalho pedir: destaca, mas não bloqueia os outros.' },
 };
+export const MAX_SCORE_REASON = 100;
 
 export const MIN_BRIEFING_LINES = 50;
 export const MAX_BRIEFING_LINE = 100;
@@ -35,6 +38,8 @@ const SETTLED = new Set(['done', 'discarded']);
 export const topicItemId = (roadmap, topicId) => `rm-${roadmap.id}-${topicId}`;
 export const topicById = (roadmap, id) => roadmap.topics.find((topic) => topic.id === id) ?? null;
 export const briefingLines = (topic) => topic.briefing.split('\n').filter((line) => line.trim());
+/** Mais importante primeiro: o nível (estrelas) e, dentro dele, a nota de 0 a 10. */
+export const byImportance = (a, b) => b.importance - a.importance || (b.score ?? 0) - (a.score ?? 0);
 
 /**
  * Monta o roadmap a partir dos arquivos da pasta dele no workspace (caminho relativo → texto):
@@ -78,14 +83,17 @@ export function assembleRoadmap(files) {
   };
 }
 
+/** FNV-1a de 32 bits em base 36: um id curto que sai igual em todas as máquinas. */
+function shortHash(text) {
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
 // ---------- estudo escrito por IA: artigo, resumo de 5 minutos e flashcards ----------
 
 /** Id do cartão a partir da pergunta: o mesmo em todas as máquinas, para a sincronização não duplicar cartões. */
-function cardId(question) {
-  let hash = 0x811c9dc5;
-  for (const char of normalizeText(question).replace(/\s+/g, ' ').trim()) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193);
-  return `rc${(hash >>> 0).toString(36)}`;
-}
+const cardId = (question) => `rc${shortHash(normalizeText(question).replace(/\s+/g, ' ').trim())}`;
 
 /**
  * Lê topics/<id>.estudo.md: "# Título", o artigo, <!-- resumo -->, o resumo, <!-- flashcards --> e os cartões em
@@ -152,6 +160,45 @@ export function studyStatus(roadmap, topic, item) {
     return material.kind === 'summary' ? mine.text === material.text : material.cards.length === mine.cards.length && material.cards.every((card, index) => mine.cards[index]?.q === card.q && mine.cards[index]?.a === card.a);
   };
   return wanted.every(same) ? 'ok' : 'stale';
+}
+
+/**
+ * Materiais do tópico com o estudo atual: o artigo, o resumo e os flashcards entram no lugar dos de mesmo id (ou no
+ * fim) e o resto fica. Como na importação de materiais, o cartão de mesma pergunta mantém o progresso.
+ */
+export function withStudyMaterials(roadmap, topic, materials = [], now = Date.now()) {
+  const next = [...materials];
+  for (const material of studyMaterials(roadmap, topic)) {
+    const index = next.findIndex((other) => other.id === material.id);
+    const previous = next[index];
+    const merged = { ...material, createdAt: previous?.createdAt ?? now, updatedAt: now };
+    if (previous?.kind === 'flashcards') merged.cards = keepProgress(previous.cards, material.cards);
+    if (index < 0) next.push(merged);
+    else next[index] = merged;
+  }
+  return next;
+}
+
+/**
+ * Itens dos dias cansados com o roadmap: o conhecimento cujo tópico ainda não tem o estudo na biblioteca entra como
+ * item provisório (pending), no formato dos da biblioteca e com o resumo e os flashcards, para as listas e a revisão
+ * o tratarem como os outros. Os provisórios vêm depois da biblioteca, na ordem de estudo; o conhecimento descartado
+ * fica de fora. Ler ou revisar leva o conhecimento para a biblioteca, onde o progresso fica guardado.
+ */
+export function withPendingStudies(roadmap, items) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const pending = [];
+  for (const topic of studyOrder(roadmap)) {
+    const id = topicItemId(roadmap, topic.id);
+    const item = byId.get(id);
+    if (!topic.study || item?.status === 'discarded' || studyStatus(roadmap, topic, item) !== 'none') continue;
+    const tired = studyMaterials(roadmap, topic)
+      .filter((material) => material.tired)
+      .map((material) => (material.cards ? { ...material, cards: material.cards.map((card) => ({ ...card, box: 0, due: 0, reviewedAt: 0 })) } : material));
+    pending.push({ status: 'todo', title: topic.title, ...item, id, topicId: topic.id, href: `#/roadmap/${topic.id}/revisao`, pending: true, materials: [...(item?.materials ?? []), ...tired] });
+  }
+  const replaced = new Set(pending.map((item) => item.id));
+  return [...items.filter((item) => !replaced.has(item.id)), ...pending];
 }
 
 function studyProblems(topic, catalog) {
@@ -222,10 +269,10 @@ export function phasesOf(roadmap) {
   return phases;
 }
 
-/** Ordem de estudo: etapa por etapa e, dentro da etapa, do mais importante para o menos. É a ordem da trilha. */
+/** Ordem de estudo: etapa por etapa e, dentro da etapa, do mais importante para o menos (nível e nota). É a ordem da trilha. */
 export function studyOrder(roadmap) {
   const phases = phasesOf(roadmap);
-  return [...roadmap.topics].sort((a, b) => phases.get(a.id) - phases.get(b.id) || b.importance - a.importance);
+  return [...roadmap.topics].sort((a, b) => phases.get(a.id) - phases.get(b.id) || byImportance(a, b));
 }
 
 /** Vizinhos de cada tópico: quem ele abre caminho (inverso dos pré-requisitos) e os relacionados, nos dois sentidos. */
@@ -255,6 +302,13 @@ export function validateRoadmap(roadmap, catalog = { books: [] }) {
     const fail = (message) => problems.push(`${topic.id}: ${message}`);
     if (!tracks.has(topic.track)) fail(`trilha desconhecida "${topic.track}"`);
     if (!LEVELS[topic.importance]) fail(`importância inválida "${topic.importance}"`);
+    else {
+      const [min, max] = LEVELS[topic.importance].scores;
+      if (!Number.isInteger(topic.score) || topic.score < min || topic.score > max) fail(`nota ${topic.score} fora da faixa de ${LEVELS[topic.importance].label} (${min} a ${max})`);
+    }
+    const reason = String(topic.scoreReason ?? '').trim();
+    if (!reason) fail('nota sem motivo (scoreReason)');
+    else if (reason.length > MAX_SCORE_REASON) fail(`motivo da nota com mais de ${MAX_SCORE_REASON} caracteres`);
     for (const field of ['title', 'short', 'category', 'summary', 'evidence']) if (!String(topic[field] ?? '').trim()) fail(`sem ${field}`);
     if (String(topic.short ?? '').length > MAX_SHORT_TITLE) fail(`nome curto com mais de ${MAX_SHORT_TITLE} caracteres: "${topic.short}"`);
     for (const other of [...topic.requires, ...topic.related]) {
@@ -345,7 +399,7 @@ export function nextSteps(roadmap, statuses, limit = 3) {
   const doing = (topic) => (statuses.get(topic.id) === 'doing' ? 1 : 0);
   return roadmap.topics
     .filter((topic) => !SETTLED.has(statuses.get(topic.id)) && (doing(topic) || !blockersOf(topic, statuses).length))
-    .sort((a, b) => doing(b) - doing(a) || b.importance - a.importance || phases.get(a.id) - phases.get(b.id))
+    .sort((a, b) => doing(b) - doing(a) || byImportance(a, b) || phases.get(a.id) - phases.get(b.id))
     .slice(0, limit);
 }
 
@@ -369,6 +423,15 @@ export function layoutOf(roadmap) {
     column.forEach(({ topic }, index) => positions.set(topic.id, [(phase - 1 - (last - 1) / 2) * COLUMN_GAP, (index - (column.length - 1) / 2) * ROW_GAP]));
   }
   return positions;
+}
+
+/**
+ * Chave das posições do grafo guardadas no navegador. Muda quando muda o desenho em camadas (conhecimento novo,
+ * pré-requisito trocado): as posições do desenho antigo deixariam os nós novos fora do lugar.
+ */
+export function layoutKey(roadmap) {
+  const layout = [...layoutOf(roadmap)].map(([id, [x, y]]) => `${id}:${x},${y}`).join('|');
+  return `estudoteca.roadmap.${roadmap.id}.${shortHash(layout)}.positions`;
 }
 
 /**
@@ -487,7 +550,7 @@ export function buildTopicItem(roadmap, topic, catalog = { books: [] }) {
     categorySource: 'user',
     subcategories: [roadmap.title],
     important: topic.importance === 3,
-    triaged: true,
+    aiPriority: roadmapPriority(roadmap, topic),
     lessons: lessonsOf(topic),
     materials: studyMaterials(roadmap, topic),
     notes: [
@@ -508,6 +571,31 @@ export function buildTopicItem(roadmap, topic, catalog = { books: [] }) {
 }
 
 const BLOCK_START = /^\s*(?:[-*] |\d+[.)] |\||#|>)/;
+
+/**
+ * A nota do conhecimento como prioridade do tópico na biblioteca (o 🎯 dos cartões). Vale para qualquer objetivo
+ * até o "Priorizar com IA" dar a dele; null se o roadmap não der nota ao conhecimento.
+ */
+export function roadmapPriority(roadmap, topic, at = Date.now()) {
+  if (!Number.isInteger(topic.score)) return null;
+  return { score: topic.score, reason: topic.scoreReason ?? '', goal: roadmap.title, at, source: 'roadmap' };
+}
+
+/**
+ * Tópicos já na biblioteca que ainda não têm a nota atual do roadmap: os sem nota e os com uma nota antiga dele.
+ * A nota dada pela IA fica como está. Devolve patches por id do item.
+ */
+export function roadmapScorePatches(roadmap, getItem, at = Date.now()) {
+  const patches = {};
+  for (const topic of roadmap.topics) {
+    const item = getItem(topicItemId(roadmap, topic.id));
+    const next = item && roadmapPriority(roadmap, topic, at);
+    const ai = item?.aiPriority;
+    if (!next || (ai && (ai.source !== 'roadmap' || (ai.score === next.score && ai.reason === next.reason)))) continue;
+    patches[item.id] = { aiPriority: next };
+  }
+  return patches;
+}
 
 /**
  * Os textos são escritos com quebras de linha manuais. Para a tela, as linhas de um mesmo parágrafo ou item de

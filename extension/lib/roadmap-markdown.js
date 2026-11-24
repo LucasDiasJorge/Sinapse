@@ -1,6 +1,6 @@
 // Roadmap → Markdown de estudo: visão geral, ordem sugerida, grafo em Mermaid e uma seção por conhecimento,
 // com referências, livros (os do workspace com capítulo e página do PDF), subtópicos e briefing.
-import { LEVELS, SUBTOPIC_LEVELS, bookById, chapterOf, connectionsOf, phasesOf, readingMinutes } from './roadmap.js';
+import { LEVELS, SUBTOPIC_LEVELS, bookById, byImportance, chapterOf, connectionsOf, phasesOf, readingMinutes } from './roadmap.js';
 
 const LANGUAGES = { en: 'inglês', pt: 'português' };
 
@@ -11,6 +11,7 @@ export function roadmapToMarkdown(roadmap, catalog = { books: [] }) {
   const trackById = new Map(roadmap.tracks.map((track) => [track.id, track]));
   const number = new Map(roadmap.topics.map((topic, index) => [topic.id, index + 1]));
   const level = (topic) => `${LEVELS[topic.importance].stars} ${LEVELS[topic.importance].label}`;
+  const score = (topic) => (Number.isInteger(topic.score) ? `${topic.score}/10` : '—');
   const link = (id) => `[${byId.get(id).title}](#${id})`;
   const list = (ids, empty) => (ids.length ? ids.map(link).join(', ') : empty);
   const reference = (item) => `[${item.title}](${item.url}), ${item.source} (${LANGUAGES[item.lang]})`;
@@ -39,23 +40,23 @@ export function roadmapToMarkdown(roadmap, catalog = { books: [] }) {
     '',
     '## Níveis de importância',
     '',
-    ...Object.entries(LEVELS).reverse().map(([, item]) => `- **${item.stars} ${item.label}:** ${item.hint}`),
+    ...Object.entries(LEVELS).reverse().map(([, item]) => `- **${item.stars} ${item.label} (nota ${item.scores[0]} a ${item.scores[1]}):** ${item.hint}`),
     '',
     '## Visão geral',
     '',
     `${roadmap.topics.length} conhecimentos e ${subtopics} subtópicos, do intermediário ao especialista.`,
     '',
-    '| # | Conhecimento | Trilha | Importância | Etapa | Estude antes |',
-    '|---|---|---|---|---|---|',
-    ...roadmap.topics.map((topic) => `| ${number.get(topic.id)} | ${link(topic.id)} | ${trackById.get(topic.track).title} | ${level(topic)} | ${phases.get(topic.id)} | ${list(topic.requires, '—')} |`),
+    '| # | Conhecimento | Trilha | Importância | Nota | Etapa | Estude antes |',
+    '|---|---|---|---|---|---|---|',
+    ...roadmap.topics.map((topic) => `| ${number.get(topic.id)} | ${link(topic.id)} | ${trackById.get(topic.track).title} | ${level(topic)} | ${score(topic)} | ${phases.get(topic.id)} | ${list(topic.requires, '—')} |`),
     '',
     '## Ordem sugerida',
     '',
-    'Cada etapa só depende das anteriores. Dentro da etapa, comece pelos essenciais.',
+    'Cada etapa só depende das anteriores. Dentro da etapa, comece pelos de nota maior.',
   ];
   for (let phase = 1; phase <= Math.max(...phases.values()); phase++) {
-    const topics = roadmap.topics.filter((topic) => phases.get(topic.id) === phase).sort((a, b) => b.importance - a.importance);
-    out.push('', `### Etapa ${phase}`, '', ...topics.map((topic) => `- [ ] ${link(topic.id)} (${level(topic)}): ${topic.summary}`));
+    const topics = roadmap.topics.filter((topic) => phases.get(topic.id) === phase).sort(byImportance);
+    out.push('', `### Etapa ${phase}`, '', ...topics.map((topic) => `- [ ] ${link(topic.id)} (${level(topic)}, nota ${score(topic)}): ${topic.summary}`));
   }
 
   // Ids sem hífen: no Mermaid, "a-b" pode ser lido como ligação.
@@ -80,7 +81,8 @@ export function roadmapToMarkdown(roadmap, catalog = { books: [] }) {
         '',
         `### ${number.get(topic.id)}. ${topic.title}`,
         '',
-        `- **Importância:** ${level(topic)}`,
+        `- **Importância:** ${level(topic)} · nota ${score(topic)}`,
+        ...(topic.scoreReason ? [`- **Por que essa nota:** ${topic.scoreReason}`] : []),
         `- **Trilha:** ${track.title} · **Etapa:** ${phases.get(topic.id)}`,
         `- **Resumo:** ${topic.summary}`,
         `- **Nas suas tasks:** ${topic.evidence}`,

@@ -3,12 +3,16 @@ import { DAY_MS, todayKey } from './util.js';
 export const QUICK_MINUTES = 15;
 export const FORGOTTEN_DAYS = 30;
 export const STALLED_DAYS = 7;
+// Nota da IA ao adicionar: só os conteúdos salvos neste intervalo (os antigos ficam para o "Priorizar com IA").
+export const AUTO_SCORE_HOURS = 24;
+// Depois de uma falha, a nota automática pausa; o motivo fica em chrome.storage.session, nesta chave.
+export const AUTO_SCORE_PAUSE_MS = 10 * 60 * 1000;
+export const AUTO_SCORE_FAILED_KEY = 'ai-autoscore-failed';
 
 export const isActive = (item) => item.status !== 'discarded';
 export const isReviewDue = (item, now = Date.now()) => item.status === 'done' && !!item.review?.nextAt && item.review.nextAt <= now;
 export const isQuick = (item) => item.status !== 'done' && isActive(item) && !!item.estimatedMinutes && item.estimatedMinutes <= QUICK_MINUTES;
 export const isForgotten = (item, now = Date.now()) => item.status === 'todo' && !item.openedAt && now - item.createdAt > FORGOTTEN_DAYS * DAY_MS;
-export const needsTriage = (item) => item.status === 'todo' && !item.triaged && !item.openedAt;
 /** Para dias cansados: o que você associou (⚡) ou o que é curto e ainda não foi estudado. */
 export const isTiredItem = (item) => (item.tired ? isActive(item) : isQuick(item));
 
@@ -37,8 +41,20 @@ const sameGoal = (a, b) => String(a || '').trim().replace(/\s+/g, ' ') === Strin
 export function aiScore(item, settings) {
   const ai = item.aiPriority;
   if (!ai) return null;
+  // A nota do roadmap é a importância do conhecimento: vale para qualquer objetivo até a IA dar a dela.
+  if (ai.source === 'roadmap') return ai.score;
   return !settings?.mainGoal?.trim() || sameGoal(ai.goal, settings.mainGoal) ? ai.score : null;
 }
+
+/** Qual nota fica ao juntar duas versões do item: a da IA vence a inicial do roadmap; entre iguais, a mais recente. */
+export function newerPriority(local, incoming) {
+  const rank = (ai) => (!ai ? 0 : ai.source === 'roadmap' ? 1 : 2);
+  if (rank(incoming) !== rank(local)) return rank(incoming) > rank(local) ? incoming : local;
+  return (incoming?.at || 0) > (local?.at || 0) ? incoming : local;
+}
+
+/** Pede a nota da IA ao adicionar: ainda sem nota, fora dos descartáveis e salvo há menos de AUTO_SCORE_HOURS. */
+export const needsAutoScore = (item, now = Date.now()) => !item.aiPriority && item.status !== 'discarded' && now - item.createdAt < AUTO_SCORE_HOURS * 3_600_000;
 
 /** Pontua o que estudar a seguir e explica o porquê (motivos exibidos nos cartões). */
 export function priority(item, settings, now = Date.now()) {
@@ -92,7 +108,7 @@ export function nextReview(item, settings, now = Date.now()) {
 
 /** Aplica a troca de status com seus efeitos: data de estudo, progresso e agenda de revisão. */
 export function withStatus(item, status, settings, now = Date.now()) {
-  const next = { ...item, status, triaged: true };
+  const next = { ...item, status };
   if (status === 'done' && item.status !== 'done') {
     next.studiedAt = now;
     next.progress = { ...item.progress, percent: 100 };

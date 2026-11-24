@@ -188,7 +188,7 @@ async function markPdfPage(ctx, page) {
     ctx.id,
     (cur) => {
       const patch = { progress: { ...cur.progress, page, percent: total ? Math.max(cur.progress.percent, Math.min(100, Math.round((page / total) * 100))) : cur.progress.percent } };
-      if (cur.status === 'todo' && page > 1) Object.assign(patch, { status: 'doing', triaged: true });
+      if (cur.status === 'todo' && page > 1) Object.assign(patch, { status: 'doing' });
       return patch;
     },
     'pdfpage',
@@ -383,7 +383,7 @@ function saveMediaProgress(ctx, force = false) {
     (cur) => {
       const percent = duration ? Math.min(100, Math.max(cur.progress.percent, (time / duration) * 100)) : cur.progress.percent;
       const patch = { progress: { ...cur.progress, position: Math.floor(time), percent } };
-      if (cur.status === 'todo' && (time > 60 || percent > 20)) Object.assign(patch, { status: 'doing', triaged: true });
+      if (cur.status === 'todo' && (time > 60 || percent > 20)) Object.assign(patch, { status: 'doing' });
       if (duration && cur.file && !cur.file.durationSec) {
         patch.file = { ...cur.file, durationSec: Math.round(duration) };
         if (!cur.estimatedMinutes) patch.estimatedMinutes = Math.max(1, Math.round(duration / 60));

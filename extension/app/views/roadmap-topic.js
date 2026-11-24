@@ -16,7 +16,6 @@ import {
   blockersOf,
   bookById,
   buildSubtopicGraph,
-  buildTopicItem,
   chapterOf,
   connectionsOf,
   doneSubtopics,
@@ -24,14 +23,13 @@ import {
   phasesOf,
   readingMinutes,
   statusesOf,
-  studyMaterials,
   studyOrder,
   studyStatus,
   topicById,
   topicItemId,
   unwrapText,
 } from '../../lib/roadmap.js';
-import { importMaterialsPack } from '../../lib/backup.js';
+import { attachStudy, ensureTopicItem } from '../roadmap-study.js';
 import { fetchBook, openBook } from '../sync.js';
 
 const LANGUAGES = { en: 'inglês', pt: 'português' };
@@ -51,11 +49,17 @@ const prefs = { notes: false, subGraph: false };
 export const statusIcon = (status) => statusById(status === 'none' ? 'todo' : status).icon;
 export const statusLabel = (status) => (status === 'none' ? 'A estudar (ainda fora da biblioteca)' : statusById(status).label);
 export const stars = (topic) => html`<span class="roadmap-stars" title="${LEVELS[topic.importance].label}: ${LEVELS[topic.importance].hint}">${LEVELS[topic.importance].stars}</span>`;
+/** Selo 🎯 com a nota de importância do conhecimento (0 a 10); o motivo fica no título. */
+export const scoreBadge = (topic) =>
+  Number.isInteger(topic.score)
+    ? html`<span class="badge badge-ai" title="Nota de importância: ${String(topic.score)}/10${topic.scoreReason ? ` · ${topic.scoreReason}` : ''}">🎯 ${String(topic.score)}</span>`
+    : '';
 export const trackChip = (track) => html`<span class="chip chip-cat" style="--cat:${track.color}" title="${track.description}">${track.icon} ${track.title}</span>`;
 /** Endereço da tela de estudo de um conhecimento, na aba pedida. */
 export const topicHash = (id, tab = 'visao') => `#/roadmap/${id}${tab === 'visao' ? '' : `/${tab}`}`;
 
-export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
+export function renderTopic(view, loaded, topic, initialTab) {
+  const { roadmap, catalog } = loaded;
   const phases = phasesOf(roadmap);
   const { unlocks, related } = connectionsOf(roadmap).get(topic.id);
   const order = studyOrder(roadmap);
@@ -76,7 +80,7 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
   // ---------- ações ----------
 
   /** Leva o conhecimento para a biblioteca (uma vez só) como tópico, com os subtópicos como aulas. */
-  const ensureItem = async () => item() ?? store.addItem(buildTopicItem(roadmap, topic, catalog));
+  const ensureItem = () => ensureTopicItem(loaded, topic);
 
   const setStatus = async (status) => {
     const created = !item();
@@ -91,18 +95,12 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
     if (done) marked.add(subId);
     else marked.delete(subId);
     const patch = { lessons: lessonsOf(topic, marked, current.lessons), progress: { ...current.progress, percent: Math.round((marked.size / topic.subtopics.length) * 100) } };
-    if (current.status === 'todo' && marked.size) Object.assign(patch, { status: 'doing', triaged: true });
+    if (current.status === 'todo' && marked.size) Object.assign(patch, { status: 'doing' });
     await store.updateItem(current.id, patch, 'roadmap');
   };
 
-  /** Põe (ou atualiza) no tópico da biblioteca o artigo, o resumo e os flashcards; o progresso das revisões fica. */
-  const attachStudy = async () => {
-    const current = await ensureItem();
-    if (studyStatus(roadmap, topic, item()) !== 'ok') await importMaterialsPack({ items: [{ match: { id: current.id }, materials: studyMaterials(roadmap, topic) }] });
-  };
-
   const reviewCards = async ({ all = false } = {}) => {
-    await attachStudy();
+    await attachStudy(loaded, topic);
     location.hash = `#/flashcards?${new URLSearchParams({ item: itemId, ...(all ? { all: '1' } : {}) })}`;
   };
 
@@ -120,7 +118,7 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
       const id = [...result.created, ...result.restored, ...result.repeated][0];
       if (!id) return;
       if (result.created.length) {
-        await store.updateItem(id, (cur) => ({ title: book.title, provisionalTitle: false, type: 'book', triaged: true, source: { ...cur.source, author: book.author } }), 'roadmap');
+        await store.updateItem(id, (cur) => ({ title: book.title, provisionalTitle: false, type: 'book', source: { ...cur.source, author: book.author } }), 'roadmap');
       }
       const current = await ensureItem();
       await store.updateItem(current.id, (cur) => ({ links: [...new Set([...cur.links, id])] }), 'details');
@@ -148,7 +146,7 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
           <span class="spacer"></span>
           ${neighbor(order[position - 1], 'Anterior', '←')} ${neighbor(order[position + 1], 'Próximo', '→')}
         </div>
-        <div class="row row-wrap">${trackChip(roadmap.tracks.find((track) => track.id === topic.track))} ${stars(topic)} <span class="badge">${LEVELS[topic.importance].label}</span></div>
+        <div class="row row-wrap">${trackChip(roadmap.tracks.find((track) => track.id === topic.track))} ${stars(topic)} <span class="badge">${LEVELS[topic.importance].label}</span> ${scoreBadge(topic)}${topic.scoreReason ? html` <span class="small muted rt-score-reason">${topic.scoreReason}</span>` : ''}</div>
         <h1>${topic.title}</h1>
         <p class="lead">${topic.summary}</p>
         <div id="rt-state"></div>
@@ -386,9 +384,11 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
             ${due
               ? html`<button class="btn btn-primary" type="button" data-review title="Revisão espaçada: o intervalo de cada cartão cresce conforme você acerta">🃏 Revisar ${due} cartões</button>`
               : html`<button class="btn" type="button" data-review="all" title="Nenhum cartão vence agora: revisa todos mesmo assim">🃏 Revisar mesmo assim</button>`}
-            ${status === 'ok'
-              ? html`<a class="btn" href="#/cansado" title="O resumo e os flashcards deste conhecimento já estão nos dias cansados">⚡ Nos dias cansados</a>`
-              : html`<button class="btn" type="button" data-study title="${status === 'stale' ? 'O conteúdo mudou no workspace: atualiza o artigo, o resumo e os flashcards do tópico, mantendo o progresso das revisões' : 'Leva o resumo de 5 minutos e os flashcards para os dias cansados'}">${status === 'stale' ? '↻ Atualizar dias cansados' : '⚡ Levar para dias cansados'}</button>`}
+            ${status === 'stale'
+              ? html`<button class="btn" type="button" data-study title="O conteúdo mudou no workspace: atualiza o artigo, o resumo e os flashcards do tópico, mantendo o progresso das revisões">↻ Atualizar dias cansados</button>`
+              : item()?.status === 'discarded'
+                ? ''
+                : html`<a class="btn" href="#/cansado" title="O resumo e os flashcards deste conhecimento aparecem nos dias cansados">⚡ Nos dias cansados</a>`}
           </div>
           <p class="small muted">${due ? '' : 'Revisão em dia: nenhum cartão vence agora. '}Abaixo, o autoteste: responda de cabeça e clique na pergunta para conferir.</p>
           <div class="row rt-cards-head">
@@ -528,7 +528,6 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
     if (next === tab || !RENDERERS[next]) return;
     tab = next;
     history.replaceState(null, '', topicHash(topic.id, tab));
-    window.dispatchEvent(new Event('estudoteca:location'));
     renderTabs();
     renderContent();
     // Quem já rolou além do cabeçalho continua vendo as abas no topo, com o conteúdo novo desde o começo.
@@ -560,7 +559,7 @@ export function renderTopic(view, { roadmap, catalog }, topic, initialTab) {
     else if (zoom === 'zoom-out') graph?.zoomBy(1 / 1.5);
     else if (zoom === 'fit') graph?.fitAll();
     else if (has('data-review')) reviewCards({ all: pick('data-review') === 'all' });
-    else if (has('data-study')) attachStudy().then(() => toast(`⚡ Resumo e ${topic.study.cards.length} flashcards de "${topic.title}" estão nos dias cansados.`, { type: 'ok', action: { label: 'Abrir', onClick: () => (location.hash = '#/cansado') } }));
+    else if (has('data-study')) attachStudy(loaded, topic).then(() => toast(`↻ O resumo e os ${topic.study.cards.length} flashcards de "${topic.title}" foram atualizados nos dias cansados.`, { type: 'ok', action: { label: 'Abrir', onClick: () => (location.hash = '#/cansado') } }));
     else if (has('data-notes-start'))
       ensureItem().then(() => {
         renderNotes();

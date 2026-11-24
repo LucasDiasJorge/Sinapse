@@ -135,7 +135,20 @@ export function gradeCard(card, grade, now = Date.now()) {
 
 export const decksOf = (item) => item.materials.filter((m) => m.kind === 'flashcards');
 
-/** Cartões vencidos de todos os itens ativos (ou de um item/baralho), em ordem de vencimento. */
+/** Cartões de um baralho atualizado com o progresso dos antigos de mesma pergunta: id, caixa, vencimento e revisão. */
+export function keepProgress(previous, next) {
+  const key = (card) => String(card.q || '').trim().toLowerCase();
+  const progress = new Map(previous.map((card) => [key(card), card]));
+  return next.map((card) => {
+    const old = progress.get(key(card));
+    return old ? { ...card, id: old.id, box: old.box, due: old.due, reviewedAt: old.reviewedAt } : card;
+  });
+}
+
+/**
+ * Cartões vencidos de todos os itens ativos (ou de um item/baralho). Os já revisados vêm antes dos novos, para a
+ * revisão não esperar atrás de centenas de cartões novos; em cada grupo, pela ordem de vencimento.
+ */
 export function dueCards(items, { now = Date.now(), itemId = '', deckId = '', all = false, tiredOnly = false } = {}) {
   const out = [];
   for (const item of items) {
@@ -145,7 +158,7 @@ export function dueCards(items, { now = Date.now(), itemId = '', deckId = '', al
       for (const card of deck.cards) if (all || isDue(card, now)) out.push({ itemId: item.id, deckId: deck.id, card });
     }
   }
-  return out.sort((a, b) => (a.card.due || 0) - (b.card.due || 0));
+  return out.sort((a, b) => Number(!a.card.reviewedAt) - Number(!b.card.reviewedAt) || (a.card.due || 0) - (b.card.due || 0));
 }
 
 export const reviewMinutes = (count) => Math.max(1, Math.round(count * 0.4));

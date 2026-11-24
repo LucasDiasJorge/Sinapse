@@ -2,6 +2,7 @@ import { uid, normalizeUrl, hostOf, isHttpUrl, clamp, uniqueStrings } from './ut
 import { DEFAULT_CATEGORIES, STATUSES, TYPES, FALLBACK_CATEGORY } from './taxonomy.js';
 import { DEFAULT_PROMPT_TEMPLATE } from './prompt.js';
 import { deleteFiles, clearFiles, fileIdsOfItem } from './files.js';
+import { newerPriority } from './insights.js';
 
 export const APP_ID = 'estudoteca';
 export const SCHEMA_VERSION = 1;
@@ -87,6 +88,8 @@ function normalizeFile(raw) {
 export const DEFAULT_SETTINGS = Object.freeze({
   aiProvider: 'claude',
   autoSend: true,
+  // Conteúdo novo recebe a nota da IA sozinho (background.js), se houver objetivo principal.
+  autoScore: true,
   maxPromptChars: 30000,
   promptTemplate: DEFAULT_PROMPT_TEMPLATE,
   focusMinutes: 25,
@@ -156,7 +159,6 @@ export function normalizeItem(raw = {}) {
   it.subcategories = uniqueStrings(it.subcategories).slice(0, 12);
   it.status = STATUS_IDS.has(it.status) ? it.status : 'todo';
   it.important = !!it.important;
-  it.triaged = !!it.triaged;
   const minutes = Number(it.estimatedMinutes);
   it.estimatedMinutes = Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : null;
   const progress = it.progress || {};
@@ -204,7 +206,14 @@ export function normalizeItem(raw = {}) {
     : null;
   const ai = it.aiPriority;
   it.aiPriority = ai && typeof ai === 'object' && Number.isFinite(Number(ai.score))
-    ? { score: clamp(Math.round(Number(ai.score)), 0, 10), reason: String(ai.reason || '').slice(0, 300), goal: String(ai.goal || '').slice(0, 2000), at: Number(ai.at) || Date.now() }
+    ? {
+        score: clamp(Math.round(Number(ai.score)), 0, 10),
+        reason: String(ai.reason || '').slice(0, 300),
+        goal: String(ai.goal || '').slice(0, 2000),
+        at: Number(ai.at) || Date.now(),
+        // 'roadmap': a nota que o conhecimento traz do roadmap, até a IA dar a dela.
+        ...(ai.source === 'roadmap' ? { source: 'roadmap' } : {}),
+      }
     : null;
   it.timeSpentSec = Math.max(0, Math.round(Number(it.timeSpentSec) || 0));
   it.openedAt = Number(it.openedAt) || null;
@@ -507,8 +516,8 @@ function mergeItems(local, incoming) {
     // O arquivo local já está no IndexedDB desta máquina; o de fora só entra se aqui não houver nenhum.
     file: local.file || incoming.file,
     notebook: newer.notebook?.url ? newer.notebook : older.notebook || newer.notebook,
-    // A nota da IA vale pela data em que foi dada, não pela última edição do item.
-    aiPriority: (incoming.aiPriority?.at || 0) > (local.aiPriority?.at || 0) ? incoming.aiPriority : local.aiPriority,
+    // A nota vale pela data em que foi dada, não pela última edição do item; a da IA vence a inicial do roadmap.
+    aiPriority: newerPriority(local.aiPriority, incoming.aiPriority),
     notes: mergeText(newer.notes, older.notes),
     summary: mergeText(newer.summary, older.summary),
     timeSpentSec: Math.max(local.timeSpentSec, incoming.timeSpentSec),

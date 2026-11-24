@@ -78,13 +78,14 @@ export function render(view) {
       <section class="panel">
         <h2>✨ IA (TL;DR)</h2>
         <div class="field">
-          <label for="s-goal">🎯 Objetivo principal (usado no "Priorizar com IA", que dá nota de 0 a 10 a cada conteúdo)</label>
+          <label for="s-goal">🎯 Objetivo principal (a IA dá a cada conteúdo uma nota de 0 a 10 segundo ele: no "Priorizar com IA" e nos conteúdos novos)</label>
           <textarea id="s-goal" rows="2" data-set="mainGoal" placeholder="Ex.: ser dev back-end .NET pleno em 6 meses, com foco em APIs, mensageria e testes"></textarea>
           <p class="small faint">Mudou o objetivo? As notas antigas deixam de pesar na prioridade até você priorizar de novo.</p>
         </div>
+        <label class="check"><input type="checkbox" data-set="autoScore" /> 🎯 Nota da IA ao adicionar: uns segundos depois de você salvar, a IA padrão recebe só os conteúdos novos (título, tipo, área, status e um trecho da descrição) numa aba em segundo plano, que fecha sozinha. Precisa do objetivo principal; os conteúdos salvos juntos vão num pedido só.</label>
         <div class="field-grid">
           <div class="field">
-            <label for="s-ai">IA padrão (cartões, triagem e seleção)</label>
+            <label for="s-ai">IA padrão (TL;DR, resumos, cartões e seleção)</label>
             <select id="s-ai" data-set="aiProvider"><option value="claude">Claude</option><option value="chatgpt">ChatGPT</option></select>
           </div>
           <div class="field">
@@ -198,7 +199,7 @@ export function render(view) {
 
   const drawShortcuts = async () => {
     const commands = await chrome.commands.getAll();
-    const labels = { _execute_action: 'Abrir o popup (salvar com opções)', 'quick-save': 'Salvar a aba atual direto', 'open-app': 'Abrir a tela principal' };
+    const labels = { _execute_action: 'Abrir o painel lateral (salvar com opções)', 'quick-save': 'Salvar a aba atual direto', 'open-app': 'Abrir a tela principal' };
     view.querySelector('#shortcuts').innerHTML = String(html`${commands.map((c) => html`<li><kbd>${c.shortcut || 'sem atalho'}</kbd> ${labels[c.name] || c.description}</li>`)}`);
   };
 

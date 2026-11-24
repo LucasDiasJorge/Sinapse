@@ -1,6 +1,5 @@
 import * as store from './store.js';
 import { applyTheme, html, installImageFallback } from '../lib/dom.js';
-import { needsTriage, isReviewDue } from '../lib/insights.js';
 import { dueCards } from '../lib/flashcards.js';
 import { debounce } from '../lib/util.js';
 import { initSelectionBar } from './highlight.js';
@@ -16,7 +15,6 @@ import * as itemView from './views/item.js';
 import * as graph from './views/graph.js';
 import * as roadmap from './views/roadmap.js';
 import * as projects from './views/projects.js';
-import * as triage from './views/triage.js';
 import * as settings from './views/settings.js';
 import * as tired from './views/tired.js';
 import * as flashcards from './views/flashcards.js';
@@ -35,7 +33,6 @@ const ROUTES = {
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
   github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
-  triagem: { render: triage.render, title: 'Triagem' },
   config: { render: settings.render, title: 'Configurações' },
 };
 
@@ -69,60 +66,20 @@ function route() {
   }
   const nav = config.nav || current.name;
   for (const a of document.querySelectorAll('.sidebar [data-route]')) a.classList.toggle('is-on', a.dataset.route === nav);
-  markSideLinks();
   const item = current.name === 'item' ? store.getItem(current.id) : null;
   document.title = item ? `${item.title} · Estudoteca` : `${config.title} · Estudoteca`;
 }
 
-/** Destaca o atalho ou a área da barra lateral que corresponde exatamente à biblioteca filtrada na tela. */
-function markSideLinks() {
-  const hash = location.hash;
-  for (const a of document.querySelectorAll('.side-link, .side-cat')) a.classList.toggle('is-on', a.getAttribute('href') === hash);
-}
-
 function setCount(id, value) {
   const el = document.getElementById(id);
-  if (!el) return;
-  el.textContent = value ? String(value) : '';
-  // Atalho sem nada para mostrar fica escondido: a barra lateral só aponta para o que tem conteúdo.
-  const shortcut = el.closest('.side-link');
-  if (shortcut) shortcut.hidden = !value;
+  if (el) el.textContent = value ? String(value) : '';
 }
 
 function renderSidebar() {
   const items = store.allItems();
-  const active = items.filter((i) => i.status !== 'discarded');
-  const now = Date.now();
-  setCount('nav-count-all', active.length);
-  setCount('nav-count-triage', items.filter(needsTriage).length);
+  setCount('nav-count-all', items.filter((i) => i.status !== 'discarded').length);
   setCount('nav-count-projects', store.allProjects().length);
-  setCount('nav-count-important', active.filter((i) => i.important && i.status !== 'done').length);
-  setCount('nav-count-doing', items.filter((i) => i.status === 'doing').length);
-  setCount('nav-count-review', items.filter((i) => isReviewDue(i, now)).length);
-  setCount('nav-count-topics', active.filter((i) => i.type === 'topic' && i.status !== 'done').length);
-  setCount('nav-count-tired', dueCards(items, { tiredOnly: true, now }).length);
-  const shortcuts = document.getElementById('side-shortcuts');
-  shortcuts.hidden = !shortcuts.querySelector('.side-link:not([hidden])');
-  const counts = new Map();
-  for (const it of active) counts.set(it.category, (counts.get(it.category) || 0) + 1);
-  const cats = store.state.meta.categories.filter((c) => counts.get(c.id)).sort((a, b) => counts.get(b.id) - counts.get(a.id));
-  document.getElementById('side-categories').innerHTML = cats.length
-    ? String(html`${cats.map((c) => html`<a class="side-cat" href="#/biblioteca?cat=${c.id}" title="${c.name}"><span class="dot" style="background:${c.color}"></span><span class="grow ellipsis">${c.icon} ${c.name}</span><em>${String(counts.get(c.id))}</em></a>`)}`)
-    : '<p class="small faint">As áreas aparecem aqui conforme você salva conteúdos.</p>';
-  markSideLinks();
-}
-
-function initSidebar() {
-  const areas = document.getElementById('side-areas');
-  try {
-    // Começa recolhida (menos coisa na tela); abrir uma vez já fica lembrado.
-    areas.open = localStorage.getItem('estudoteca.sidebar.areas') === '1';
-    areas.addEventListener('toggle', () => localStorage.setItem('estudoteca.sidebar.areas', areas.open ? '1' : '0'));
-  } catch {
-    // sem localStorage: a seção só não lembra se estava aberta
-  }
-  // A biblioteca reescreve o endereço (history.replaceState) ao filtrar, sem hashchange.
-  window.addEventListener('estudoteca:location', markSideLinks);
+  setCount('nav-count-tired', dueCards(items, { tiredOnly: true }).length);
 }
 
 /** Menus suspensos (<details class="menu">): fecham ao escolher uma opção, ao clicar fora e com Esc. */
@@ -195,7 +152,6 @@ async function init() {
   initSelectionBar();
   initFocusWidget();
   initFileDrop();
-  initSidebar();
   initMenus();
   initSyncButton();
   initBookLinks();

@@ -13,6 +13,7 @@ import {
   buildGraph,
   buildTopicItem,
   doneSubtopics,
+  layoutKey,
   nextSteps,
   phasesOf,
   progressOf,
@@ -25,7 +26,8 @@ import {
 } from '../../lib/roadmap.js';
 import { roadmapToMarkdown } from '../../lib/roadmap-markdown.js';
 import { installCommand, loadRoadmap, refreshRoadmap } from '../sync.js';
-import { renderTopic, stars, statusIcon, statusLabel, topicHash, trackChip } from './roadmap-topic.js';
+import { seedRoadmapScores } from '../roadmap-study.js';
+import { renderTopic, scoreBadge, stars, statusIcon, statusLabel, topicHash, trackChip } from './roadmap-topic.js';
 
 // Preferências da sessão: sobrevivem à troca de tela. last: o conhecimento aberto por último, para voltar a ele.
 const options = { mode: 'graph', track: '', level: '', last: null };
@@ -96,6 +98,8 @@ export function render(view) {
     } catch (error) {
       failure = error;
     }
+    // Os tópicos já na biblioteca recebem a nota do roadmap antes de a tela ler a biblioteca.
+    if (loaded) await seedRoadmapScores(loaded).catch((error) => console.warn('Estudoteca: nota do roadmap', error));
     busy = false;
     if (!alive) return;
     if (!loaded) return renderSetup(view, failure, start);
@@ -120,7 +124,7 @@ function renderRoadmap(view, { roadmap, catalog }) {
   const phases = phasesOf(roadmap);
   const tracks = new Map(roadmap.tracks.map((track) => [track.id, track]));
   const lastPhase = Math.max(...phases.values());
-  const positionsKey = `estudoteca.roadmap.${roadmap.id}.positions`;
+  const positionsKey = layoutKey(roadmap);
   const itemOf = (topic) => store.getItem(topicItemId(roadmap, topic.id));
   const open = (id) => (location.hash = topicHash(id));
 
@@ -164,7 +168,7 @@ function renderRoadmap(view, { roadmap, catalog }) {
         <p class="lead">${roadmap.subtitle}</p>
         <div class="markdown">${raw(renderMarkdown(unwrapText(roadmap.about)))}</div>
         <h3 class="section-title">Níveis de importância</h3>
-        <ul class="plain-list">${Object.values(LEVELS).reverse().map((level) => html`<li><span class="roadmap-stars">${level.stars}</span> <strong>${level.label}:</strong> ${level.hint}</li>`)}</ul>`,
+        <ul class="plain-list">${Object.values(LEVELS).reverse().map((level) => html`<li><span class="roadmap-stars">${level.stars}</span> <strong>${level.label}</strong> (nota ${String(level.scores[0])} a ${String(level.scores[1])}): ${level.hint}</li>`)}</ul>`,
     });
 
   // ---------- estrutura da tela ----------
@@ -255,7 +259,7 @@ function renderRoadmap(view, { roadmap, catalog }) {
     const blockers = blockerTitles(topic);
     peek.innerHTML = String(html`
       <button class="icon-btn graph-info-close" type="button" data-g="close" title="Fechar (Esc)">×</button>
-      <div class="row row-wrap">${trackChip(tracks.get(topic.track))} ${stars(topic)} <span class="badge">Etapa ${phases.get(topic.id)} de ${lastPhase}</span></div>
+      <div class="row row-wrap">${trackChip(tracks.get(topic.track))} ${stars(topic)} ${scoreBadge(topic)} <span class="badge">Etapa ${phases.get(topic.id)} de ${lastPhase}</span></div>
       <h3>${topic.title}</h3>
       <p class="small muted">${topic.summary}</p>
       ${blockers ? html`<p class="small">🔒 Estude antes: ${blockers}</p>` : ''}
@@ -318,7 +322,9 @@ function renderRoadmap(view, { roadmap, catalog }) {
         if (node !== tipNode) {
           tipNode = node;
           const topic = topicById(roadmap, node.id);
-          tip.textContent = topic ? `${topic.title} · ${LEVELS[topic.importance].label} · ${statusLabel(statuses.get(topic.id))} · subtópicos ${subProgress(topic)}` : node.label;
+          tip.textContent = topic
+            ? `${topic.title} · ${LEVELS[topic.importance].label}${Number.isInteger(topic.score) ? ` · nota ${topic.score}/10` : ''} · ${statusLabel(statuses.get(topic.id))} · subtópicos ${subProgress(topic)}`
+            : node.label;
         }
         tip.hidden = false;
         const left = x + 14 + tip.offsetWidth > wrap.clientWidth ? x - 14 - tip.offsetWidth : x + 14;
@@ -388,7 +394,7 @@ function renderRoadmap(view, { roadmap, catalog }) {
                 return html`<a class="roadmap-row is-${status}${selection === topic.id ? ' is-on' : ''}" href="${topicHash(topic.id)}" data-topic="${topic.id}" title="Abrir para estudar">
                   <span class="roadmap-status" title="${statusLabel(status)}">${statusIcon(status)}</span>
                   <span class="grow"><strong>${topic.title}</strong><span class="small muted">${topic.summary}</span>${blockers ? html`<span class="small faint">🔒 Estude antes: ${blockers}</span>` : ''}</span>
-                  ${topic.subtopics.length ? html`<span class="small muted" title="Subtópicos estudados">☑ ${subProgress(topic)}</span>` : ''} ${stars(topic)} ${trackChip(tracks.get(topic.track))}
+                  ${topic.subtopics.length ? html`<span class="small muted" title="Subtópicos estudados">☑ ${subProgress(topic)}</span>` : ''} ${scoreBadge(topic)} ${stars(topic)} ${trackChip(tracks.get(topic.track))}
                   <span class="roadmap-row-go" aria-hidden="true">›</span>
                 </a>`;
               })}

@@ -2,9 +2,12 @@ import { html } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { dueCards, decksOf, gradeCard, SESSION_SIZE, reviewMinutes, BOX_DAYS } from '../../lib/flashcards.js';
 import { MAX_BOX } from '../../lib/db.js';
+import { topicById, withPendingStudies } from '../../lib/roadmap.js';
 import { formatDate, formatMinutes, relativeTime } from '../../lib/util.js';
 import { updateMaterial } from '../materials.js';
 import { emptyState } from '../components.js';
+import { attachStudy } from '../roadmap-study.js';
+import { loadRoadmap } from '../sync.js';
 
 const GRADES = [
   { id: 'again', key: '1', label: 'Errei', hint: () => 'de novo em 10 min' },
@@ -22,11 +25,14 @@ export function render(view, route) {
   const deckId = route.params.get('deck') || '';
   // Sem item: revisão dos dias cansados, só baralhos marcados com ⚡.
   const scope = { itemId, deckId, tiredOnly: !itemId };
-  const back = itemId ? `#/item/${itemId}?tab=materials` : '#/cansado';
-  const item = itemId ? store.getItem(itemId) : null;
-  const deck = item && deckId ? decksOf(item).find((d) => d.id === deckId) : null;
-  const title = deck ? deck.title || 'Flashcards' : item ? item.title : 'Dias cansados';
-  const queue = dueCards(store.allItems(), { ...scope, all: route.params.get('all') === '1' }).slice(0, SESSION_SIZE);
+  // Conhecimento do roadmap ainda fora da biblioteca: a revisão foi aberta dos dias cansados, e a volta é para lá.
+  const back = itemId && store.getItem(itemId) ? `#/item/${itemId}?tab=materials` : '#/cansado';
+  let loaded = null;
+  // null até o roadmap carregar: os flashcards dele entram mesmo antes de o conhecimento ir para a biblioteca.
+  let queue = null;
+  let alive = true;
+  const items = () => (loaded ? withPendingStudies(loaded.roadmap, store.allItems()) : store.allItems());
+  const itemOf = (id) => items().find((it) => it.id === id) || null;
   const session = { index: 0, flipped: false, counts: { again: 0, hard: 0, good: 0 }, startedAt: Date.now(), requeued: new Set(), logged: false };
 
   const finish = () => {
@@ -37,8 +43,15 @@ export function render(view, route) {
   };
 
   const draw = () => {
+    if (!queue) {
+      view.innerHTML = '<div class="page review"><p class="muted">Carregando os cartões…</p></div>';
+      return;
+    }
+    const item = itemId ? itemOf(itemId) : null;
+    const deck = item && deckId ? decksOf(item).find((d) => d.id === deckId) : null;
+    const title = deck ? deck.title || 'Flashcards' : item ? item.title : 'Dias cansados';
     if (!queue.length) {
-      const next = nextDueAt(store.allItems(), scope);
+      const next = nextDueAt(items(), scope);
       view.innerHTML = String(html`
         <div class="page review">
           <a class="small" href="${back}">← Voltar</a>
@@ -46,7 +59,7 @@ export function render(view, route) {
             icon: '🃏',
             title: 'Nenhum cartão para revisar agora 🎉',
             text: next ? `O próximo vence ${relativeTime(next)} (${formatDate(next)}).` : 'Importe flashcards do Gemini Notebook ou peça à IA na aba 🧠 Materiais de um estudo.',
-            actions: dueCards(store.allItems(), { ...scope, all: true }).length
+            actions: dueCards(items(), { ...scope, all: true }).length
               ? html`<a class="btn" href="#/flashcards?${new URLSearchParams({ ...(itemId ? { item: itemId } : {}), ...(deckId ? { deck: deckId } : {}), all: '1' })}">Revisar mesmo assim</a>`
               : '',
           })}
@@ -56,7 +69,7 @@ export function render(view, route) {
     if (session.index >= queue.length) {
       finish();
       const { again, hard, good } = session.counts;
-      const more = dueCards(store.allItems(), scope).length;
+      const more = dueCards(items(), scope).length;
       view.innerHTML = String(html`
         <div class="page review">
           ${emptyState({
@@ -69,7 +82,7 @@ export function render(view, route) {
       return;
     }
     const entry = queue[session.index];
-    const source = store.getItem(entry.itemId);
+    const source = itemOf(entry.itemId);
     const sourceDeck = source && decksOf(source).find((d) => d.id === entry.deckId);
     const percent = Math.round((session.index / queue.length) * 100);
     view.innerHTML = String(html`
@@ -83,7 +96,7 @@ export function render(view, route) {
         </header>
         <div class="progress progress-lg"><span style="width:${String(percent)}%"></span></div>
         <div class="fc-card${session.flipped ? ' is-flipped' : ''}" data-fc="flip" tabindex="0">
-          <div class="fc-source small muted">${source ? html`<a href="#/item/${source.id}">${source.title}</a>` : ''}${sourceDeck?.title ? ` · ${sourceDeck.title}` : ''}</div>
+          <div class="fc-source small muted">${source ? html`<a href="${source.href || `#/item/${source.id}`}">${source.title}</a>` : ''}${sourceDeck?.title ? ` · ${sourceDeck.title}` : ''}</div>
           <div class="fc-q">${entry.card.q}</div>
           ${session.flipped ? html`<hr /><div class="fc-a">${entry.card.a}</div>` : html`<p class="faint small">Pense na resposta e clique no cartão (ou Espaço).</p>`}
         </div>
@@ -96,7 +109,7 @@ export function render(view, route) {
   };
 
   const grade = async (gradeId) => {
-    const entry = queue[session.index];
+    const entry = queue?.[session.index];
     if (!entry || !session.flipped) return;
     const graded = gradeCard(entry.card, gradeId);
     session.counts[gradeId]++;
@@ -108,6 +121,9 @@ export function render(view, route) {
     session.index++;
     session.flipped = false;
     draw();
+    // Cartão do roadmap ainda fora da biblioteca: o conhecimento vai para lá, onde o progresso fica guardado.
+    const source = itemOf(entry.itemId);
+    if (source?.pending) await attachStudy(loaded, topicById(loaded.roadmap, source.topicId));
     // Cada cartão tem o próprio reviewedAt para a mesclagem; revisar não conta como editar o item.
     await updateMaterial(entry.itemId, entry.deckId, (m) => ({ cards: m.cards.map((c) => (c.id === entry.card.id ? graded : c)) }), 'flashcards', { touch: false });
   };
@@ -128,7 +144,7 @@ export function render(view, route) {
     }
   };
   const onKey = (event) => {
-    if (document.getElementById('dialog').open || event.target.closest('input, textarea, select') || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!queue || document.getElementById('dialog').open || event.target.closest('input, textarea, select') || event.ctrlKey || event.metaKey || event.altKey) return;
     if ((event.key === ' ' || event.key === 'Enter') && !session.flipped && session.index < queue.length) {
       event.preventDefault();
       session.flipped = true;
@@ -142,9 +158,18 @@ export function render(view, route) {
     }
   };
   draw();
+  loadRoadmap()
+    .catch(() => null)
+    .then((result) => {
+      if (!alive) return;
+      loaded = result;
+      queue = dueCards(items(), { ...scope, all: route.params.get('all') === '1' }).slice(0, SESSION_SIZE);
+      draw();
+    });
   view.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
   return () => {
+    alive = false;
     finish();
     view.removeEventListener('click', onClick);
     document.removeEventListener('keydown', onKey);

@@ -19,12 +19,13 @@ export function statusBadge(status) {
 export const progressBar = (percent) =>
   percent > 0 ? html`<div class="progress" title="${Math.round(percent)}% concluído"><span style="width:${Math.min(100, Math.round(percent))}%"></span></div>` : '';
 
-/** Selo 🎯 com a nota da IA; apagado quando a nota foi dada para outro objetivo. */
+/** Selo 🎯 com a nota da IA (ou a do roadmap, nos tópicos que vieram dele); apagado quando a nota foi dada para outro objetivo. */
 export function aiBadge(item) {
   const ai = item.aiPriority;
   if (!ai) return '';
   const current = aiScore(item, store.settings()) != null;
-  const title = `Prioridade da IA: ${ai.score}/10${ai.reason ? ` · ${ai.reason}` : ''}${current ? '' : ' (dada para outro objetivo: priorize de novo)'}`;
+  const origin = ai.source === 'roadmap' ? `Importância no ${ai.goal}` : 'Prioridade da IA';
+  const title = `${origin}: ${ai.score}/10${ai.reason ? ` · ${ai.reason}` : ''}${current ? '' : ' (dada para outro objetivo: priorize de novo)'}`;
   return html`<span class="badge badge-ai${current ? '' : ' is-stale'}" title="${title}">🎯 ${String(ai.score)}</span>`;
 }
 

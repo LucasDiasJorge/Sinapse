@@ -14,16 +14,19 @@
     "favicon",
     "clipboardWrite",
     "notifications",
-    "nativeMessaging"
+    "nativeMessaging",
+    "sidePanel"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
+  "side_panel": {
+    "default_path": "panel/panel.html"
+  },
   "action": {
     "default_title": "Estudoteca: salvar esta página",
-    "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -40,11 +43,11 @@
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+E" },
-      "description": "Abrir o popup da Estudoteca"
+      "description": "Abrir o painel lateral da Estudoteca"
     },
     "quick-save": {
       "suggested_key": { "default": "Alt+Shift+S" },
-      "description": "Salvar a aba atual sem abrir o popup"
+      "description": "Salvar a aba atual sem abrir o painel"
     },
     "open-app": {
       "suggested_key": { "default": "Alt+Shift+O" },

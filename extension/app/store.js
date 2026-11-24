@@ -132,14 +132,14 @@ export async function updateItem(id, patch, origin = '', { touch = true } = {}) 
   return latest || next;
 }
 
-/** Aplica patches[id] em vários itens com uma gravação e um aviso só (ex.: notas da IA para a biblioteca inteira). */
-export async function updateItems(patches, origin = '') {
+/** Aplica patches[id] em vários itens com uma gravação e um aviso só (ex.: notas da IA para a biblioteca inteira). touch: como em updateItem. */
+export async function updateItems(patches, origin = '', { touch = true } = {}) {
   const now = Date.now();
   const changed = [];
   for (const [id, patch] of Object.entries(patches)) {
     const current = state.items.get(id);
     if (!current) continue;
-    const next = db.normalizeItem({ ...current, ...patch, updatedAt: now });
+    const next = db.normalizeItem({ ...current, ...patch, updatedAt: touch ? now : current.updatedAt });
     state.items.set(id, next);
     changed.push(next);
   }
@@ -225,7 +225,7 @@ export const toggleStatus = (id, status, origin = '') =>
 
 export const resetProgress = (id, origin = '') => updateItem(id, (cur) => withProgressReset(cur, state.meta.settings), origin);
 
-export const toggleImportant = (id, origin = '') => updateItem(id, (cur) => ({ important: !cur.important, triaged: true }), origin);
+export const toggleImportant = (id, origin = '') => updateItem(id, (cur) => ({ important: !cur.important }), origin);
 
 export const markReviewed = (id) => updateItem(id, (cur) => ({ review: nextReview(cur, state.meta.settings) }));
 

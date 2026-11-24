@@ -80,7 +80,6 @@ function writeFilters(f) {
   if (f.layout !== 'grid') params.set('layout', f.layout);
   const qs = params.toString();
   history.replaceState(null, '', `#/biblioteca${qs ? `?${qs}` : ''}`);
-  window.dispatchEvent(new Event('estudoteca:location'));
 }
 
 /** Filtra por tudo menos o status (para contar cada pílula) e depois pelo status escolhido. */
@@ -372,10 +371,10 @@ export function render(view, route) {
     } else if (action === 'reset') {
       await resetProgressWithFeedback(ids);
     } else if (action === 'important') {
-      for (const id of ids) await store.updateItem(id, { important: true, triaged: true });
+      for (const id of ids) await store.updateItem(id, { important: true });
       toast(`${ids.length} item(ns) marcado(s) como importante.`, { type: 'ok' });
     } else if (action === 'tired') {
-      for (const id of ids) await store.updateItem(id, { tired: true, triaged: true }, 'tired');
+      for (const id of ids) await store.updateItem(id, { tired: true }, 'tired');
       toast(`⚡ ${ids.length} item(ns) associado(s) aos dias cansados.`, { type: 'ok', action: { label: 'Ver', onClick: () => (location.hash = '#/cansado') } });
     } else if (action === 'project') {
       const name = await promptDialog({ title: 'Criar projeto', label: 'Nome do projeto', placeholder: 'Ex.: API de tarefas com Clean Architecture', okLabel: 'Criar' });

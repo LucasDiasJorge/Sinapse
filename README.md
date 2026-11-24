@@ -1,6 +1,6 @@
 # Estudoteca
 
-Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, triagem rápida, timer de foco, revisões espaçadas, projetos para o GitHub e o [Roadmap Dev Sênior](#-roadmap-dev-sênior), um plano de estudo em grafo. Os dados podem morar no workspace e ir para o Git por um botão: veja [Dados no workspace e Git](#-dados-no-workspace-e-git).
+Extensão do Chrome para organizar estudos de computação: salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, timer de foco, revisões espaçadas, nota de prioridade da IA (0 a 10) para cada conteúdo novo, projetos para o GitHub e o [Roadmap Dev Sênior](#-roadmap-dev-sênior), um plano de estudo em grafo. Os dados podem morar no workspace e ir para o Git por um botão: veja [Dados no workspace e Git](#-dados-no-workspace-e-git).
 
 A extensão não tem build nem dependências: é carregar a pasta e usar. Só a ligação com o workspace pede um passo a mais, o host local.
 
@@ -22,22 +22,22 @@ O Chrome mostra o aviso "Ler e alterar todos os dados nos sites" porque a extens
 
 | Como | O que acontece |
 |---|---|
-| Ícone da extensão (popup) | Mostra título, tipo, área sugerida e subcategorias, todos editáveis. Escolha o status, marque **Importante**, escreva uma nota rápida e salve. Se a página já está salva, o popup mostra o item e deixa trocar o status |
-| Ícone da extensão num **PDF aberto no Chrome** (do computador ou da web) | **📥 Salvar e abrir na Estudoteca** guarda uma cópia do arquivo e abre o estudo (título, autor e páginas vêm do PDF). Também vale para vídeos e áudios do computador. Num PDF da web, **Salvar só o link** não guarda o arquivo; dá para guardá-lo depois pelo mesmo popup |
-| **Salvar todas** (rodapé do popup) | Salva todas as abas com conteúdo da janela, sem duplicar. Marque **Fechar as abas salvas** para limpar a janela; a Estudoteca fica aberta no lugar |
+| Ícone da extensão (painel lateral) | Abre o painel à direita, como o Gemini no Chrome, e ele acompanha a aba ativa: ao trocar de aba ou de página, ele se refaz. Mostra a página num cartão (miniatura, site, tipo e título editável), a área sugerida e as subcategorias, o status, **★ Importante**, o tempo estimado e uma nota rápida. **Salvar na biblioteca** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) deixa o painel aberto, já com a página "na biblioteca": status, importante e a **🎯 nota da IA**, que aparece ali mesmo quando chega. Embaixo ficam **✨ Resumir com Claude/ChatGPT**, **Salvar todas as abas** e os **Salvos recentemente** |
+| Ícone da extensão num **PDF aberto no Chrome** (do computador ou da web) | **📥 Salvar e abrir na Estudoteca** guarda uma cópia do arquivo e abre o estudo (título, autor e páginas vêm do PDF). Também vale para vídeos e áudios do computador. Num PDF da web, **Salvar só o link** não guarda o arquivo; dá para guardá-lo depois pelo mesmo painel |
+| **Salvar todas** (no painel) | Salva todas as abas com conteúdo da janela, sem duplicar. Marque **Fechar as abas salvas** para limpar a janela; a Estudoteca fica aberta no lugar. **Ver na biblioteca** mostra o que acabou de entrar, dos mais recentes para os mais antigos |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salva a aba atual direto; o ícone mostra ✓ (salvo), = (já existia) ou ✕ (página não suportada). Num PDF, vídeo ou áudio do computador, abre a Estudoteca e salva o arquivo |
 | Botão direito | **Salvar página**, **Salvar link** (sem abrir), **Salvar seleção como destaque** e **Anotar "texto" como tópico para estudar** |
 | **＋ Adicionar** (tela principal) | Três abas: **Links** (vários, um por linha), **Arquivos** (PDFs, vídeos e áudios do computador) e **Tópico para pesquisar** |
 | Arrastar arquivos | Solte PDFs, vídeos ou áudios em qualquer lugar da tela principal |
-| Campo 💡 do popup | Anota um tópico rápido; se a página aberta já estiver salva, o tópico fica ligado a ela |
+| Campo 💡 no pé do painel | Anota um tópico rápido; se a página aberta já estiver salva, o tópico fica ligado a ela |
 
-Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Blocos de código são lidos da página com as quebras de linha e a linguagem (`rust`, `python`…), sem os botões de copiar. Vídeos de playlist podem ser salvos como **curso** (opção no popup). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast/áudio e livro. Arquivos e tópicos têm tipo próprio: PDFs com 50 páginas ou mais viram **livro**, os menores viram **paper**.
+Ao salvar, a extensão guarda o texto principal do artigo (modo leitura, com o Mozilla Readability) ou, para vídeos do YouTube, a transcrição. Blocos de código são lidos da página com as quebras de linha e a linguagem (`rust`, `python`…), sem os botões de copiar. Vídeos de playlist podem ser salvos como **curso** (opção no painel). Os tipos são detectados pela URL: vídeo, artigo, curso (Udemy, Coursera, Alura, Rocketseat, DIO, freeCodeCamp, playlists…), documentação, repositório, paper/PDF, podcast/áudio e livro. Arquivos e tópicos têm tipo próprio: PDFs com 50 páginas ou mais viram **livro**, os menores viram **paper**.
 
 Conversas do **ChatGPT**, **Claude** e **Gemini** (abas de IA) não passam pelo Readability: a Estudoteca lê todos os turnos, e a 📖 Leitura mostra cada prompt (🧑 Você, em destaque) seguido da resposta, com os blocos de código formatados. Em conversas salvas antes desta versão, ou salvas só pelo link, use **↻ Atualizar** na Leitura: a extensão mostra por alguns segundos a aba da conversa (uma já aberta ou uma nova, com o seu login), rola do início ao fim para ler os turnos que o site só desenha quando aparecem na tela (o Claude faz isso) e volta para a Estudoteca.
 
 ### Tópicos para pesquisar (sem fonte)
 
-Para o "devo estudar X" que aparece numa conversa, palestra ou leitura, antes de você ter uma fonte. O tópico entra já classificado (área e subcategorias), aparece no painel em **💡 Tópicos para pesquisar** e no atalho da barra lateral. Ao abrir:
+Para o "devo estudar X" que aparece numa conversa, palestra ou leitura, antes de você ter uma fonte. O tópico entra já classificado (área e subcategorias), aparece no painel em **💡 Tópicos para pesquisar** e na Biblioteca, em **⚙ Filtros → 💡 Tópico para pesquisar**. Ao abrir:
 
 - **✨ Explicar e sugerir fontes**: a IA explica o essencial e propõe pré-requisitos, roteiro, fontes, termos de busca e um mini-projeto.
 - **📓 Descobrir fontes no Gemini Notebook** e buscas prontas no Google, YouTube, GitHub, Google Acadêmico e MDN.
@@ -59,9 +59,8 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 - **Área principal e subcategorias.** São 16 áreas de computação (Algoritmos, Linguagens, Web, Mobile, Engenharia de Software, Arquitetura & System Design, Banco de Dados, IA & ML, Dados & Analytics, DevOps & Cloud, Sistemas & Redes, Segurança, Ferramentas, Carreira, Games, Outros), cada uma com subcategorias e palavras-chave. O título pesa mais que a URL, a descrição e o texto. Ao corrigir a área de um item, a fonte (canal do YouTube, autor ou site) passa a puxar aquela área nos próximos salvamentos.
 - **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em **✓ Estudado** volta para A estudar; no topo do estudo, **Marcar como descartável** e **Tirar dos descartáveis** ficam no menu **⋯**. Descartáveis somem das listas, mas continuam salvos.
 - **↺ Reiniciar progresso.** No menu **⋯** do topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
-- **Triagem** (<kbd>I</kbd> importante, <kbd>L</kbd> depois, <kbd>Enter</kbd> estudar agora, <kbd>D</kbd> descartável, <kbd>→</kbd> pular): um item por vez, para processar o que você salvou sem pensar muito.
 - **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>) e status em botões com a contagem de cada um (Ativos, A estudar, Estudando, Estudados, Descartáveis, Todos). **⚙ Filtros** abre tipo, área, subcategoria e os filtros especiais (importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos); cada filtro ativo vira um chip com ×, e **Limpar tudo** volta ao começo. Ordenação por prioridade ou por nota da IA e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
-- **Barra lateral.** Os atalhos (★ Importantes, ◐ Estudando, 🔁 Para revisar, 💡 Tópicos) só aparecem quando têm algo; **Áreas** começa recolhida e lembra como você a deixou; o foco em andamento e as **Configurações** ficam fixos no rodapé.
+- **Barra lateral.** Só a navegação principal (Painel, Biblioteca, Dias cansados, Grafo, Roadmap e Projetos, com os contadores); o foco em andamento, **🔄 Sincronizar** e as **Configurações** ficam fixos no rodapé. Importantes, estudando, revisões, tópicos e áreas ficam nos filtros da **Biblioteca**.
 
 ### Estudar na tela principal
 
@@ -76,11 +75,12 @@ Cada item abre com o conteúdo à esquerda e o painel de estudo à direita. No t
 | 💡 Tópico | Pesquisa e fontes de um tópico sem fonte |
 | 🌐 Página original | O site, ou o PDF no visualizador do Chrome, dentro da Estudoteca: para docs, papers e páginas que o modo leitura não pega |
 | 🎓 Curso | Aulas e módulos com checklist (cole o sumário do curso), progresso e **Continuar no site** |
+| ✨ TL;DR | A resposta da IA colada no **Resumo IA**, em tela cheia, com a seção TL;DR em destaque. Só aparece quando o Resumo IA tem texto (veja [Aba TL;DR](#aba-tldr)) |
 
 No painel lateral:
 
 - **Notas** em Markdown, com prévia. ⏱ insere o tempo atual do vídeo como `[12:34]`, que vira um botão que pula o vídeo; `[[ ]]` liga a outro estudo e aparece no grafo.
-- **Resumo IA**: cole aqui a resposta do TL;DR para revisar depois. Marque **⚡ Usar este resumo nos dias cansados** para ele aparecer lá.
+- **Resumo IA**: cole aqui a resposta do TL;DR para revisar depois. Marque **⚡ Usar este resumo nos dias cansados** para ele aparecer lá. A resposta colada também vira a aba **✨ TL;DR** do conteúdo, ao lado da Leitura (veja [Aba TL;DR](#aba-tldr)).
 - **Materiais**: flashcards, resumos, vídeos e áudios curtos do item (veja [Gemini Notebook e materiais](#gemini-notebook-e-materiais)).
 - **Destaques**: selecione um trecho do texto ou da transcrição para **Destacar**, **Citar nas notas** (com o tempo do vídeo ou a página do PDF) ou **Explicar com IA**.
 - **Detalhes**: título, tipo, área, subcategorias, tempo estimado, conexões, projetos, revisão e exclusão.
@@ -93,6 +93,14 @@ O prompt também vai para a área de transferência: se o site da IA mudar e a i
 
 Num tópico sem fonte, o TL;DR vira um pedido de orientação (o que é, roteiro de estudo e por onde começar). Em livros, a Estudoteca pergunta antes o intervalo de páginas.
 
+#### Aba TL;DR
+
+Ao colar a resposta na aba **Resumo IA**, o conteúdo ganha a aba **✨ TL;DR**, ao lado de **📖 Leitura**, **🌐 Página original** e dos outros modos. Ela mostra a resposta inteira em tela cheia, com a mesma fonte e a mesma largura da leitura (**A−**/**A+** valem para as duas). A seção **TL;DR** (`## 1. TL;DR`, `**1. TL;DR**`, `TL;DR: …` e variações) fica em destaque, no lugar onde a IA a escreveu.
+
+- O conteúdo continua abrindo no modo de sempre (leitura, vídeo, PDF…); a aba TL;DR é uma tela a mais.
+- Ela acompanha o que você edita no Resumo IA, sem perder a rolagem, e some se o Resumo IA ficar vazio. Um resumo sem seção "TL;DR" (texto livre) também abre na aba, só que sem destaque.
+- Os tempos `[12:34]` viram botões que levam ao vídeo naquele momento. **📋 Copiar** copia a resposta em Markdown, e **✎ Editar** abre o Resumo IA no painel lateral.
+
 ### 🎯 Priorizar com IA
 
 O botão **🎯 Priorizar com IA** (no Painel e na Biblioteca) envia a lista de todos os conteúdos, exceto os descartáveis, para o Claude ou o ChatGPT. A IA dá a cada um uma nota de **0 a 10** segundo o seu **objetivo principal**, com um motivo curto.
@@ -102,6 +110,10 @@ O botão **🎯 Priorizar com IA** (no Painel e na Biblioteca) envia a lista de 
 3. A Estudoteca lê a resposta sozinha na aba da IA e aplica as notas quando a IA termina de escrever. Se a leitura falhar (site mudou, aba fechada, mais de 10 minutos), use **📋 Colar a resposta** no aviso e cole o bloco JSON.
 
 A nota aparece como **🎯 8** nos cartões e no topo do estudo (passe o mouse para ver o motivo), na aba **Detalhes** e na ordenação **🎯 Nota da IA** da Biblioteca. Ela também pesa na prioridade de **Próximos passos**: 5 é neutro, 10 soma tanto quanto um estudo em andamento e 0 tira o mesmo tanto. Ao mudar o objetivo, as notas antigas ficam apagadas e deixam de pesar até você priorizar de novo. No backup, cada item fica com a nota mais recente.
+
+**Nota ao adicionar.** Com **🎯 Nota da IA ao adicionar** ligada (padrão, em **Configurações → IA**) e um objetivo principal definido, o conteúdo novo ganha a nota sozinho, por qualquer caminho (painel lateral, menu do botão direito, atalho, **＋ Adicionar**, **Salvar todas**). Uns segundos depois do salvamento, a Estudoteca abre a IA padrão numa aba em segundo plano, manda o mesmo pedido do Priorizar com IA só com os conteúdos das últimas 24 horas que ainda não têm nota, lê a resposta e fecha a aba. O que você salva junto vai num pedido só, e cada pedido abre uma conversa nova na sua conta da IA. A nota não conta como edição na sincronização. Se a IA não responder (sem login, sem internet, aba fechada, site mudou), aparece um aviso do sistema e a nota automática pausa por 10 minutos; depois, volta no próximo salvamento. Os conteúdos com mais de 24 horas ficam para o **🎯 Priorizar com IA**.
+
+**Conhecimentos do roadmap.** Cada conhecimento do [Roadmap Dev Sênior](#-roadmap-dev-sênior) tem uma nota de importância de 0 a 10, com o motivo. Quando ele vai para a biblioteca, leva essa nota como 🎯 (passe o mouse no selo: ele diz que a nota veio do roadmap). Ela vale para qualquer objetivo até o **🎯 Priorizar com IA** dar a dele, e a nota dada pela IA nunca é trocada pela do roadmap, nem na sincronização entre máquinas.
 
 Com muitos conteúdos (algumas centenas), a resposta pode ser cortada pela IA: o aviso final diz quantos receberam nota, e os demais mantêm a nota anterior.
 
@@ -121,16 +133,17 @@ Formatos de flashcards aceitos: CSV com vírgula, ponto e vírgula ou tabulaçã
 
 A página **⚡ Dias cansados** junta o que dá para fazer em até 15 minutos:
 
-- **🃏 Flashcards** vencidos dos baralhos marcados com ⚡, com revisão espaçada (Leitner): <kbd>Espaço</kbd> mostra a resposta; <kbd>1</kbd> **Errei** (volta em 10 min, e de novo no fim da sessão), <kbd>2</kbd> **Difícil** (amanhã), <kbd>3</kbd> **Acertei** (1, 3, 7, 14, 30 e 60 dias). O tempo da sessão conta como estudo.
+- **🃏 Flashcards** vencidos dos baralhos marcados com ⚡, com revisão espaçada (Leitner): <kbd>Espaço</kbd> mostra a resposta; <kbd>1</kbd> **Errei** (volta em 10 min, e de novo no fim da sessão), <kbd>2</kbd> **Difícil** (amanhã), <kbd>3</kbd> **Acertei** (1, 3, 7, 14, 30 e 60 dias). A sessão tem até 20 cartões, e os que você já revisou vêm antes dos novos. O tempo da sessão conta como estudo.
 - **🎬 Vídeos e áudios curtos** e **📝 Resumos rápidos** marcados com ⚡, os não vistos primeiro.
+- **🧭 Do roadmap**: o resumo de 5 minutos e os flashcards de cada conhecimento do [Roadmap Dev Sênior](#-roadmap-dev-sênior) entram nas listas acima mesmo antes de o conhecimento ir para a biblioteca, depois do que já está nela e na ordem de estudo. Ler o resumo ou revisar um cartão leva o conhecimento para a biblioteca, como **A estudar**: é lá que o "visto" e o progresso dos cartões ficam guardados. Conhecimento descartado sai daqui.
 - **⚡ Conteúdos rápidos**: o que você associou e os itens de até 15 minutos ainda não estudados.
 - **🎲 Escolher por mim**, para quando nem decidir dá.
 
-Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na ação em lote da biblioteca, em cada material e no Resumo IA. O contador da barra lateral mostra os cartões vencidos.
+Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na ação em lote da biblioteca, em cada material e no Resumo IA. Cada lista mostra as 6 primeiras linhas e recolhe o resto em **Mais N**. O contador da barra lateral mostra os cartões vencidos dos baralhos que já estão na biblioteca; os cartões novos do roadmap ficam fora dele.
 
 ### Painel, foco e revisões
 
-- **Painel**: feito para começar rápido, com pouca coisa na tela. No topo fica o próximo passo em destaque (o estudo em andamento aberto por último ou, sem nada em andamento, a melhor sugestão), com **▶ Continuar** e **⏱ Foco** num clique. Abaixo vem **Para hoje**: até 5 itens numa lista só (revisões vencidas, o que já está em andamento, com aviso dos parados há 7 dias, e as melhores sugestões); a linha inteira abre o estudo. Depois, uma linha de pendências leva à tela que resolve cada uma (triagem, revisões, estudos demais em paralelo, flashcards, tópicos e esquecidos). **🎯 Prioridades** (objetivo principal, **🎯 Priorizar com IA** e Foco do momento, em que até 3 áreas sobem na prioridade) e **📊 Mapa por área** ficam recolhidos, com um resumo no título, e lembram se você os abriu.
+- **Painel**: feito para começar rápido, com pouca coisa na tela. No topo fica o próximo passo em destaque (o estudo em andamento aberto por último ou, sem nada em andamento, a melhor sugestão), com **▶ Continuar** e **⏱ Foco** num clique. Abaixo vem **Para hoje**: até 5 itens numa lista só (revisões vencidas, o que já está em andamento, com aviso dos parados há 7 dias, e as melhores sugestões); a linha inteira abre o estudo. Depois, uma linha de pendências leva à tela que resolve cada uma (revisões, estudos demais em paralelo, flashcards, tópicos e esquecidos). **🎯 Prioridades** (objetivo principal, **🎯 Priorizar com IA** e Foco do momento, em que até 3 áreas sobem na prioridade) e **📊 Mapa por área** ficam recolhidos, com um resumo no título, e lembram se você os abriu.
 - **⏱ Foco**: sessões de 25 min (configurável) com pausa; o tempo focado vai para o item e para o histórico da semana.
 - **Revisões espaçadas**: ao marcar como estudado, a revisão é agendada para 3, 7, 21 e 60 dias (configurável).
 
@@ -141,17 +154,18 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
 
 ### 🧭 Roadmap Dev Sênior
 
-Em **Roadmap** fica um plano de estudo com 32 conhecimentos em 8 trilhas e cerca de 320 subtópicos, montado a partir das tasks de `docs/tasks` e do que o mercado cobra de um dev sênior que escreve código à mão e decide arquitetura sem depender de IA. **⋯ → Sobre este roadmap** mostra de onde a lista vem. O conteúdo vem da pasta de dados do workspace (precisa do host local na primeira abertura; depois a última leitura fica guardada).
+Em **Roadmap** fica um plano de estudo com 42 conhecimentos em 8 trilhas e 7 etapas e cerca de 420 subtópicos, montado a partir das tasks de `docs/tasks` e do que o mercado cobra de um dev sênior que escreve código à mão e decide arquitetura sem depender de IA. **⋯ → Sobre este roadmap** mostra de onde a lista vem. O conteúdo vem da pasta de dados do workspace (precisa do host local na primeira abertura; depois a última leitura fica guardada).
 
-- **🕸️ Grafo**: os conhecimentos da esquerda para a direita, na ordem de estudo. O tamanho do nó é a importância (★★★ essencial, com anel; ★★ importante; ★ diferencial), a cor é a trilha, a seta sai do que se estuda antes e a linha discreta liga assuntos relacionados. Clicar num nó destaca de onde ele vem e o que ele libera e mostra um cartão com o resumo; **📖 Abrir para estudar**, <kbd>Enter</kbd> ou duplo clique no nó abre a tela de estudo. Dá para arrastar os nós (o desenho fica salvo neste navegador) e **↻** volta ao layout original.
+- **🕸️ Grafo**: os conhecimentos da esquerda para a direita, na ordem de estudo. O tamanho do nó é a importância (★★★ essencial, com anel; ★★ importante; ★ diferencial), a cor é a trilha, a seta sai do que se estuda antes e a linha discreta liga assuntos relacionados. Clicar num nó destaca de onde ele vem e o que ele libera e mostra um cartão com o resumo; **📖 Abrir para estudar**, <kbd>Enter</kbd> ou duplo clique no nó abre a tela de estudo. Dá para arrastar os nós (o desenho fica salvo neste navegador) e **↻** volta ao layout original. Quando o roadmap ganha ou perde conhecimentos, ou um pré-requisito muda, o grafo recomeça do desenho em camadas, para os nós novos não caírem fora do lugar.
 - **📋 Trilha**: a mesma ordem em lista, etapa por etapa, com o que ainda está travado por pré-requisito (🔒) e quantos subtópicos de cada conhecimento já foram estudados. Clicar num conhecimento abre a tela de estudo dele.
+- **🎯 Nota de importância**: cada conhecimento tem uma nota de 0 a 10, com o motivo, dentro da faixa do seu nível (★★★ de 8 a 10, ★★ de 5 a 7, ★ de 2 a 4). Ela aparece como **🎯 9** na trilha, no cartão do grafo e no topo da tela de estudo, e desempata a ordem de estudo dentro da mesma etapa e do mesmo nível. **⋯ → Sobre este roadmap** explica como as notas foram dadas.
 - **Tela de estudo**: cada conhecimento abre em tela inteira, com endereço próprio (`#/roadmap/<conhecimento>`). No topo ficam o status, o conhecimento anterior e o próximo na ordem de estudo e o aviso do que convém estudar antes. **📝 Anotações** abre as suas notas ao lado do conteúdo, em qualquer aba; elas são as notas do tópico na biblioteca. <kbd>Esc</kbd> volta ao roadmap, no ponto de onde você saiu. O conteúdo fica em cinco abas:
   - **🧭 Visão geral**: o plano de estudo (ler o artigo, praticar os subtópicos, revisar e aprofundar), o briefing, as conexões com outros conhecimentos e onde o assunto aparece nas suas tasks.
   - **📝 Artigo**: um artigo próprio (de 10 a 12 minutos de leitura nos essenciais e de 6 a 8 nos demais), escrito por IA a partir de trechos dos livros de `books/`, em coluna de leitura e com o índice das seções ao lado. Cada citação abre o PDF na página citada, para conferir na fonte, e a seção "O que os livros do workspace não cobrem" diz o que precisa vir de outras referências.
   - **☑ Subtópicos**: cerca de 10 por conhecimento, em três níveis (intermediário, avançado e especialista). Cada um diz o que estudar, traz uma **prova de domínio** (um exercício feito à mão) e aponta os capítulos dos livros que tratam do assunto. Marcar a caixa registra o progresso. **🕸️ Ver no grafo** desenha os subtópicos, uma coluna por nível: clique num nó para ir ao subtópico e dê duplo clique para marcá-lo.
-  - **⚡ Revisão**: o resumo de 5 minutos e de 12 a 16 flashcards. **🃏 Revisar** abre a revisão espaçada só deste conhecimento, e o **autoteste** lista as perguntas para responder de cabeça e conferir. O resumo e os flashcards entram em **Dias cansados** quando o conhecimento vai para a biblioteca; num tópico que já existia, use **⚡ Levar para dias cansados**. Quando o arquivo do estudo muda, o botão vira **↻ Atualizar dias cansados** e a atualização mantém o progresso dos cartões.
+  - **⚡ Revisão**: o resumo de 5 minutos e de 12 a 16 flashcards. **🃏 Revisar** abre a revisão espaçada só deste conhecimento, e o **autoteste** lista as perguntas para responder de cabeça e conferir. O resumo e os flashcards de todos os conhecimentos aparecem em **Dias cansados** (veja [Para dias cansados](#-para-dias-cansados)). Quando o arquivo do estudo muda depois que o conhecimento foi para a biblioteca, a aba mostra **↻ Atualizar dias cansados**, e a atualização mantém o progresso dos cartões.
   - **📚 Livros e referências**: os PDFs da pasta `books/` do workspace com os capítulos relevantes (clicar num capítulo abre o PDF no Chrome, na página do capítulo; **📥 Biblioteca** copia o PDF para a Estudoteca, para ler com destaques, notas, progresso e texto pesquisável, já ligado ao conhecimento), os livros de referência que não estão no workspace, pelo menos 4 artigos, cursos em inglês e em português e as fontes primárias (documentação oficial, especificação ou palestra de referência). **＋ Biblioteca** salva o material como estudo ligado ao conhecimento.
-- **Progresso**: escolher **A estudar**, **Estudando** ou **Estudado**, ou marcar um subtópico, leva o conhecimento para a biblioteca como tópico (id fixo, igual em todas as máquinas), com os subtópicos como aulas e as conexões, referências e livros nas notas. É nesse tópico que ficam as suas anotações, fontes e flashcards; o roadmap só lê o status e as aulas dele. O percentual pesa a importância e **Próximos passos** mostra o que está em andamento e o que já foi liberado pelos pré-requisitos.
+- **Progresso**: escolher **A estudar**, **Estudando** ou **Estudado**, ou marcar um subtópico, leva o conhecimento para a biblioteca como tópico (id fixo, igual em todas as máquinas), com os subtópicos como aulas e as conexões, referências e livros nas notas. É nesse tópico que ficam as suas anotações, fontes e flashcards; o roadmap só lê o status e as aulas dele. O tópico nasce com a nota de importância do conhecimento (os que já estavam na biblioteca recebem a nota ao abrir o Roadmap, sem contar como edição). O percentual pesa a importância e **Próximos passos** mostra o que está em andamento e o que já foi liberado pelos pré-requisitos.
 - **⋯**: **Recarregar do workspace** relê os arquivos do roadmap (depois de editar à mão, sem precisar de commit), **Levar tudo para a biblioteca** cria os tópicos que faltam e **Baixar em Markdown** gera o mesmo arquivo de [`docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md`](../../docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md).
 
 O roadmap é dado, não código: fica em [`docs/estudoteca/`](../../docs/estudoteca) e pode ser editado à mão (o [README da pasta](../../docs/estudoteca/README.md) descreve cada arquivo). O `.md` de estudo é gerado, não editado.
@@ -255,7 +269,7 @@ O item é encontrado por `id`, `url` ou `sha256` (basta um; o `sha256` e o `id` 
 
 | Atalho | Ação |
 |---|---|
-| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Abrir o popup |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Abrir o painel lateral |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salvar a aba atual |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Abrir a tela principal |
 | <kbd>/</kbd> | Buscar (na Biblioteca, no Grafo e no Roadmap, vai para a busca da própria tela) |
@@ -264,7 +278,7 @@ Para trocar, use `chrome://extensions/shortcuts` (há um botão em **Configuraç
 
 ## Permissões e privacidade
 
-Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs, vídeos e áudios) no IndexedDB da extensão. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva, para ler os seus repositórios na API do GitHub quando você importa ou reanalisa um projeto e para abrir o Claude, o ChatGPT ou o Gemini Notebook quando você pede.
+Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs, vídeos e áudios) no IndexedDB da extensão. Nada é enviado a servidores próprios; a rede é usada só para buscar as páginas e as transcrições que você salva, para ler os seus repositórios na API do GitHub quando você importa ou reanalisa um projeto e para abrir o Claude, o ChatGPT ou o Gemini Notebook quando você pede. A exceção é a **🎯 Nota da IA ao adicionar** (ligada por padrão; desligue em **Configurações → IA**): ao salvar, a IA padrão recebe título, tipo, área, status e um trecho da descrição dos conteúdos novos, nunca os textos salvos nem os arquivos.
 
 | Permissão | Por quê |
 |---|---|
@@ -273,6 +287,7 @@ Tudo fica na máquina: dados e textos no `chrome.storage.local`, arquivos (PDFs,
 | `declarativeNetRequestWithHostAccess` | Três regras, só para requisições feitas pela própria extensão: usar o Origin do YouTube ao buscar transcrições (a API recusa o da extensão), mandar um Referer ao player embutido (sem ele o YouTube mostra "Erro 153") e remover `X-Frame-Options`/CSP dos iframes da tela principal, para abrir a página original ali. A navegação normal não é afetada |
 | `nativeMessaging` | Falar com o host local (`tools/estudoteca/host`), que lê e grava a pasta de dados do workspace, entrega os livros e roda o Git. Sem o host instalado, nada disso é usado |
 | `contextMenus`, `notifications`, `clipboardWrite`, `favicon` | Menu do botão direito, aviso do fim do foco, prompt na área de transferência e ícone dos sites |
+| `sidePanel` | O painel à direita, aberto pelo ícone da extensão ou por <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> |
 
 O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão das extensões impede scripts das páginas. A página original embutida roda num iframe com `sandbox`, que impede o site de navegar a Estudoteca; a exceção são os PDFs, porque o Chrome não abre o visualizador de PDF em iframe com `sandbox`.
 
@@ -281,10 +296,10 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | Arquivo | Papel |
 |---|---|
 | `extension/manifest.json` | Manifest V3 |
-| `extension/background.js` | Service worker: menus, atalhos, salvar abas, tópicos, transcrições, metadados de links e injeção do prompt na aba da IA |
-| `extension/popup/` | Popup de salvar, de anotar tópico e de salvar todas as abas |
+| `extension/background.js` | Service worker: menus, atalhos, salvar abas, tópicos, transcrições, metadados de links, injeção do prompt na aba da IA e a nota da IA dos conteúdos novos |
+| `extension/panel/` | Painel lateral (`chrome.sidePanel`), aberto pelo ícone: acompanha a aba ativa para salvar, anotar tópico e salvar todas as abas |
 | `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas |
-| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Roadmap (`roadmap.js`) e a tela de estudo de cada conhecimento (`roadmap-topic.js`), Projetos, importação do GitHub (`github.js`), Triagem, Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/app/views/` | Painel, Biblioteca, Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Roadmap (`roadmap.js`) e a tela de estudo de cada conhecimento (`roadmap-topic.js`), Projetos, importação do GitHub (`github.js`), Configurações e o salvamento do arquivo aberto numa aba (`import.js`) |
 | `extension/lib/roadmap.js`, `roadmap-markdown.js` | Regras do roadmap, sem DOM: montagem a partir dos arquivos do workspace, validação, etapas, ordem de estudo, layout em camadas do grafo, subtópicos, livros, estudo escrito por IA (artigo, resumo e flashcards), progresso, próximos passos e o tópico da biblioteca; e a geração do Markdown |
 | `extension/lib/workspace.js` | Biblioteca ↔ arquivos da pasta de dados (um JSON por estudo, projeto e texto), marcas de exclusão e a regra de quem ganha entre exclusão e edição |
 | `extension/app/sync.js`, `workspace-panel.js` | Conversa com o host local, a sincronização (pull, mesclar, gravar, commit e push), a leitura do roadmap e dos livros, o botão **Sincronizar** e o painel das configurações |
@@ -321,6 +336,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP padrão d
 | A Leitura de uma conversa de IA mostra só parte dos prompts | Abra a conversa e use **↻ Atualizar** na Leitura. Se ela foi salva antes desta versão, o texto antigo veio do Readability, que guarda só um trecho. No Gemini, conversas muito longas carregam os turnos antigos ao rolar: deixe a aba aberta e role até o início antes de atualizar |
 | O prompt não apareceu no Claude ou no ChatGPT | Faça login, clique no campo de mensagem e cole com <kbd>Ctrl</kbd>+<kbd>V</kbd>: o prompt já está na área de transferência |
 | As notas do 🎯 Priorizar com IA não chegaram | Deixe a aba da IA aberta até a resposta terminar. Se mesmo assim não vier, copie o bloco JSON da resposta e use **📋 Colar a resposta** no aviso |
+| O conteúdo novo ficou sem 🎯 | Confira se **🎯 Nota da IA ao adicionar** está ligada, se há objetivo principal e se você está logado na IA padrão neste navegador. Depois de uma falha, a nota automática espera 10 minutos; para dar a nota na hora, use **🎯 Priorizar com IA** |
 | O 📚 Resumir páginas não voltou sozinho | O Claude às vezes põe textos longos num artefato (painel ao lado) em vez de um bloco no chat. Copie o resumo e use **📋 Colar a resposta** no aviso; a aba fica aberta quando a leitura falha |
 | Página original em branco | O site exige login ou bloqueia iframes mesmo sem os cabeçalhos; use **↗ Original** |
 | "Esta página não pode ser salva" | Páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões. Do computador, a Estudoteca salva PDFs, vídeos e áudios abertos no Chrome; outros arquivos, não |

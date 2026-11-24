@@ -8,7 +8,8 @@ import { renderMarkdown } from '../lib/markdown.js';
 import { formatClock, formatBytes, relativeTime, uid, isHttpUrl, titleFromFilename, downloadBlob, wordCount, debounce } from '../lib/util.js';
 import { openDialog, toast, confirmDialog, promptDialog } from './ui.js';
 import { emptyState } from './components.js';
-import { runMaterialPrompt, isPdfItem, fileBlob, mimeOf, withMime, openAi, ensureContent, choosePages, waitForAiAnswer, closeAiTab } from './actions.js';
+import { runMaterialPrompt, isPdfItem, fileBlob, mimeOf, withMime, openAi, ensureContent, choosePages, closeAiTab } from './actions.js';
+import { waitForAiAnswer } from '../lib/ai.js';
 import { MediaPlayer, fileUrl, probeDuration, isAudioMime } from './media.js';
 
 export const NOTEBOOK_HOME = 'https://notebook.google.com/';
@@ -37,7 +38,7 @@ export async function removeMaterial(itemId, materialId) {
 
 /** ⚡ Associa (true), desassocia (false) ou inverte (sem valor) o conteúdo inteiro nos dias cansados. */
 export async function toggleTiredItem(itemId, value = null) {
-  const after = await store.updateItem(itemId, (cur) => ({ tired: value ?? !cur.tired, triaged: true }), 'tired');
+  const after = await store.updateItem(itemId, (cur) => ({ tired: value ?? !cur.tired }), 'tired');
   if (after) toast(after.tired ? '⚡ Associado aos dias cansados.' : 'Saiu dos dias cansados.', { type: after.tired ? 'ok' : 'info' });
   return after;
 }
@@ -149,7 +150,7 @@ export function materialRow(item, m, { compact = false } = {}) {
       <span class="mat-icon">${kind.icon}</span>
       <div class="grow mat-text">
         <div class="mat-title ellipsis" title="${m.title || kind.label}">${m.title || kind.label}</div>
-        <div class="small muted ellipsis">${compact ? html`<a href="#/item/${item.id}">${item.title}</a> · ` : ''}${materialMeta(m)}</div>
+        <div class="small muted ellipsis">${compact ? html`<a href="${item.href || `#/item/${item.id}`}">${item.title}</a> · ` : ''}${materialMeta(m)}</div>
       </div>
       <div class="mat-actions">
         ${main}

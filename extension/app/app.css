@@ -36,15 +36,12 @@ body {
 .quick-add {
   margin: 0 4px 8px;
 }
-.nav,
-.side-section {
+.nav {
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
-.nav a,
-.side-link,
-.side-cat {
+.nav a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -53,9 +50,7 @@ body {
   color: var(--text-dim);
   font-size: 13.5px;
 }
-.nav a:hover,
-.side-link:hover,
-.side-cat:hover {
+.nav a:hover {
   background: var(--bg-hover);
   color: var(--text);
   text-decoration: none;
@@ -119,53 +114,13 @@ body {
   overflow-wrap: anywhere;
   user-select: all;
 }
-.nav em,
-.side-link em,
-.side-cat em {
+.nav em {
   margin-left: auto;
   font-style: normal;
   font-size: 11.5px;
   color: var(--text-faint);
 }
-.side-section {
-  margin-top: 12px;
-}
-.side-title {
-  padding: 0 9px 4px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-summary.side-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  list-style: none;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-summary.side-title::-webkit-details-marker {
-  display: none;
-}
-summary.side-title::before {
-  content: '▸';
-  font-size: 10px;
-  transition: transform 0.15s;
-}
-details[open] > summary.side-title::before {
-  transform: rotate(90deg);
-}
-summary.side-title:hover {
-  color: var(--text-dim);
-}
-.side-link.is-on,
-.side-cat.is-on {
-  background: var(--accent-soft);
-  color: var(--text);
-}
-/* Foco em andamento e Configurações sempre à vista, mesmo com muitas áreas na lista. */
+/* Foco em andamento, Sincronizar e Configurações sempre à vista no pé da barra, mesmo em janelas baixas. */
 .side-bottom {
   position: sticky;
   /* O limite do sticky desconta o padding da barra (14 px): sem compensar, a lista apareceria por baixo. */
@@ -178,7 +133,6 @@ summary.side-title:hover {
   border-top: 1px solid var(--border);
   background: var(--bg-elev);
 }
-.side-cat .dot,
 .dot {
   width: 8px;
   height: 8px;
@@ -454,13 +408,6 @@ summary.side-title:hover {
   gap: 10px;
   margin-bottom: 10px;
   min-width: 0;
-}
-.badge-ai {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.badge-ai.is-stale {
-  opacity: 0.45;
 }
 .chip-toggle {
   cursor: pointer;
@@ -980,6 +927,21 @@ summary.side-title:hover {
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
+}
+
+/* Aba ✨ TL;DR: a resposta da IA na tela de leitura, com a seção TL;DR em destaque */
+.tldr-highlight {
+  margin: 1em 0 1.6em;
+  padding: 0.1em 1.1em 0.9em;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.tldr-highlight > :first-child {
+  margin-top: 0.7em;
+}
+.tldr-highlight > :last-child {
+  margin-bottom: 0;
 }
 
 /* vídeo */
@@ -2399,58 +2361,6 @@ a.roadmap-row:hover {
   color: inherit;
 }
 
-/* ---------- triagem ---------- */
-.triage {
-  max-width: 900px;
-}
-.triage .progress {
-  margin-bottom: 16px;
-}
-.triage-card {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 18px;
-  padding: 16px;
-  border-radius: var(--radius);
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-}
-.triage-media img {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elev-2);
-}
-.triage-media img.triage-favicon {
-  object-fit: none;
-}
-.triage-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.triage-body h2 {
-  font-size: 20px;
-}
-.triage-desc {
-  color: var(--text-dim);
-  margin: 0;
-  white-space: pre-line;
-}
-.triage-actions {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 10px;
-  margin-top: 16px;
-}
-.triage-btn {
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 8px;
-}
-
 /* ---------- configurações ---------- */
 .settings {
   max-width: 920px;
@@ -2686,7 +2596,6 @@ a.roadmap-row:hover {
   .sidebar .focus-time {
     font-size: 13px;
   }
-  .sidebar .side-section,
   .sidebar .nav em {
     display: none;
   }
@@ -2699,15 +2608,11 @@ a.roadmap-row:hover {
     border-top: 1px solid var(--border);
   }
   .project-body,
-  .triage-card,
   .hero {
     grid-template-columns: 1fr;
   }
   .hero-media {
     display: none;
-  }
-  .triage-actions {
-    grid-template-columns: repeat(2, 1fr);
   }
   .catbar {
     grid-template-columns: 140px 1fr 50px;
@@ -2741,15 +2646,6 @@ input.input-sm {
 }
 .mini-thumb-type {
   font-size: 18px;
-}
-.triage-type-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 16 / 9;
-  font-size: 56px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elev-2);
 }
 
 /* arrastar arquivos */
@@ -2851,6 +2747,16 @@ input.input-sm {
   align-items: center;
   gap: 2px;
   flex: none;
+}
+/* Dias cansados: o resto de uma lista longa fica recolhido em "Mais N". */
+.tired-more > summary {
+  width: fit-content;
+  padding: 4px 8px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.tired-more[open] > summary {
+  margin-bottom: 4px;
 }
 .steps {
   margin: 8px 0 12px;

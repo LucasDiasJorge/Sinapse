@@ -1,7 +1,7 @@
 import { html } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { miniRow, bindItemActions, progressBar, itemThumb } from '../components.js';
-import { sortByPriority, isReviewDue, tiredMaterials, isForgotten, needsTriage, stalledDays, studySecondsLastDays, STALLED_DAYS, FORGOTTEN_DAYS } from '../../lib/insights.js';
+import { sortByPriority, isReviewDue, tiredMaterials, isForgotten, stalledDays, studySecondsLastDays, STALLED_DAYS, FORGOTTEN_DAYS } from '../../lib/insights.js';
 import { dueCards, reviewMinutes, SESSION_SIZE } from '../../lib/flashcards.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { formatMinutes, hostOf, DAY_MS } from '../../lib/util.js';
@@ -54,8 +54,8 @@ function welcome() {
       <h1>Bem-vindo à Estudoteca 📚</h1>
       <p class="lead">Vídeos, cursos, artigos e documentação de computação num lugar só, organizados por área, para estudar sem se perder.</p>
       <div class="welcome-grid">
-        <div class="step"><b>1. Salve</b><span>Clique no ícone da extensão em qualquer página, use <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> ou o botão direito → <em>Salvar página</em>. Muitas abas abertas? No popup, <em>Salvar todas</em> (e feche as abas). PDFs de livros, vídeos e tópicos para pesquisar depois entram pelo <em>＋ Adicionar</em>.</span></div>
-        <div class="step"><b>2. Organize</b><span>A categoria principal e as subcategorias são sugeridas pelo conteúdo. Na <a href="#/triagem">Triagem</a> você decide em segundos: importante, depois ou descartável.</span></div>
+        <div class="step"><b>1. Salve</b><span>Clique no ícone da extensão em qualquer página: o painel abre à direita, com o que dá para salvar. Ou use <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> ou o botão direito → <em>Salvar página</em>. Muitas abas abertas? No painel, <em>Salvar todas</em> (e feche as abas). PDFs de livros, vídeos e tópicos para pesquisar depois entram pelo <em>＋ Adicionar</em>.</span></div>
+        <div class="step"><b>2. Organize</b><span>A categoria principal e as subcategorias são sugeridas pelo conteúdo. Na <a href="#/biblioteca">Biblioteca</a> você marca o que é importante, filtra por área e descarta o que não interessa.</span></div>
         <div class="step"><b>3. Estude aqui</b><span>Vídeo com transcrição clicável, leitura limpa de artigos, notas em Markdown, destaques e TL;DR com Claude ou ChatGPT.</span></div>
         <div class="step"><b>4. Vire projeto</b><span>Junte estudos em um <a href="#/projetos">projeto</a>, planeje com IA e gere o README para o GitHub.</span></div>
       </div>
@@ -113,7 +113,6 @@ function template() {
   const due = dueCards(items, { tiredOnly: true, now });
   const freshMaterials = tiredMaterials(items).filter((x) => !x.material.seenAt).length;
   const topics = active.filter((i) => i.type === 'topic' && i.status !== 'done').length;
-  const triage = items.filter(needsTriage).length;
   const forgotten = items.filter((i) => isForgotten(i, now)).length;
   const counts = { todo: 0, doing: 0, done: 0, discarded: 0 };
   for (const i of items) counts[i.status]++;
@@ -158,7 +157,6 @@ function template() {
   // Pendências numa linha só, discreta: cada uma leva à tela que resolve.
   const cards = Math.min(due.length, SESSION_SIZE);
   const pending = [
-    triage && { href: '#/triagem', text: `🧹 ${triage} para triar`, title: 'Decida em segundos o que fazer com o que você salvou' },
     reviews.length > reviewsShown && { href: '#/biblioteca?review=1', text: `🔁 ${reviews.length} ${reviews.length === 1 ? 'revisão' : 'revisões'}` },
     doing.length > settings.wipLimit && {
       href: '#/biblioteca?status=doing',

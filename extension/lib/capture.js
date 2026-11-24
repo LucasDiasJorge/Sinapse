@@ -202,7 +202,6 @@ export function buildTopic({ title, notes = '', important = false, seenAt = null
     description,
     notes: String(notes || ''),
     important: !!important,
-    triaged: true,
     category: classification.category,
     subcategories: classification.subcategories,
     categorySource: 'auto',

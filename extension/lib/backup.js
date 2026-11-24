@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { getFile, putFile, deleteFiles, listFileIds, fileIdsOfItem, pruneOrphanFiles } from './files.js';
 import { createZip, readZip, isZip } from './zip.js';
-import { parseFlashcards } from './flashcards.js';
+import { keepProgress, parseFlashcards } from './flashcards.js';
 import { normalizeUrl, uid } from './util.js';
 
 const DATA_ENTRY = 'estudoteca.json';
@@ -139,13 +139,7 @@ export async function importMaterialsPack(data, zip = null) {
       }
       const previous = materials[index];
       material.createdAt = previous.createdAt;
-      if (previous.kind === 'flashcards' && Array.isArray(material.cards)) {
-        const progress = new Map(previous.cards.map((c) => [c.q.trim().toLowerCase(), c]));
-        material.cards = material.cards.map((c) => {
-          const old = progress.get(String(c.q || '').trim().toLowerCase());
-          return old ? { ...c, id: old.id, box: old.box, due: old.due, reviewedAt: old.reviewedAt } : c;
-        });
-      }
+      if (previous.kind === 'flashcards' && Array.isArray(material.cards)) material.cards = keepProgress(previous.cards, material.cards);
       if (previous.fileId && previous.fileId !== material.fileId) replacedFiles.push(previous.fileId);
       materials[index] = material;
     }

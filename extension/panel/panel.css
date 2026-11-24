@@ -1,0 +1,674 @@
+/* Painel lateral (chrome.sidePanel): ocupa a altura toda e acompanha a largura que a pessoa der ao painel. */
+:root {
+  --pn-gradient: linear-gradient(90deg, #4f8cff, #8b5cf6 45%, #ec4899 80%, #f59e0b);
+  --pn-radius: 16px;
+}
+
+html,
+body {
+  height: 100%;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-width: 300px;
+  background: radial-gradient(120% 50% at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%), var(--bg);
+}
+
+@keyframes pn-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pn-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes pn-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* ---------- cabeçalho ---------- */
+.pn-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px 11px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elev) 82%, transparent);
+}
+/* A faixa colorida do Gemini, discreta, sob o cabeçalho. */
+.pn-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--pn-gradient);
+  opacity: 0.8;
+}
+.pn-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pn-brand img {
+  flex: none;
+}
+.pn-brand strong {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+.pn-tagline {
+  display: block;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- conteúdo ---------- */
+.pn-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.pn-main > *,
+.pn-tools > * {
+  /* O painel rola; os cartões não encolhem (com overflow: hidden, um item flex pode sumir). */
+  flex-shrink: 0;
+}
+/* Entrada suave só quando a aba ou a página muda; atualizações no lugar (nota chegando, status) não piscam. */
+.pn-main.pn-enter > *,
+.pn-main.pn-enter .pn-tools > * {
+  animation: pn-in 0.22s ease-out both;
+}
+.pn-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pn-tools:empty {
+  display: none;
+}
+.pn-card {
+  border: 1px solid var(--border);
+  border-radius: var(--pn-radius);
+  background: var(--bg-elev);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.pn-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.pn-section-title {
+  margin: 2px 4px -4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.pn-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.pn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pn-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* ---------- a página aberta ---------- */
+.pn-page {
+  overflow: hidden;
+}
+.pn-page-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--bg-elev-2);
+}
+.pn-page-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pn-page-media .pn-type {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+}
+.pn-page-icon {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 6;
+  font-size: 46px;
+  background: radial-gradient(circle at 50% 40%, var(--accent-soft), transparent 70%), var(--bg-elev-2);
+}
+.pn-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pn-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+.pn-site {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.pn-site img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.pn-in-library {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+textarea.pn-title-input {
+  margin: 0 -7px;
+  width: calc(100% + 14px);
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  resize: none;
+  field-sizing: content;
+}
+textarea.pn-title-input:hover {
+  border-color: var(--border);
+}
+textarea.pn-title-input:focus {
+  background: var(--bg-elev-2);
+}
+.pn-title {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pn-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.pn-page .progress {
+  margin-top: 4px;
+}
+
+/* ---------- campos ---------- */
+/* Área e tipo: selects em forma de pílula, a área na cor dela. */
+select.pn-select {
+  width: auto;
+  max-width: 100%;
+  padding: 5px 30px 5px 12px;
+  border-radius: 999px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%), linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  font-size: 13px;
+  font-weight: 600;
+}
+select.pn-select.pn-cat {
+  border-color: color-mix(in srgb, var(--cat, var(--accent)) 55%, transparent);
+  /* Opaco de propósito: a lista aberta do select usa este fundo, e um translúcido vira rosa-claro sobre o branco do sistema. */
+  background-color: color-mix(in srgb, var(--cat, var(--accent)) 18%, var(--bg-elev-2));
+}
+.pn-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pn-pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.pn-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pn-pill.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.pn-pill.is-star.is-on {
+  border-color: var(--star);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--star);
+}
+.pn-pill.is-done.is-on {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+.pn-pill.is-discarded.is-on {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.pn-fit {
+  flex: none;
+}
+.pn-minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.pn-minutes:focus-within {
+  border-color: var(--accent);
+}
+input[type='number'].pn-minutes-input {
+  width: 58px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+textarea.pn-note {
+  min-height: 62px;
+  border-radius: 12px;
+  resize: none;
+  field-sizing: content;
+  max-height: 180px;
+}
+.pn-main .chip-input {
+  border-radius: 12px;
+}
+
+/* ---------- botões ---------- */
+.pn-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pn-primary,
+.pn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: filter 0.15s, background 0.15s, transform 0.05s;
+}
+.pn-primary {
+  border: 0;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #ec4899));
+  color: #fff;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.pn-primary:hover {
+  filter: brightness(1.08);
+}
+.pn-secondary {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+.pn-secondary:hover {
+  background: var(--bg-hover);
+}
+.pn-primary:active,
+.pn-secondary:active {
+  transform: translateY(1px);
+}
+.pn-primary:disabled,
+.pn-secondary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.pn-primary kbd {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+/* Sugestões de IA com a borda em gradiente, como os chips do Gemini. */
+.pn-ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pn-ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(var(--bg-elev), var(--bg-elev)) padding-box, var(--pn-gradient) border-box;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pn-ai-chip:hover {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)) padding-box, var(--pn-gradient) border-box;
+}
+.pn-ai-chip:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* ---------- avisos e nota da IA ---------- */
+.pn-flash {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.pn-flash.ok {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: var(--ok-soft);
+}
+.pn-flash.error {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
+}
+.pn-check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  animation: pn-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.pn-score {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.pn-score-num {
+  flex: none;
+  min-width: 34px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  background: var(--pn-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.pn-score.is-stale,
+.pn-score.is-off {
+  background: var(--bg-elev-2);
+}
+.pn-score-icon {
+  flex: none;
+  min-width: 34px;
+  font-size: 22px;
+  text-align: center;
+}
+.pn-star {
+  color: var(--star);
+}
+.pn-score.is-stale .pn-score-num {
+  opacity: 0.55;
+}
+.pn-shimmer {
+  background: linear-gradient(90deg, var(--text-faint) 0%, var(--text) 50%, var(--text-faint) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pn-shimmer 1.6s linear infinite;
+}
+
+/* ---------- carregando ---------- */
+.pn-skel {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--bg-elev-2) 25%, var(--bg-hover) 50%, var(--bg-elev-2) 75%);
+  background-size: 200% 100%;
+  animation: pn-shimmer 1.3s linear infinite;
+}
+.pn-skel-media {
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+}
+.pn-skel-line {
+  height: 12px;
+}
+
+/* ---------- estados sem formulário ---------- */
+.pn-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 18px;
+  text-align: center;
+}
+.pn-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 30% 30%, var(--accent-soft), transparent 70%), var(--bg-elev-2);
+  font-size: 32px;
+}
+.pn-empty h2 {
+  font-size: 16px;
+}
+.pn-empty p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.pn-empty .pn-secondary {
+  width: auto;
+  margin-top: 6px;
+  padding: 9px 18px;
+}
+
+/* ---------- ferramentas: salvar todas e recentes ---------- */
+.pn-tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pn-tool-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--bg-elev-2);
+  font-size: 18px;
+}
+.pn-tool .check {
+  margin: 0;
+}
+.pn-recent {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+.pn-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.pn-recent-item:hover {
+  background: var(--bg-hover);
+}
+.pn-recent-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--bg-elev-2);
+  font-size: 15px;
+}
+.pn-recent-icon img {
+  width: 18px;
+  height: 18px;
+}
+.pn-recent-text {
+  min-width: 0;
+  flex: 1;
+}
+.pn-recent-text b {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pn-recent-text span {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.pn-recent .badge-ai {
+  flex: none;
+}
+
+/* ---------- caixa de tópico, fixa embaixo como o campo do Gemini ---------- */
+.pn-composer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elev) 70%, var(--bg));
+}
+.pn-composer-status {
+  margin: 0 6px 8px;
+  color: var(--text-dim);
+}
+.pn-composer-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pn-composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.pn-composer-box input[type='text'] {
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.pn-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #ec4899));
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pn-send:hover {
+  filter: brightness(1.1);
+}

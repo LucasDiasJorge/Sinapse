@@ -5,6 +5,39 @@ export const AI_PROVIDERS = {
 
 export const providerOf = (id) => AI_PROVIDERS[id] || AI_PROVIDERS.claude;
 
+const ANSWER_POLL_MS = 3000;
+const ANSWER_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Lê a aba da IA até a resposta ficar completa: a IA parou de escrever e extract() deu o mesmo resultado em leituras seguidas.
+ * extract(leitura) → { value, key } ou null enquanto não há resposta. Devolve value; null = cancelado (job.cancelled).
+ * Serve à tela principal e ao service worker (nota da IA ao adicionar).
+ */
+export async function waitForAiAnswer(tabId, extract, job) {
+  if (!tabId) throw new Error('Não encontrei a aba da IA.');
+  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+  let lastKey = null;
+  let stable = 0;
+  while (!job.cancelled) {
+    if (Date.now() > deadline) throw new Error('A resposta da IA não chegou em 10 minutos.');
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS));
+    if (job.cancelled) break;
+    let read = null;
+    try {
+      [{ result: read } = {}] = await chrome.scripting.executeScript({ target: { tabId }, func: readAiAnswer });
+    } catch {
+      if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new Error('A aba da IA foi fechada antes da resposta.');
+      continue; // carregando ou na tela de login
+    }
+    const found = read ? extract(read) : null;
+    stable = found && found.key === lastKey ? stable + 1 : found ? 1 : 0;
+    lastKey = found ? found.key : null;
+    // Se o site renomear o botão "parar", a repetição em várias leituras seguidas basta.
+    if ((stable >= 2 && !read.busy) || stable >= 4) return found.value;
+  }
+  return null;
+}
+
 /** Conversas que content/extract.js sabe ler turno a turno (manter em sincronia com AI_CHATS de lá). */
 export const isAiChatUrl = (url) => /^https:\/\/(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)\//.test(String(url || ''));
 

@@ -10,6 +10,7 @@ import { classify } from '../../lib/classifier.js';
 import { waitForTabComplete } from '../../lib/capture.js';
 import { isAiChatUrl } from '../../lib/ai.js';
 import { transcriptToText } from '../../lib/prompt.js';
+import { splitTldr } from '../../lib/tldr.js';
 import { nextReview, hasProgress, aiScore } from '../../lib/insights.js';
 import { YouTubePlayer, PLAYER_ERRORS } from '../player.js';
 import { applyHighlights, flashText, clearHighlights, setSelectionHandler } from '../highlight.js';
@@ -115,6 +116,7 @@ function modesFor(it) {
   if (it.type === 'course') modes.push(['course', '🎓 Progresso do curso']);
   if (!it.video && !it.file && it.type !== 'topic') modes.push(['reader', '📖 Leitura']);
   if (isHttpUrl(it.url)) modes.push(['web', '🌐 Página original']);
+  if (it.summary.trim()) modes.push(['tldr', '✨ TL;DR']);
   return modes;
 }
 
@@ -151,6 +153,7 @@ function setMode(ctx, mode) {
   else if (mode === 'video') renderVideo(ctx);
   else if (mode === 'course') renderCourse(ctx);
   else if (mode === 'web') renderWeb(ctx);
+  else if (mode === 'tldr') renderTldrPage(ctx);
   else renderReader(ctx);
 }
 
@@ -346,7 +349,7 @@ function savePlayerProgress(ctx, force = false) {
     (cur) => {
       const percent = duration ? Math.min(100, Math.max(cur.progress.percent, (time / duration) * 100)) : cur.progress.percent;
       const patch = { progress: { ...cur.progress, position: Math.floor(time), percent } };
-      if (cur.status === 'todo' && time > 60) Object.assign(patch, { status: 'doing', triaged: true });
+      if (cur.status === 'todo' && time > 60) Object.assign(patch, { status: 'doing' });
       if (duration && !cur.video.durationSec) {
         patch.video = { ...cur.video, durationSec: Math.round(duration) };
         if (!cur.estimatedMinutes) patch.estimatedMinutes = Math.max(1, Math.round(duration / 60));
@@ -513,7 +516,7 @@ function saveReadProgress(ctx) {
     ctx.id,
     (cur) => {
       const patch = { progress: { ...cur.progress, scroll: ratio, percent: Math.max(cur.progress.percent, Math.round(ratio * 100)) } };
-      if (cur.status === 'todo' && ratio > 0.15) Object.assign(patch, { status: 'doing', triaged: true });
+      if (cur.status === 'todo' && ratio > 0.15) Object.assign(patch, { status: 'doing' });
       return patch;
     },
     'scroll',
@@ -591,7 +594,7 @@ async function updateLessons(ctx, mutate) {
       const lessons = mutate(cur.lessons.map((l) => ({ ...l })));
       const pct = lessons.length ? Math.round((lessons.filter((l) => l.done).length / lessons.length) * 100) : cur.progress.percent;
       const patch = { lessons, progress: { ...cur.progress, percent: pct } };
-      if (cur.status === 'todo' && lessons.some((l) => l.done)) Object.assign(patch, { status: 'doing', triaged: true });
+      if (cur.status === 'todo' && lessons.some((l) => l.done)) Object.assign(patch, { status: 'doing' });
       return patch;
     },
     'course',
@@ -600,6 +603,56 @@ async function updateLessons(ctx, mutate) {
   if (after.lessons.length && after.lessons.every((l) => l.done) && after.status !== 'done') {
     toast('Todas as aulas concluídas! 🎉', { timeout: 12000, action: { label: '✓ Marcar curso como estudado', onClick: () => changeStatusWithFeedback(ctx.id, 'done') } });
   }
+}
+
+// ---------- TL;DR ----------
+
+/** A resposta da IA (o Resumo IA) em HTML, com a seção TL;DR em destaque no lugar dela. */
+function tldrHtml(it) {
+  const { before, tldr, after } = splitTldr(it.summary);
+  const highlight = tldr ? `<section class="tldr-highlight">${markdownOf(it, tldr)}</section>` : '';
+  return markdownOf(it, before) + highlight + markdownOf(it, after);
+}
+
+/**
+ * Aba ✨ TL;DR, ao lado da Leitura e da Página original nos conteúdos com Resumo IA: a resposta da IA inteira numa tela
+ * de leitura, com a mesma fonte do texto, e a seção TL;DR em destaque.
+ */
+function renderTldrPage(ctx, body = tldrHtml(ctx.item())) {
+  const it = ctx.item();
+  ctx.tldrShown = body;
+  ctx.pane.innerHTML = String(html`
+    <div class="reader">
+      <div class="reader-bar">
+        <button class="btn btn-sm" type="button" data-rd="smaller" title="Diminuir a fonte">A−</button>
+        <button class="btn btn-sm" type="button" data-rd="bigger" title="Aumentar a fonte">A+</button>
+        <span class="small muted ellipsis">✨ Resposta da IA · ${formatMinutes(Math.max(1, Math.round(wordCount(it.summary) / 200)))} de leitura</span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" type="button" data-tldr="copy" title="Copiar a resposta em Markdown">📋 Copiar</button>
+        <button class="btn btn-sm" type="button" data-tldr="edit" title="Editar na aba Resumo IA">✎ Editar</button>
+      </div>
+      <article class="reader-body markdown" id="tldr-body" style="font-size:${String(ctx.fontSize())}px">${raw(body)}</article>
+      <div class="reader-end">
+        <div class="row row-wrap center">
+          <button class="btn btn-primary" type="button" data-rd="done">✓ Marcar como estudado</button>
+          <button class="btn" type="button" data-rd="notes">📝 Resumir com minhas palavras</button>
+        </div>
+      </div>
+    </div>`);
+}
+
+/** Acompanha o Resumo IA: redesenha só quando a resposta muda, sem perder a rolagem, e sai da aba se ela foi apagada. */
+function refreshTldrPage(ctx) {
+  const it = ctx.item();
+  if (!it.summary.trim()) {
+    setMode(ctx, defaultMode(it));
+    return;
+  }
+  const body = tldrHtml(it);
+  if (body === ctx.tldrShown) return;
+  const top = ctx.pane.scrollTop;
+  renderTldrPage(ctx, body);
+  ctx.pane.scrollTop = top;
 }
 
 // ---------- painel lateral ----------
@@ -653,7 +706,7 @@ function renderEditor(ctx, kind) {
   ctx.side.innerHTML = String(html`
     ${kind === 'summary'
       ? html`<div class="summary-intro">
-          <p class="small muted">1. Gere o TL;DR: a IA abre em outra aba com o conteúdo e um pedido de explicação enxuta e estruturada. 2. Cole a resposta aqui para revisar depois.</p>
+          <p class="small muted">1. Gere o TL;DR: a IA abre em outra aba com o conteúdo e um pedido de explicação enxuta e estruturada. 2. Cole a resposta aqui: ela também abre na aba ✨ TL;DR, ao lado da Leitura, em tela cheia.</p>
           <div class="row row-wrap">
             <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="claude">✨ Claude</button>
             <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="chatgpt">✨ ChatGPT</button>
@@ -701,15 +754,28 @@ function renderPreview(ctx) {
   const preview = ctx.side.querySelector('#preview');
   if (!preview || !ctx.editor) return;
   const value = ctx.editor.el.value;
-  preview.innerHTML = value.trim()
-    ? renderMarkdown(value, {
-        timestamps: hasTimeline(it),
-        resolveWiki: (target) => {
-          const ref = store.resolveItemRef(target);
-          return ref ? { id: ref.id, title: ref.title } : null;
-        },
-      })
-    : '<p class="muted">Nada escrito ainda.</p>';
+  preview.innerHTML = value.trim() ? markdownOf(it, value) : '<p class="muted">Nada escrito ainda.</p>';
+}
+
+/** Markdown do item na tela: [12:34] vira botão que leva ao momento do vídeo e [[ ]] liga a outro estudo. */
+function markdownOf(it, value) {
+  return renderMarkdown(value, {
+    timestamps: hasTimeline(it),
+    resolveWiki: (target) => {
+      const ref = store.resolveItemRef(target);
+      return ref ? { id: ref.id, title: ref.title } : null;
+    },
+  });
+}
+
+/** Leva o vídeo ou áudio ao momento pedido; fora desse modo, abre o modo e vai assim que o player estiver pronto. */
+function seekMedia(ctx, seconds) {
+  const it = ctx.item();
+  if ((ctx.mode === 'video' || ctx.mode === 'media') && ctx.player) ctx.player.seek(seconds);
+  else if (it.video?.id || isMediaItem(it)) {
+    ctx.pendingSeek = seconds;
+    setMode(ctx, it.video?.id ? 'video' : 'media');
+  }
 }
 
 function editAt(el, transform) {
@@ -897,8 +963,10 @@ function renderDetails(ctx) {
       <h3 class="section-title">🎯 Prioridade da IA</h3>
       ${it.aiPriority
         ? html`<p class="small"><b>${String(it.aiPriority.score)}/10</b>${it.aiPriority.reason ? ` · ${it.aiPriority.reason}` : ''}</p>
-            <p class="small faint">Dada ${relativeTime(it.aiPriority.at)} para o objetivo: "${it.aiPriority.goal}"${aiScore(it, store.settings()) == null ? ' (diferente do objetivo atual, não pesa na prioridade)' : ''}.</p>`
-        : html`<p class="small muted">Sem nota ainda. Use 🎯 Priorizar com IA no painel ou na biblioteca.</p>`}
+            ${it.aiPriority.source === 'roadmap'
+              ? html`<p class="small faint">Nota de importância do ${it.aiPriority.goal}. Vale para qualquer objetivo até você usar o 🎯 Priorizar com IA.</p>`
+              : html`<p class="small faint">Dada ${relativeTime(it.aiPriority.at)} para o objetivo: "${it.aiPriority.goal}"${aiScore(it, store.settings()) == null ? ' (diferente do objetivo atual, não pesa na prioridade)' : ''}.</p>`}`
+        : html`<p class="small muted">Sem nota ainda. ${store.settings().autoScore && store.settings().mainGoal.trim() ? 'Os conteúdos novos recebem a nota da IA sozinhos, logo depois de salvos; para os outros, ' : 'Para dar a nota, '}use 🎯 Priorizar com IA no painel ou na biblioteca.</p>`}
 
       <h3 class="section-title">ℹ Informações</h3>
       <dl class="info">
@@ -991,7 +1059,7 @@ async function onDetailsChange(ctx, event) {
     await store.setCategory(ctx.id, el.value, 'details');
     toast('Categoria atualizada. Novos conteúdos desta fonte vão sugerir essa categoria.', { type: 'ok' });
   } else if (el.id === 'd-important') {
-    await store.updateItem(ctx.id, { important: el.checked, triaged: true }, 'details');
+    await store.updateItem(ctx.id, { important: el.checked }, 'details');
   } else if (el.id === 'd-project' && el.value) {
     const project = store.getProject(el.value);
     await store.updateProject(el.value, (p) => ({ itemIds: uniqueStrings([...p.itemIds, ctx.id]) }));
@@ -1042,13 +1110,7 @@ async function onSideClick(ctx, event) {
   }
   const seek = t.closest('.ts[data-seek]');
   if (seek) {
-    const seconds = Number(seek.dataset.seek);
-    const it = ctx.item();
-    if ((ctx.mode === 'video' || ctx.mode === 'media') && ctx.player) ctx.player.seek(seconds);
-    else if (it.video?.id || isMediaItem(it)) {
-      ctx.pendingSeek = seconds;
-      setMode(ctx, it.video?.id ? 'video' : 'media');
-    }
+    seekMedia(ctx, Number(seek.dataset.seek));
     return;
   }
   const ed = t.closest('[data-ed]');
@@ -1100,6 +1162,23 @@ async function onPaneClick(ctx, event) {
     setMode(ctx, modeSwitch);
     return;
   }
+  const seek = t.closest('.ts[data-seek]');
+  if (seek) {
+    seekMedia(ctx, Number(seek.dataset.seek));
+    return;
+  }
+  const tldr = t.closest('[data-tldr]')?.dataset.tldr;
+  if (tldr === 'copy') {
+    await copyText(ctx.item().summary.trim());
+    toast('Resposta da IA copiada.', { type: 'ok' });
+    return;
+  }
+  if (tldr === 'edit') {
+    prefs.summaryMode = 'edit';
+    setSide(ctx, 'summary');
+    ctx.side.querySelector('#editor')?.focus();
+    return;
+  }
   const seg = t.closest('.seg');
   if (seg && ctx.player && getSelection().isCollapsed) {
     const block = ctx.blocks[Number(seg.dataset.i)];
@@ -1124,7 +1203,7 @@ async function onPaneClick(ctx, event) {
   if (rd === 'smaller' || rd === 'bigger') {
     const current = prefs.fontSize || store.settings().readerFontSize;
     prefs.fontSize = Math.min(28, Math.max(13, current + (rd === 'bigger' ? 1 : -1)));
-    const body = ctx.pane.querySelector('#reader-body');
+    const body = ctx.pane.querySelector('.reader-body');
     if (body) body.style.fontSize = `${prefs.fontSize}px`;
     store.updateSettings({ readerFontSize: prefs.fontSize });
   } else if (rd === 'reload') {
@@ -1171,7 +1250,7 @@ async function onPaneChange(ctx, event) {
   else if (el.id === 'tr-track') await loadTranscript(ctx, { force: true, trackKey: el.value });
   else if (el.matches('[data-lesson]')) await updateLessons(ctx, (lessons) => lessons.map((l) => (l.id === el.dataset.lesson ? { ...l, done: el.checked } : l)));
   else if (el.matches('[data-course="manual"]')) {
-    await store.updateItem(ctx.id, (cur) => ({ progress: { ...cur.progress, percent: Number(el.value) }, ...(cur.status === 'todo' && Number(el.value) > 0 ? { status: 'doing', triaged: true } : {}) }), 'course');
+    await store.updateItem(ctx.id, (cur) => ({ progress: { ...cur.progress, percent: Number(el.value) }, ...(cur.status === 'todo' && Number(el.value) > 0 ? { status: 'doing' } : {}) }), 'course');
   }
 }
 
@@ -1216,6 +1295,7 @@ function onStoreChange(ctx, change) {
     renderHead(ctx);
     renderSideTabs(ctx);
     renderModeTabs(ctx);
+    if (ctx.mode === 'tldr') refreshTldrPage(ctx);
     // O ⚡ do topo também muda o item; a aba Materiais não é redesenhada (origem silenciosa), então só acompanha a caixa.
     const tiredBox = ctx.side.querySelector('[data-mat-item-act="tired"]');
     if (tiredBox) tiredBox.checked = it.tired;
@@ -1263,6 +1343,8 @@ export function render(view, route) {
     pendingSeek: null,
     sideTab: 'notes',
     editor: null,
+    // O HTML da aba TL;DR na tela: só redesenha quando o Resumo IA muda.
+    tldrShown: null,
     // Muda a cada troca de modo e ao sair: carregamentos assíncronos de um modo antigo se descartam.
     modeToken: 0,
     pdfStart: 0,

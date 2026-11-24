@@ -1,8 +1,8 @@
 import * as store from './store.js';
 import { toast, openDialog, promptDialog } from './ui.js';
 import { html, sendMessage, copyText } from '../lib/dom.js';
-import { providerOf, readAiAnswer, isAiChatUrl } from '../lib/ai.js';
-import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer } from '../lib/prompt.js';
+import { providerOf, isAiChatUrl, waitForAiAnswer } from '../lib/ai.js';
+import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer, priorityAnswerReader } from '../lib/prompt.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
 import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch, readChatFromTab } from '../lib/capture.js';
@@ -202,38 +202,6 @@ export async function runProjectPlan(projectId, providerId) {
 
 // ---------- respostas lidas na aba da IA ----------
 
-const ANSWER_POLL_MS = 3000;
-const ANSWER_TIMEOUT_MS = 10 * 60_000;
-
-/**
- * Lê a aba da IA até a resposta ficar completa: a IA parou de escrever e extract() deu o mesmo resultado em leituras seguidas.
- * extract(leitura) → { value, key } ou null enquanto não há resposta. Devolve value; null = cancelado (job.cancelled).
- */
-export async function waitForAiAnswer(tabId, extract, job) {
-  if (!tabId) throw new Error('Não encontrei a aba da IA.');
-  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
-  let lastKey = null;
-  let stable = 0;
-  while (!job.cancelled) {
-    if (Date.now() > deadline) throw new Error('A resposta da IA não chegou em 10 minutos.');
-    await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS));
-    if (job.cancelled) break;
-    let read = null;
-    try {
-      [{ result: read } = {}] = await chrome.scripting.executeScript({ target: { tabId }, func: readAiAnswer });
-    } catch {
-      if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new Error('A aba da IA foi fechada antes da resposta.');
-      continue; // carregando ou na tela de login
-    }
-    const found = read ? extract(read) : null;
-    stable = found && found.key === lastKey ? stable + 1 : found ? 1 : 0;
-    lastKey = found ? found.key : null;
-    // Se o site renomear o botão "parar", a repetição em várias leituras seguidas basta.
-    if ((stable >= 2 && !read.busy) || stable >= 4) return found.value;
-  }
-  return null;
-}
-
 /** Fecha a aba da IA e volta para a aba da Estudoteca. */
 export async function closeAiTab(tabId) {
   const self = await chrome.tabs.getCurrent().catch(() => null);
@@ -246,11 +214,6 @@ export async function closeAiTab(tabId) {
 // ---------- 🎯 priorizar com IA ----------
 
 let prioritizing = null;
-
-const priorityExtract = (refs) => (read) => {
-  const scores = parsePriorityAnswer([...read.blocks, read.answer].join('\n'), refs);
-  return scores.size ? { value: scores, key: [...scores].map(([id, s]) => `${id}:${s.score}`).join() } : null;
-};
 
 async function applyPriorities(scores, goal, total) {
   const at = Date.now();
@@ -315,7 +278,7 @@ export async function runAiPrioritization(providerId) {
   try {
     const provider = await openAi(prompt, providerId);
     waiting = toast(`🎯 ${items.length} conteúdos enviados ao ${provider.name}. Aguardando a resposta…`, { timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
-    const scores = await waitForAiAnswer(provider.tabId, priorityExtract(refs), job);
+    const scores = await waitForAiAnswer(provider.tabId, priorityAnswerReader(refs), job);
     if (scores && !job.cancelled) await applyPriorities(scores, goal, items.length);
   } catch (e) {
     if (!job.cancelled) toast(`${e.message} Copie a resposta da IA e cole aqui.`, { type: 'error', timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
@@ -337,7 +300,7 @@ export async function openOriginal(id) {
   if (!isHttpUrl(item?.url)) return;
   await chrome.tabs.create({ url: item.url, active: true });
   const patch = { openedAt: Date.now() };
-  if (item.status === 'todo' && item.type === 'course') Object.assign(patch, { status: 'doing', triaged: true });
+  if (item.status === 'todo' && item.type === 'course') Object.assign(patch, { status: 'doing' });
   await store.updateItem(id, patch, 'open', { touch: 'status' in patch });
 }
 
@@ -373,7 +336,7 @@ export async function resetProgressWithFeedback(ids, { before = () => {}, after 
         const doneLessons = new Set(it.lessons.filter((l) => l.done).map((l) => l.id));
         await store.updateItem(
           it.id,
-          (cur) => ({ status: it.status, triaged: it.triaged, review: it.review, progress: it.progress, lessons: cur.lessons.map((l) => ({ ...l, done: doneLessons.has(l.id) })) }),
+          (cur) => ({ status: it.status, review: it.review, progress: it.progress, lessons: cur.lessons.map((l) => ({ ...l, done: doneLessons.has(l.id) })) }),
           'progress-reset',
         );
       }
@@ -651,7 +614,7 @@ export async function importFromSource(src, { important = false } = {}) {
   const status = ['created', 'restored', 'repeated'].find((key) => result[key].length);
   if (!status) throw new Error('Não deu para guardar o arquivo (veja o aviso no canto da tela).');
   const id = result[status][0];
-  if (important) await store.updateItem(id, { important: true, triaged: true });
+  if (important) await store.updateItem(id, { important: true });
   return { id, status };
 }
 

@@ -7,7 +7,8 @@ import { buildRepoAnalysisPrompt, pickSummaryAnswer } from '../lib/prompt.js';
 import { classify } from '../lib/classifier.js';
 import { createProject } from '../lib/db.js';
 import { uid, uniqueStrings } from '../lib/util.js';
-import { openAi, waitForAiAnswer, closeAiTab } from './actions.js';
+import { openAi, closeAiTab } from './actions.js';
+import { waitForAiAnswer } from '../lib/ai.js';
 
 const MAX_LINKED_STUDIES = 12;
 const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();

@@ -398,3 +398,9 @@ export function parsePriorityAnswer(text, refs) {
   }
   return result;
 }
+
+/** Leitor de waitForAiAnswer: as notas, assim que a aba da IA mostra um JSON com elas. */
+export const priorityAnswerReader = (refs) => (read) => {
+  const scores = parsePriorityAnswer([...read.blocks, read.answer].join('\n'), refs);
+  return scores.size ? { value: scores, key: [...scores].map(([id, s]) => `${id}:${s.score}`).join() } : null;
+};

@@ -10,6 +10,7 @@ import {
   buildTopicItem,
   connectionsOf,
   doneSubtopics,
+  layoutKey,
   layoutOf,
   lessonsOf,
   nextSteps,
@@ -17,6 +18,7 @@ import {
   phasesOf,
   progressOf,
   readingMinutes,
+  roadmapScorePatches,
   statusesOf,
   studyMaterials,
   studyOrder,
@@ -24,8 +26,11 @@ import {
   topicById,
   unwrapText,
   validateRoadmap,
+  withPendingStudies,
+  withStudyMaterials,
   wrapText,
 } from '../extension/lib/roadmap.js';
+import { dueCards } from '../extension/lib/flashcards.js';
 import { roadmapToMarkdown } from '../extension/lib/roadmap-markdown.js';
 import { loadCatalog, loadRoadmap } from '../scripts/roadmap-files.mjs';
 
@@ -46,6 +51,8 @@ const topic = (id, extra = {}) => ({
   track: 'base',
   category: 'outros',
   importance: 2,
+  score: 6,
+  scoreReason: `Motivo de ${id}`,
   summary: `Resumo de ${id}`,
   evidence: 'Evidência',
   requires: [],
@@ -69,7 +76,7 @@ const sample = (...changes) => ({
     { id: 'base', title: 'Base', icon: '🧱', color: '#111111', description: 'Trilha base' },
     { id: 'extra', title: 'Extra', icon: '✨', color: '#222222', description: 'Trilha extra' },
   ],
-  topics: [topic('a', { importance: 3 }), topic('b', { requires: ['a'] }), topic('c', { importance: 1, requires: ['a', 'b'] }), topic('d', { track: 'extra', related: ['c'] })].map(
+  topics: [topic('a', { importance: 3, score: 9 }), topic('b', { requires: ['a'] }), topic('c', { importance: 1, score: 3, requires: ['a', 'b'] }), topic('d', { track: 'extra', related: ['c'] })].map(
     (item) => ({ ...item, ...Object.assign({}, ...changes.filter((change) => change.id === item.id)) }),
   ),
 });
@@ -85,21 +92,24 @@ test('a validação aponta ligação quebrada, ciclo, briefing curto, cursos, li
   broken[1] = { ...broken[1], id: 's1', level: 4, books: ['livro:9'] };
   const problems = validateRoadmap(
     sample(
-      { id: 'a', requires: ['c'], briefing: 'curto' },
+      { id: 'a', requires: ['c'], briefing: 'curto', score: 6 },
       { id: 'b', related: ['nao-existe'], subtopics: broken, books: [{ book: 'sumiu', chapters: ['1'] }] },
-      { id: 'c', subtopics: subs(3) },
+      { id: 'c', subtopics: subs(3), scoreReason: ' ' },
       { id: 'd', courses: [link('pt', 3), link('pt', 1)], study: parseStudy(studyText({ words: 30, count: 2, cite: '[x](#/livro/sumiu/1) e [y](#/livro/livro/999)' })) },
       { id: 'c', study: null },
     ),
     catalog,
   );
   assert.deepEqual(problems.map((problem) => problem.replace(/com \d+ palavras/, 'com N palavras')), [
+    // A nota tem de caber na faixa do nível (essencial: 8 a 10) e vir com o motivo.
+    'a: nota 6 fora da faixa de Essencial (8 a 10)',
     'a: briefing com 1 linhas (mínimo 50)',
     'b: ligação com tópico inexistente "nao-existe"',
     'b: livro "sumiu" não está no catálogo',
     'b: subtópico repetido "s1"',
     'b: subtópico "s1" com nível inválido "4"',
     'b: subtópico "s1": o livro "livro" não tem o capítulo 9',
+    'c: nota sem motivo (scoreReason)',
     'c: precisa de pelo menos 8 subtópicos (tem 3)',
     'c: sem o estudo escrito (topics/<id>.estudo.md)',
     'd: precisa de pelo menos 2 cursos, com um em inglês e um em português',
@@ -138,6 +148,8 @@ test('etapas seguem os pré-requisitos, e as conexões valem nos dois sentidos',
 test('ordem de estudo: etapa por etapa, o mais importante primeiro, e nunca antes de um pré-requisito', () => {
   // d (etapa 1, importância 2) vem depois de a (etapa 1, importância 3) e antes de b (etapa 2).
   assert.deepEqual(studyOrder(sample()).map((item) => item.id), ['a', 'd', 'b', 'c']);
+  // No mesmo nível e na mesma etapa, a nota desempata.
+  assert.deepEqual(studyOrder(sample({ id: 'd', importance: 3, score: 10 })).map((item) => item.id), ['d', 'a', 'b', 'c']);
   const order = studyOrder(ROADMAP).map((item) => item.id);
   assert.equal(order.length, ROADMAP.topics.length);
   for (const item of ROADMAP.topics) for (const id of item.requires) assert.ok(order.indexOf(id) < order.indexOf(item.id), `${id} antes de ${item.id}`);
@@ -205,6 +217,36 @@ test('estudo escrito por IA: artigo, resumo e flashcards viram materiais do tóp
   assert.deepEqual(studyMaterials(roadmap, { ...item, study: null }), []);
 });
 
+test('dias cansados: o estudo fora da biblioteca entra como item provisório, na ordem de estudo, sem passar na frente das revisões', () => {
+  const roadmap = sample();
+  const inLibrary = buildTopicItem(roadmap, topicById(roadmap, 'a'), catalog);
+  const reviewed = { ...inLibrary, status: 'doing', materials: inLibrary.materials.map((material) => (material.cards ? { ...material, cards: material.cards.map((card, index) => (index ? card : { ...card, box: 2, due: 5, reviewedAt: 4 })) } : material)) };
+  const library = [reviewed, { id: 'rm-teste-b', status: 'discarded', materials: [] }, { id: 'rm-teste-c', title: 'Meu c', status: 'done', materials: [{ id: 'minha', kind: 'summary', tired: true, text: 'fica' }] }, { id: 'outro', status: 'todo', materials: [] }];
+  const items = withPendingStudies(roadmap, library);
+  // a já tem o estudo e b foi descartado; d não está na biblioteca e c está, sem o estudo. Ordem de estudo: a, d, b, c.
+  assert.deepEqual(items.map((item) => [item.id, !!item.pending]), [['rm-teste-a', false], ['rm-teste-b', false], ['outro', false], ['rm-teste-d', true], ['rm-teste-c', true]]);
+  const [d, c] = items.slice(-2);
+  assert.deepEqual([d.status, d.title, d.topicId, d.href, d.materials.map((material) => material.id)], ['todo', 'Tópico d', 'd', '#/roadmap/d/revisao', ['rm-teste-d-resumo', 'rm-teste-d-cartoes']]);
+  assert.deepEqual([c.status, c.title, c.materials.map((material) => material.id)], ['done', 'Meu c', ['minha', 'rm-teste-c-resumo', 'rm-teste-c-cartoes']]);
+  assert.deepEqual(d.materials[1].cards[0], { ...studyMaterials(roadmap, topicById(roadmap, 'd'))[2].cards[0], box: 0, due: 0, reviewedAt: 0 });
+  // O cartão já revisado vem primeiro; depois, os novos da biblioteca e os do roadmap, na mesma ordem dos itens.
+  const due = dueCards(items, { tiredOnly: true, now: 10 });
+  assert.equal(due[0].card.reviewedAt, 4);
+  assert.deepEqual([...new Set(due.slice(1).map((entry) => entry.itemId))], ['rm-teste-a', 'rm-teste-d', 'rm-teste-c']);
+});
+
+test('pôr o estudo no tópico troca o artigo, o resumo e os flashcards, mantém o resto e o progresso dos cartões de mesma pergunta', () => {
+  const roadmap = sample();
+  const topicA = topicById(roadmap, 'a');
+  const [article, summary, deck] = studyMaterials(roadmap, topicA);
+  const first = deck.cards[0];
+  const old = [{ id: 'minha', kind: 'summary', text: 'fica' }, { ...summary, text: 'versão antiga', createdAt: 1 }, { ...deck, cards: [{ ...first, id: 'antigo', q: ` ${first.q.toUpperCase()} `, box: 3, due: 9, reviewedAt: 8 }] }];
+  const next = withStudyMaterials(roadmap, topicA, old, 50);
+  assert.deepEqual(next.map((material) => material.id), ['minha', summary.id, deck.id, article.id]);
+  assert.deepEqual([next[0].text, next[1].text, next[1].createdAt, next[1].updatedAt, next[3].createdAt], ['fica', summary.text, 1, 50, 50]);
+  assert.deepEqual([next[2].cards.length, next[2].cards[0], next[2].cards[1]], [deck.cards.length, { ...first, id: 'antigo', box: 3, due: 9, reviewedAt: 8 }, deck.cards[1]]);
+});
+
 test('grafo em camadas: pré-requisito sempre à esquerda, seta para o dependente e filtros sem ligação solta', () => {
   const roadmap = sample();
   // a e d na etapa 1 (ordem das trilhas), b na 2 e c na 3, com as colunas centradas na origem.
@@ -226,6 +268,15 @@ test('grafo em camadas: pré-requisito sempre à esquerda, seta para o dependent
   const filtered = buildGraph(roadmap, statuses({}), { track: 'extra' });
   assert.deepEqual([filtered.nodes.map((node) => node.id), filtered.links], [['d'], []]);
   assert.deepEqual(buildGraph(roadmap, statuses({}), { level: 3 }).nodes.map((node) => node.id), ['a']);
+});
+
+test('as posições salvas do grafo valem para um desenho só: conhecimento novo muda a chave, conteúdo novo não', () => {
+  const key = layoutKey(sample());
+  assert.match(key, /^estudoteca\.roadmap\.teste\.[a-z0-9]+\.positions$/);
+  assert.equal(layoutKey(sample({ id: 'a', summary: 'Outro resumo' })), key);
+  const grown = sample();
+  grown.topics.push(topic('e', { requires: ['c'] }));
+  assert.notEqual(layoutKey(grown), key);
 });
 
 test('grafo de subtópicos: o conhecimento à esquerda e uma coluna por nível, do intermediário ao especialista', () => {
@@ -268,6 +319,28 @@ test('o tópico da biblioteca tem id fixo, os subtópicos como aulas e as conex�
   const first = buildTopicItem(roadmap, topicById(roadmap, 'a'), catalog);
   assert.equal(first.important, true);
   assert.match(first.notes, /^- Abre caminho para: \[\[rm-teste-b\|Tópico b\]\], \[\[rm-teste-c\|Tópico c\]\]$/m);
+  // A nota de importância do roadmap vira a nota 🎯 do tópico, marcada como vinda do roadmap.
+  const { at, ...priority } = item.aiPriority;
+  assert.deepEqual(priority, { score: 3, reason: 'Motivo de c', goal: 'Roadmap de teste', source: 'roadmap' });
+  assert.ok(at > 0);
+});
+
+test('a nota do roadmap chega aos tópicos já na biblioteca sem nota ou com nota antiga dele, e a nota da IA fica', () => {
+  const roadmap = sample();
+  const ai = { score: 2, reason: 'Pela IA', goal: 'Meu objetivo', at: 5 };
+  const library = {
+    'rm-teste-a': { id: 'rm-teste-a', aiPriority: null },
+    'rm-teste-b': { id: 'rm-teste-b', aiPriority: { score: 7, reason: 'Motivo de b', goal: 'Roadmap de teste', at: 1, source: 'roadmap' } },
+    'rm-teste-c': { id: 'rm-teste-c', aiPriority: ai },
+    'rm-teste-d': { id: 'rm-teste-d', aiPriority: { score: 6, reason: 'Motivo de d', goal: 'Roadmap de teste', at: 1, source: 'roadmap' } },
+  };
+  const patches = roadmapScorePatches(roadmap, (id) => library[id] ?? null, 99);
+  // a sem nota e b com a nota antiga do roadmap (7) recebem a atual; c (da IA) e d (já em dia) ficam.
+  assert.deepEqual(patches, {
+    'rm-teste-a': { aiPriority: { score: 9, reason: 'Motivo de a', goal: 'Roadmap de teste', at: 99, source: 'roadmap' } },
+    'rm-teste-b': { aiPriority: { score: 6, reason: 'Motivo de b', goal: 'Roadmap de teste', at: 99, source: 'roadmap' } },
+  });
+  assert.deepEqual(roadmapScorePatches(roadmap, () => null), {});
 });
 
 test('o texto é requebrado na largura pedida e volta a ser uma linha por parágrafo ou item', () => {
@@ -293,7 +366,8 @@ test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fon
   for (const section of sections) {
     const id = section.slice(0, section.indexOf('"'));
     const block = (title, next) => section.slice(section.indexOf(`**${title}**`), section.indexOf(`**${next}**`));
-    assert.match(section, /^- \*\*Importância:\*\* ★+ (Essencial|Importante|Diferencial)$/m, id);
+    assert.match(section, /^- \*\*Importância:\*\* ★+ (Essencial|Importante|Diferencial) · nota (\d|10)\/10$/m, id);
+    assert.match(section, /^- \*\*Por que essa nota:\*\* .{10,100}$/m, id);
     assert.match(section, /^- \*\*Estudo escrito por IA:\*\* \[.+\]\(\.\.\/estudoteca\/roadmaps\/dev-senior\/topics\/[\w-]+\.estudo\.md\): artigo de \d+ min, resumo de 5 minutos e \d+ flashcards$/m, id);
     assert.ok(block('Artigos', 'Cursos').match(new RegExp(String.raw`^\d+\. ${reference}`, 'gm'))?.length >= 2, `${id}: artigos`);
     const courses = block('Cursos', 'Fontes primárias').match(new RegExp(`^- ${reference}`, 'gm')) ?? [];
