@@ -465,7 +465,7 @@ function drawArticle(ctx, article) {
         .map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`)
         .join('');
   const minutes = Math.max(1, Math.round((article.wordCount || wordCount(article.text)) / 200));
-  const origin = { tab: 'capturado da aba', fetch: 'baixado do site', manual: 'colado manualmente' }[article.source] || '';
+  const origin = { tab: 'capturado da aba', fetch: 'baixado do site', manual: 'colado manualmente', markdown: `importado de ${article.fileName || 'um .md'}` }[article.source] || '';
   const chat = article.chat ? ` · conversa no ${article.chat}${article.prompts ? ` (${article.prompts} prompt${article.prompts > 1 ? 's' : ''})` : ''}` : '';
   const reloadTitle = isAiChatUrl(it.url) ? 'Ler a conversa inteira de novo na aba da IA' : 'Baixar o texto de novo do site';
   ctx.pane.innerHTML = String(html`

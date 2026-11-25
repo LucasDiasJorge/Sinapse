@@ -43,7 +43,7 @@ function inline(text, opts) {
   });
   s = s.replace(/\[([^\]]+)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, label, url) => {
     const safe = safeLink(url);
-    if (!safe) return all;
+    if (!safe) return opts.linkLabels ? stash(formatEmphasis(escapeHtml(label))) : all;
     const external = !safe.startsWith('#/');
     return stash(`<a href="${escapeHtml(safe)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${formatEmphasis(escapeHtml(label))}</a>`);
   });
@@ -62,8 +62,8 @@ function inline(text, opts) {
 function splitRow(line) {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
-  if (s.endsWith('|')) s = s.slice(0, -1);
-  return s.split('|').map((c) => c.trim());
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).map((c) => c.trim());
 }
 
 function isTableStart(lines, i) {
@@ -197,10 +197,55 @@ function renderBlocks(lines, opts) {
 
 /**
  * Markdown → HTML seguro (todo texto é escapado; links só http(s), mailto e rotas internas #/).
- * opts.resolveWiki(alvo) → { id, title } | null resolve [[id]] e [[Título]]; opts.timestamps transforma [12:34] em botões.
+ * opts.resolveWiki(alvo) → { id, title } | null resolve [[id]] e [[Título]]; opts.timestamps transforma [12:34] em botões;
+ * opts.linkLabels mostra só o rótulo de links que não podem abrir aqui (caminhos relativos de um .md importado).
  */
 export function renderMarkdown(source, opts = {}) {
   return renderBlocks(String(source || '').replace(/\r\n?/g, '\n').split('\n'), opts);
+}
+
+/** Texto corrido de um Markdown (busca, contagem de palavras e classificação), sem a sintaxe. */
+export function markdownToText(source) {
+  return String(source || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^[ \t]*(`{3,}|~{3,}).*$/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => label || target)
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/^[ \t]{0,3}>[ \t]?/gm, '')
+    .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+(\[[ xX]\][ \t]+)?/gm, '')
+    .replace(/\\\|/g, '\u0000')
+    .replace(/[ \t]*\|[ \t]*/g, ' ')
+    .replace(/\u0000/g, '|')
+    .replace(/(\*\*|__|~~|==|`)/g, '')
+    .replace(/\\([\\`*_{}[\]()#+\-.!|~>=])/g, '$1')
+    .replace(/^[ \t]+|[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Documento .md importado como estudo: o título sai do frontmatter (title:) ou do "# Título" que abre o texto
+ * (e deixa o corpo, porque o leitor já o mostra); sem nenhum dos dois, vem do nome do arquivo.
+ * Devolve { title, body } com o corpo ainda em Markdown; title fica vazio se o documento não tiver um.
+ */
+export function parseMarkdownDocument(source) {
+  let body = String(source || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  let title = '';
+  const front = body.match(/^---\n([\s\S]*?)\n(?:---|\.\.\.)\s*(?:\n|$)/);
+  if (front) {
+    body = body.slice(front[0].length);
+    const m = front[1].match(/^title:\s*(.+?)\s*$/m);
+    if (m) title = m[1].replace(/^(['"])(.*)\1$/, '$2').trim();
+  }
+  const heading = body.match(/^\s*#[ \t]+(.+?)[ \t]*#*[ \t]*(?:\n|$)/);
+  if (heading && (!title || markdownToText(heading[1]) === title)) {
+    title = markdownToText(heading[1]);
+    body = body.slice(heading[0].length);
+  }
+  return { title, body: body.replace(/^\n+/, '') };
 }
 
 /** Alvos de [[links]] citados no texto (ids ou títulos), para desenhar conexões no grafo. */

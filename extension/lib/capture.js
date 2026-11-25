@@ -1,6 +1,7 @@
 import { classify, detectType, estimateMinutes, cleanTitle } from './classifier.js';
 import { parseYouTubeUrl, isHttpUrl, wordCount, parseIsoDuration, uniqueStrings, titleFromUrl, titleFromFilename, decodeHtmlEntities, normalizeUrl } from './util.js';
 import { createItem } from './db.js';
+import { renderMarkdown, markdownToText, parseMarkdownDocument } from './markdown.js';
 import { fetchTranscript, fetchVideoInfo, preferredLangs } from './youtube.js';
 import { isAiChatUrl } from './ai.js';
 
@@ -228,6 +229,42 @@ export function buildFromFile(file, info, meta, { url = '' } = {}) {
     categorySource: 'auto',
     estimatedMinutes: estimated,
     source: { siteName: url ? '' : 'Arquivo local', author: info.author || '' },
+  });
+}
+
+export const MARKDOWN_SITE = 'Arquivo Markdown';
+
+/** Texto de um .md, pronto para o leitor: HTML renderizado (links relativos viram só o rótulo) e texto corrido. */
+export function markdownArticle(name, source) {
+  const doc = parseMarkdownDocument(source);
+  const title = doc.title || titleFromFilename(name);
+  const text = markdownToText(doc.body);
+  return {
+    html: renderMarkdown(doc.body, { linkLabels: true }),
+    text,
+    title,
+    byline: '',
+    siteName: MARKDOWN_SITE,
+    lang: '',
+    wordCount: wordCount(text),
+    fileName: String(name || ''),
+    source: 'markdown',
+    fetchedAt: Date.now(),
+  };
+}
+
+/** Item de um documento .md importado: vira um artigo com o texto guardado para leitura, destaques e TL;DR. */
+export function buildFromMarkdown(article, meta) {
+  const classification = classify({ title: article.title, content: article.text.slice(0, 15000) }, meta.categories, meta.hints);
+  return createItem({
+    title: article.title,
+    type: 'article',
+    category: classification.category,
+    subcategories: classification.subcategories,
+    categorySource: 'auto',
+    estimatedMinutes: estimateMinutes({ wordCount: article.wordCount }),
+    hasArticle: true,
+    source: { siteName: MARKDOWN_SITE, author: '' },
   });
 }
 

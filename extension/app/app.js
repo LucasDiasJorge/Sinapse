@@ -101,7 +101,7 @@ function initMenus() {
   });
 }
 
-/** Arrastar arquivos para qualquer lugar do app adiciona PDFs, vídeos e áudios. */
+/** Arrastar arquivos para qualquer lugar do app adiciona PDFs, vídeos, áudios e documentos .md. */
 function initFileDrop() {
   const overlay = document.getElementById('drop-overlay');
   const dialog = document.getElementById('dialog');

@@ -9,6 +9,7 @@ import { emptyState } from '../components.js';
 const DONE = {
   created: 'Salvo na Estudoteca.',
   restored: 'O arquivo voltou para o estudo que já estava na biblioteca.',
+  updated: 'O texto do estudo que já estava na biblioteca foi atualizado.',
   repeated: 'Este arquivo já estava na biblioteca.',
 };
 

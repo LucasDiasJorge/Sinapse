@@ -5,7 +5,7 @@ import { providerOf, isAiChatUrl, waitForAiAnswer } from '../lib/ai.js';
 import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer, priorityAnswerReader } from '../lib/prompt.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
-import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, canCapture, fetchLinkMetadata, linkMetadataPatch, readChatFromTab } from '../lib/capture.js';
+import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, buildFromMarkdown, markdownArticle, MARKDOWN_SITE, canCapture, fetchLinkMetadata, linkMetadataPatch, readChatFromTab } from '../lib/capture.js';
 import { classify, cleanTitle, estimateMinutes } from '../lib/classifier.js';
 import { formatDate, isHttpUrl, normalizeUrl, normalizeText, uniqueStrings, uid, wordCount, clamp, looksLikePdf, pdfUrlOf, isFileUrl, fileNameOf, localPath } from '../lib/util.js';
 import { createProject } from '../lib/db.js';
@@ -20,7 +20,8 @@ export const isMediaItem = (item) => !!item.file && /^(video|audio)\//i.test(ite
 const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
 const isPdfFile = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 const isMediaFile = (file) => /^(video|audio)\//.test(file.type) || MEDIA_EXT.test(file.name);
-export const isSupportedFile = (file) => isPdfFile(file) || isMediaFile(file);
+const isMarkdownFile = (file) => file.type === 'text/markdown' || /\.(md|markdown|mdown|mkd)$/i.test(file.name);
+export const isSupportedFile = (file) => isPdfFile(file) || isMediaFile(file) || isMarkdownFile(file);
 
 export function mimeOf(file) {
   if (file.type) return file.type;
@@ -478,24 +479,53 @@ async function readFileInfo(file) {
 }
 
 /**
- * Guarda PDFs, vídeos e áudios no IndexedDB e cria um item para cada um (o mesmo arquivo não entra duas vezes).
+ * Documento .md: o texto vai para a leitura do item (não guarda o arquivo). O mesmo título importado de novo
+ * atualiza o texto do estudo que já existe, em vez de duplicar.
+ */
+async function addMarkdownFile(file, result) {
+  const article = markdownArticle(file.name, await file.text());
+  if (!article.text) throw new Error('o arquivo está vazio');
+  const title = normalizeText(article.title);
+  const existing = store.allItems().find((it) => it.source.siteName === MARKDOWN_SITE && normalizeText(it.title) === title);
+  if (!existing) {
+    const item = buildFromMarkdown(article, store.state.meta);
+    result.created.push((await store.addItem(item, { article })).id);
+    return;
+  }
+  const previous = (await store.getContent(existing.id))?.article;
+  if (previous?.text === article.text) {
+    result.repeated.push(existing.id);
+    return;
+  }
+  await store.saveContent(existing.id, { article });
+  await store.updateItem(existing.id, (cur) => ({ hasArticle: true, estimatedMinutes: estimateMinutes({ wordCount: article.wordCount }) || cur.estimatedMinutes }), 'article');
+  result.updated.push(existing.id);
+}
+
+/**
+ * Guarda PDFs, vídeos e áudios no IndexedDB e cria um item para cada um (o mesmo arquivo não entra duas vezes);
+ * documentos .md viram artigos com o texto para leitura.
  * url: de onde o arquivo veio (PDF aberto da web); summary: false dispensa o aviso final.
- * Devolve os ids dos itens: { created, restored, repeated }.
+ * Devolve os ids dos itens: { created, restored, updated, repeated }.
  */
 export async function addFiles(fileList, { url = '', summary = true } = {}) {
   const files = [...fileList];
   const accepted = files.filter(isSupportedFile);
-  const result = { created: [], restored: [], repeated: [] };
+  const result = { created: [], restored: [], updated: [], repeated: [] };
   if (!accepted.length) {
-    toast('Escolha PDFs, vídeos ou áudios.', { type: 'error' });
+    toast('Escolha PDFs, vídeos, áudios ou documentos .md.', { type: 'error' });
     return result;
   }
-  const { created, restored, repeated } = result;
+  const { created, restored, updated, repeated } = result;
   const working = toast(`Guardando ${accepted.length} arquivo(s)…`, { timeout: 0 });
   try {
     const present = new Set(await listFileIds());
     for (const file of accepted) {
       try {
+        if (isMarkdownFile(file)) {
+          await addMarkdownFile(file, result);
+          continue;
+        }
         const sha256 = await fingerprint(file, file.name);
         const existing = store.allItems().find((it) => it.file?.sha256 === sha256);
         if (existing) {
@@ -522,13 +552,14 @@ export async function addFiles(fileList, { url = '', summary = true } = {}) {
     working.remove();
   }
   const skippedTypes = files.length - accepted.length;
-  const touched = [...created, ...restored, ...repeated].filter(store.getItem);
+  const touched = [...created, ...restored, ...updated, ...repeated].filter(store.getItem);
   if (summary && touched.length) {
     const title = (id) => store.getItem(id)?.title || '';
     const parts = created.length ? [`${created.length} arquivo(s) adicionado(s)`] : [];
     if (restored.length) parts.push(restored.length === 1 ? `"${title(restored[0])}" voltou a ter o arquivo` : `${restored.length} estudos voltaram a ter o arquivo`);
+    if (updated.length) parts.push(updated.length === 1 ? `"${title(updated[0])}" teve o texto atualizado` : `${updated.length} estudos tiveram o texto atualizado`);
     if (repeated.length) parts.push(repeated.length === 1 ? `"${title(repeated[0])}" já estava na biblioteca` : `${repeated.length} já estavam na biblioteca`);
-    if (skippedTypes) parts.push(`${skippedTypes} ignorado(s) (só PDF, vídeo e áudio)`);
+    if (skippedTypes) parts.push(`${skippedTypes} ignorado(s) (só PDF, vídeo, áudio e .md)`);
     toast(`${parts.join(', ')}.`, {
       type: 'ok',
       action: touched.length === 1 ? { label: 'Abrir', onClick: () => (location.hash = `#/item/${touched[0]}`) } : null,
@@ -588,7 +619,7 @@ export class FileSourceError extends Error {
 
 /**
  * Salva o PDF (ou vídeo/áudio) aberto numa aba do Chrome: arquivo do computador (file://) ou PDF da web.
- * Devolve { id, status: 'created' | 'restored' | 'repeated' }.
+ * Devolve { id, status: 'created' | 'restored' | 'updated' | 'repeated' }.
  */
 export async function importFromSource(src, { important = false } = {}) {
   let result;
@@ -598,7 +629,7 @@ export async function importFromSource(src, { important = false } = {}) {
     if (!res?.ok) throw new FileSourceError(`Não encontrei o arquivo ${localPath(src)}. Ele foi movido, renomeado ou está num disco desconectado?`, 'not-found');
     const blob = await res.blob();
     const file = new File([blob], fileNameOf(src) || 'arquivo', { type: blob.type });
-    if (!isSupportedFile(file)) throw new Error('A Estudoteca guarda PDFs, vídeos e áudios.');
+    if (!isSupportedFile(file)) throw new Error('A Estudoteca guarda PDFs, vídeos, áudios e documentos .md.');
     result = await addFiles([file], { summary: false });
   } else if (isHttpUrl(src)) {
     const existing = store.allItems().find((it) => it.canonicalUrl && it.canonicalUrl === normalizeUrl(src));
@@ -611,7 +642,7 @@ export async function importFromSource(src, { important = false } = {}) {
   } else {
     throw new Error('Endereço inválido.');
   }
-  const status = ['created', 'restored', 'repeated'].find((key) => result[key].length);
+  const status = ['created', 'restored', 'updated', 'repeated'].find((key) => result[key].length);
   if (!status) throw new Error('Não deu para guardar o arquivo (veja o aviso no canto da tela).');
   const id = result[status][0];
   if (important) await store.updateItem(id, { important: true });

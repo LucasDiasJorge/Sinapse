@@ -27,7 +27,7 @@ O Chrome mostra o aviso "Ler e alterar todos os dados nos sites" porque a extens
 | **Salvar todas** (no painel) | Salva todas as abas com conteúdo da janela, sem duplicar. Marque **Fechar as abas salvas** para limpar a janela; a Estudoteca fica aberta no lugar. **Ver na biblioteca** mostra o que acabou de entrar, dos mais recentes para os mais antigos |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Salva a aba atual direto; o ícone mostra ✓ (salvo), = (já existia) ou ✕ (página não suportada). Num PDF, vídeo ou áudio do computador, abre a Estudoteca e salva o arquivo |
 | Botão direito | **Salvar página**, **Salvar link** (sem abrir), **Salvar seleção como destaque** e **Anotar "texto" como tópico para estudar** |
-| **＋ Adicionar** (tela principal) | Três abas: **Links** (vários, um por linha), **Arquivos** (PDFs, vídeos e áudios do computador) e **Tópico para pesquisar** |
+| **＋ Adicionar** (tela principal) | Três abas: **Links** (vários, um por linha), **Arquivos** (PDFs, vídeos, áudios e documentos `.md` do computador) e **Tópico para pesquisar** |
 | Arrastar arquivos | Solte PDFs, vídeos ou áudios em qualquer lugar da tela principal |
 | Campo 💡 no pé do painel | Anota um tópico rápido; se a página aberta já estiver salva, o tópico fica ligado a ela |
 
@@ -53,6 +53,10 @@ Abra o PDF no Chrome (do computador ou da web) e clique no ícone da Estudoteca 
 - **📚 Resumir páginas** (na barra do modo PDF e na aba Materiais): escolha "de x a y" e pronto. A IA (Claude ou ChatGPT, conforme Configurações) recebe essas páginas com as marcas `[p. N]` e escreve um resumo de leitura: visão geral, seção por seção com a página citada, conceitos-chave, exemplos e perguntas para revisar. A Estudoteca lê o resumo na aba da IA quando ela termina de escrever, salva como material **📝 Resumo · p. 40–62**, fecha a aba e volta para cá. Resumir o mesmo intervalo de novo substitui o resumo anterior. Se a leitura falhar, a aba fica aberta e o aviso oferece **📋 Colar a resposta**.
 - **📥 Guardar o PDF** (na página original de um paper salvo por link: links diretos para PDF e páginas de artigo do arXiv e do OpenReview): baixa o PDF para ler offline, extrair o texto e mandar ao Gemini Notebook.
 - PDF escaneado (sem texto selecionável): leia no modo PDF e use o Gemini Notebook, que faz OCR.
+
+### Documentos Markdown (.md)
+
+Pelo **＋ Adicionar → Arquivos** (ou arrastando), um `.md` vira um artigo com o texto na aba **📖 Leitura**: títulos, tabelas, listas e blocos de código formatados, com destaques, notas, TL;DR e flashcards como em qualquer artigo. O título vem do `title:` do frontmatter ou do `# Título` que abre o documento (senão, do nome do arquivo); links relativos a outros arquivos aparecem só como texto. O arquivo não é guardado, só o texto. Importar de novo um documento com o mesmo título atualiza o texto do estudo que já existe, sem duplicar.
 
 ### Organizar
 
