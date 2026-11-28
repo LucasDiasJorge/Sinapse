@@ -7,7 +7,7 @@ import { toast } from '../ui.js';
 import { emptyState } from '../components.js';
 
 const DONE = {
-  created: 'Salvo na Estudoteca.',
+  created: 'Salvo na Sinapse.',
   restored: 'O arquivo voltou para o estudo que já estava na biblioteca.',
   updated: 'O texto do estudo que já estava na biblioteca foi atualizado.',
   repeated: 'Este arquivo já estava na biblioteca.',
@@ -34,7 +34,7 @@ export function render(view, route) {
         ? html`<ol class="steps import-steps">
             <li><button class="btn btn-primary" type="button" data-imp="details">Abrir os detalhes da extensão</button></li>
             <li>Ligue <b>Permitir acesso aos URLs de arquivo</b> (o Chrome recarrega a extensão).</li>
-            <li>Volte para a aba do PDF e clique de novo no ícone da Estudoteca → <b>Salvar e abrir na Estudoteca</b>.</li>
+            <li>Volte para a aba do PDF e clique de novo no ícone da Sinapse → <b>Salvar e abrir na Sinapse</b>.</li>
           </ol>`
         : ''}
       <div class="row row-wrap center">
@@ -50,7 +50,7 @@ export function render(view, route) {
       drawError(new Error('Nenhum arquivo para salvar.'));
       return;
     }
-    draw(html`<div class="state"><span class="spinner"></span> Guardando "${name}" na Estudoteca…</div><p class="small muted">Livros grandes levam alguns segundos.</p>`);
+    draw(html`<div class="state"><span class="spinner"></span> Guardando "${name}" na Sinapse…</div><p class="small muted">Livros grandes levam alguns segundos.</p>`);
     try {
       const { id, status } = await importFromSource(src, { important });
       const extra = status === 'created' && isPdf ? ' O texto está sendo extraído para leitura, TL;DR e flashcards.' : '';

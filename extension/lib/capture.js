@@ -35,7 +35,17 @@ function readYouTubePlayer() {
 export async function extractFromTab(tab, { waitForChatMs = 0 } = {}) {
   const result = { url: tab.url || '', title: tab.title || '' };
   if (!canCapture(result.url) || tab.discarded) return result;
-  const target = { tabId: tab.id };
+  return extractFrom({ tabId: tab.id }, result, { waitForChatMs });
+}
+
+/** O mesmo que extractFromTab, para um site aberto num quadro (o navegador ao lado, dentro da tela principal). */
+export async function extractFromFrame({ tabId, frameId, url = '', title = '' }, { waitForChatMs = 0 } = {}) {
+  const result = { url, title };
+  if (!canCapture(url)) return result;
+  return extractFrom({ tabId, frameIds: [frameId] }, result, { waitForChatMs });
+}
+
+async function extractFrom(target, result, { waitForChatMs = 0 } = {}) {
   try {
     await withTimeout(
       (async () => {
@@ -172,6 +182,11 @@ export async function captureTab(tab, meta, options) {
   return buildFromExtraction(await extractFromTab(tab), meta, options);
 }
 
+/** Item e conteúdo de um site aberto num quadro da tela principal (o navegador ao lado). */
+export async function captureFrame(frame, meta, options) {
+  return buildFromExtraction(await extractFromFrame(frame, { waitForChatMs: isAiChatUrl(frame.url) ? 4000 : 0 }), meta, options);
+}
+
 /** Item mínimo para links salvos sem abrir a página (menu de contexto, abas descarregadas). */
 export function buildFromLink(url, title, meta) {
   const yt = parseYouTubeUrl(url);
@@ -234,13 +249,16 @@ export function buildFromFile(file, info, meta, { url = '' } = {}) {
 
 export const MARKDOWN_SITE = 'Arquivo Markdown';
 
-/** Texto de um .md, pronto para o leitor: HTML renderizado (links relativos viram só o rótulo) e texto corrido. */
-export function markdownArticle(name, source) {
+/**
+ * Texto de um .md, pronto para o leitor: HTML renderizado (links relativos viram só o rótulo) e texto corrido. images:
+ * Map(endereço como no .md → data URL) das imagens que vieram junto; as outras imagens locais viram um aviso.
+ */
+export function markdownArticle(name, source, { images = new Map() } = {}) {
   const doc = parseMarkdownDocument(source);
   const title = doc.title || titleFromFilename(name);
   const text = markdownToText(doc.body);
   return {
-    html: renderMarkdown(doc.body, { linkLabels: true }),
+    html: renderMarkdown(doc.body, { linkLabels: true, resolveImage: (url) => images.get(url) || '' }),
     text,
     title,
     byline: '',

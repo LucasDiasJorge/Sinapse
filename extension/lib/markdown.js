@@ -6,13 +6,60 @@ const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const HR_RE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE_RE = /^\s{0,3}>/;
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const IMAGE_RE = /!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g;
 
 function safeLink(url, { image = false } = {}) {
   const value = String(url || '').trim();
   if (/^(https?:|mailto:)/i.test(value)) return value;
   if (!image && value.startsWith('#/')) return value;
-  if (image && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value)) return value;
+  if (image && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);base64,/i.test(value)) return value;
   return '';
+}
+
+/** Um endereço de imagem do próprio computador, relativo ao .md (image.png, ./img/a.png, ../b.svg): sem ?, # nem %20. */
+export function localImagePath(url) {
+  const value = String(url || '').trim();
+  if (!value || /^[a-z][\w+.-]*:/i.test(value) || value.startsWith('//') || value.startsWith('#')) return '';
+  const path = value.split(/[?#]/)[0].replace(/\\/g, '/');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/** As imagens locais que o .md mostra (![](…)), como estão escritas, sem repetir. */
+export function markdownImageRefs(source) {
+  return [...new Set([...String(source || '').matchAll(IMAGE_RE)].map((m) => m[2]).filter(localImagePath))];
+}
+
+const pathParts = (path) =>
+  String(path || '')
+    .replace(/\\/g, '/')
+    .toLowerCase()
+    .split('/')
+    .reduce((parts, part) => (part === '..' ? parts.slice(0, -1) : part && part !== '.' ? [...parts, part] : parts), []);
+
+/**
+ * A imagem ref do .md entre os arquivos que vieram junto com ele ([{ name, path }]; path com as pastas, quando a pasta
+ * foi arrastada): pelo caminho a partir da pasta do .md; senão, pelo nome (com mais de uma do mesmo nome, a de caminho
+ * mais parecido). markdownPath: o caminho do .md entre esses arquivos.
+ */
+export function findImageFile(ref, files, markdownPath = '') {
+  const path = localImagePath(ref);
+  if (!path) return null;
+  const wanted = pathParts(`${pathParts(markdownPath).slice(0, -1).join('/')}/${path}`).join('/');
+  const exact = files.find((f) => pathParts(f.path || f.name).join('/') === wanted);
+  if (exact) return exact;
+  const wantedParts = pathParts(path);
+  const name = wantedParts.at(-1);
+  const shared = (f) => {
+    const parts = pathParts(f.path || f.name);
+    let n = 0;
+    while (n < parts.length && n < wantedParts.length && parts.at(-1 - n) === wantedParts.at(-1 - n)) n++;
+    return n;
+  };
+  return files.filter((f) => pathParts(f.name).at(-1) === name).sort((a, b) => shared(b) - shared(a))[0] || null;
 }
 
 function formatEmphasis(s) {
@@ -31,10 +78,13 @@ function inline(text, opts) {
   let s = String(text);
   s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, ticks, code) => stash(`<code>${escapeHtml(code.trim())}</code>`));
   s = s.replace(/\\([\\`*_{}[\]()#+\-.!|~>=])/g, (_, ch) => stash(escapeHtml(ch)));
-  s = s.replace(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, alt, url, title) => {
-    const safe = safeLink(url, { image: true });
-    if (!safe) return all;
-    return stash(`<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" referrerpolicy="no-referrer">`);
+  s = s.replace(IMAGE_RE, (all, alt, url, title) => {
+    const safe = safeLink(url, { image: true }) || opts.resolveImage?.(url) || '';
+    if (safe) return stash(`<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" referrerpolicy="no-referrer">`);
+    // Imagem do computador que não veio com o .md: um aviso no lugar dela, em vez da sintaxe crua.
+    const local = opts.resolveImage && localImagePath(url);
+    if (local) return stash(`<span class="md-img-missing" title="Esta imagem não veio com o .md. Importe o .md junto com as imagens (ou arraste a pasta) para ela aparecer.">🖼 ${escapeHtml(alt || local.split('/').pop())}</span>`);
+    return all;
   });
   s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (all, target, label) => {
     const resolved = opts.resolveWiki?.(target.trim());
@@ -198,7 +248,8 @@ function renderBlocks(lines, opts) {
 /**
  * Markdown → HTML seguro (todo texto é escapado; links só http(s), mailto e rotas internas #/).
  * opts.resolveWiki(alvo) → { id, title } | null resolve [[id]] e [[Título]]; opts.timestamps transforma [12:34] em botões;
- * opts.linkLabels mostra só o rótulo de links que não podem abrir aqui (caminhos relativos de um .md importado).
+ * opts.linkLabels mostra só o rótulo de links que não podem abrir aqui (caminhos relativos de um .md importado);
+ * opts.resolveImage(endereço) → data URL das imagens locais que vieram com o .md (as outras viram um aviso).
  */
 export function renderMarkdown(source, opts = {}) {
   return renderBlocks(String(source || '').replace(/\r\n?/g, '\n').split('\n'), opts);

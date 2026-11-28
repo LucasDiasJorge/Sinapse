@@ -23,6 +23,7 @@ const TAG_ATTRS = {
   q: ['cite'],
   abbr: ['title'],
   section: ['data-chat-role'],
+  span: ['class', 'title'],
   code: ['class'],
   pre: ['class', 'data-lang'],
 };
@@ -32,7 +33,7 @@ const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-srcset'];
 function resolveUrl(value, base, { allowData = false } = {}) {
   const raw = String(value || '').trim();
   if (!raw) return '';
-  if (allowData && /^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(raw)) return raw;
+  if (allowData && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);base64,/i.test(raw)) return raw;
   try {
     const url = new URL(raw, base);
     return /^(https?|mailto):$/.test(url.protocol) ? url.href : '';
@@ -66,7 +67,8 @@ function copyAttributes(src, dst, tag, base) {
       value = sanitizeSrcset(value, base);
       if (!value) continue;
     } else if (name === 'class') {
-      value = value.split(/\s+/).filter((c) => /^(language|lang)-[\w+#.-]+$/.test(c)).join(' ');
+      // Só as classes que o próprio app usa: a linguagem do código e as do Markdown importado (md-…).
+      value = value.split(/\s+/).filter((c) => /^(language|lang)-[\w+#.-]+$|^md-[\w-]+$/.test(c)).join(' ');
       if (!value) continue;
     } else if (name.startsWith('data-')) {
       if (!/^[\w+#.-]{1,25}$/.test(value)) continue;

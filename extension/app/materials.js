@@ -270,7 +270,7 @@ export async function openNotebookGuide(itemId) {
     title: '📓 Estudar com o Gemini Notebook',
     wide: true,
     body: html`
-      <p class="dialog-text">O Gemini Notebook (antigo NotebookLM) lê a fonte e gera materiais de estudo. A Estudoteca não acessa a sua conta Google: siga os passos (leva um minuto).</p>
+      <p class="dialog-text">O Gemini Notebook (antigo NotebookLM) lê a fonte e gera materiais de estudo. A Sinapse não acessa a sua conta Google: siga os passos (leva um minuto).</p>
       <ol class="steps">
         <li>Abra o Gemini Notebook e crie um caderno para este conteúdo (ou abra o que já existe).
           <div class="row row-wrap"><button class="btn btn-sm btn-primary" type="button" data-nb="open">↗ Abrir o Gemini Notebook</button></div></li>

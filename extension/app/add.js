@@ -1,6 +1,6 @@
 import { html } from '../lib/dom.js';
 import { openDialog } from './ui.js';
-import { addLinks, addFiles, addTopics, isSupportedFile } from './actions.js';
+import { addLinks, addFiles, addTopics, filesFromDrop, isImageFile, isSupportedFile } from './actions.js';
 
 const TABS = [
   ['links', '🔗 Links'],
@@ -13,7 +13,7 @@ export async function openAddDialog(initialTab = 'links') {
   let tab = TABS.some(([id]) => id === initialTab) ? initialTab : 'links';
   let files = [];
   const result = await openDialog({
-    title: '＋ Adicionar à Estudoteca',
+    title: '＋ Adicionar à Sinapse',
     wide: true,
     body: html`
       <nav class="tabs add-tabs">${TABS.map(([id, label]) => html`<button type="button" class="tab" data-add-tab="${id}">${label}</button>`)}</nav>
@@ -23,10 +23,10 @@ export async function openAddDialog(initialTab = 'links') {
       </div>
       <div class="add-pane" data-add-pane="files">
         <label class="dropzone" id="add-drop">
-          <input type="file" id="add-files" accept="application/pdf,.pdf,video/*,audio/*,text/markdown,.md,.markdown" multiple hidden />
+          <input type="file" id="add-files" accept="application/pdf,.pdf,video/*,audio/*,text/markdown,.md,.markdown,image/*" multiple hidden />
           <span class="drop-icon">📄</span>
           <b>Clique para escolher ou arraste PDFs, vídeos, áudios e documentos .md</b>
-          <span class="small muted">Livros e artigos em PDF ganham leitor, texto pesquisável, destaques por página e TL;DR por capítulo. Os arquivos ficam só neste computador e vão junto no backup .zip. Documentos .md viram artigos para leitura; importar de novo o mesmo título atualiza o texto.</span>
+          <span class="small muted">Livros e artigos em PDF ganham leitor com as páginas de verdade (figuras incluídas), texto pesquisável, destaques por página e TL;DR por capítulo. Os arquivos ficam só neste computador e vão junto no backup .zip. Documentos .md viram artigos para leitura: escolha o .md junto com as imagens dele (ou arraste a pasta) para as figuras aparecerem; importar de novo o mesmo título atualiza o texto.</span>
           <span class="small ok-text" id="add-files-info"></span>
         </label>
       </div>
@@ -59,12 +59,15 @@ export async function openAddDialog(initialTab = 'links') {
         d.querySelector({ links: '#add-links', topic: '#add-topic', files: '#add-drop' }[id])?.focus();
       };
       const setFiles = (list) => {
-        files = [...list].filter(isSupportedFile);
-        const ignored = list.length - files.length;
-        d.querySelector('#add-files-info').textContent = files.length
-          ? `✓ ${files.map((f) => f.name).join(', ')}${ignored ? ` (${ignored} ignorado(s): só PDF, vídeo, áudio e .md)` : ''}`
-          : ignored
-            ? 'Só PDFs, vídeos, áudios e documentos .md.'
+        const all = [...list];
+        files = all.filter((f) => isSupportedFile(f) || isImageFile(f));
+        const main = files.filter(isSupportedFile);
+        const images = files.length - main.length;
+        const ignored = all.length - files.length;
+        d.querySelector('#add-files-info').textContent = main.length
+          ? `✓ ${main.map((f) => f.name).join(', ')}${images ? ` + ${images} imagem(ns)` : ''}${ignored ? ` (${ignored} ignorado(s): só PDF, vídeo, áudio, .md e imagens)` : ''}`
+          : all.length
+            ? 'Só PDFs, vídeos, áudios e documentos .md (imagens vão junto com o .md que as mostra).'
             : '';
       };
       d.querySelector('.add-tabs').addEventListener('click', (e) => {
@@ -81,7 +84,7 @@ export async function openAddDialog(initialTab = 'links') {
       drop.addEventListener('drop', (e) => {
         e.preventDefault();
         drop.classList.remove('is-over');
-        setFiles(e.dataTransfer.files);
+        filesFromDrop(e.dataTransfer).then(setFiles);
       });
       show(tab);
     },

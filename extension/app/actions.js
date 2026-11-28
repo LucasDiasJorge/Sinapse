@@ -10,6 +10,7 @@ import { classify, cleanTitle, estimateMinutes } from '../lib/classifier.js';
 import { formatDate, isHttpUrl, normalizeUrl, normalizeText, uniqueStrings, uid, wordCount, clamp, looksLikePdf, pdfUrlOf, isFileUrl, fileNameOf, localPath } from '../lib/util.js';
 import { createProject } from '../lib/db.js';
 import { putFile, getFile, listFileIds, fingerprint } from '../lib/files.js';
+import { findImageFile, markdownImageRefs } from '../lib/markdown.js';
 import { probeDuration } from './media.js';
 
 const looksLikeUrl = (item) => item.provisionalTitle || !item.title || item.title === item.url || /^https?:\/\//.test(item.title);
@@ -18,10 +19,43 @@ export const isPdfItem = (item) => !!item.file && /pdf/i.test(item.file.mime);
 export const isMediaItem = (item) => !!item.file && /^(video|audio)\//i.test(item.file.mime);
 
 const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml' };
 const isPdfFile = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 const isMediaFile = (file) => /^(video|audio)\//.test(file.type) || MEDIA_EXT.test(file.name);
-const isMarkdownFile = (file) => file.type === 'text/markdown' || /\.(md|markdown|mdown|mkd)$/i.test(file.name);
+export const isMarkdownFile = (file) => file.type === 'text/markdown' || /\.(md|markdown|mdown|mkd)$/i.test(file.name);
+const imageType = (file) => IMAGE_TYPES[(file.name.match(/\.(\w+)$/) || [])[1]?.toLowerCase()] || '';
+// Imagens entram só junto com o .md que as mostra (as figuras dele); sozinhas, não viram estudo.
+export const isImageFile = (file) => !!imageType(file);
 export const isSupportedFile = (file) => isPdfFile(file) || isMediaFile(file) || isMarkdownFile(file);
+// O caminho do arquivo dentro da pasta arrastada (filesFromDrop) ou escolhida; solto, só o nome.
+const filePath = (file) => file.relativePath || file.webkitRelativePath || file.name;
+const SKIPPED_FOLDERS = new Set(['node_modules', 'bin', 'obj', 'dist', 'build']);
+
+/**
+ * Os arquivos de um drop, abrindo as pastas arrastadas (sem as ocultas e as de dependências e build), cada um com
+ * relativePath ("docs/guia/image-1.png"): é assim que as imagens de um .md são achadas. Lê o dataTransfer na hora.
+ */
+export function filesFromDrop(dataTransfer, { limit = 3000 } = {}) {
+  const entries = [...(dataTransfer.items || [])].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.some((entry) => entry.isDirectory)) return Promise.resolve([...dataTransfer.files]);
+  const files = [];
+  const read = (reader) => new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+  const visit = async (entry, prefix) => {
+    if (files.length >= limit) return;
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+      file.relativePath = prefix + file.name;
+      files.push(file);
+    } else if (entry.isDirectory && !(prefix && (entry.name.startsWith('.') || SKIPPED_FOLDERS.has(entry.name.toLowerCase())))) {
+      const reader = entry.createReader();
+      for (let batch = await read(reader); batch.length; batch = await read(reader)) for (const child of batch) await visit(child, `${prefix}${entry.name}/`);
+    }
+  };
+  return (async () => {
+    for (const entry of entries) await visit(entry, '');
+    return files;
+  })();
+}
 
 export function mimeOf(file) {
   if (file.type) return file.type;
@@ -136,7 +170,7 @@ export async function choosePages(item, content, purpose, { always = false } = {
         const a = clamp(parseInt(d.querySelector('#pg-from').value, 10) || 1, 1, pages.length);
         const b = clamp(parseInt(d.querySelector('#pg-to').value, 10) || a, 1, pages.length);
         const chars = pageChars(pages, Math.min(a, b), Math.max(a, b));
-        d.querySelector('#pg-info').textContent = `≈ ${fmt(chars)} caracteres${chars > limit ? ' · passa do limite: a Estudoteca corta o meio do trecho' : ' · cabe inteiro'}`;
+        d.querySelector('#pg-info').textContent = `≈ ${fmt(chars)} caracteres${chars > limit ? ' · passa do limite: a Sinapse corta o meio do trecho' : ' · cabe inteiro'}`;
       };
       // No formulário (recriado a cada diálogo), não no <dialog> compartilhado: o ouvinte some junto.
       d.querySelector('.dialog-form').addEventListener('input', update);
@@ -161,17 +195,25 @@ async function buildPromptFor(id, kind) {
   return BUILDERS[kind]({ item: fresh, content, pages, ...base });
 }
 
+/**
+ * ✨ TL;DR: a IA abre no navegador ao lado com o conteúdo, e a resposta vai sozinha para o Resumo IA do estudo
+ * (tldr-ai.js). Com um trecho selecionado, a IA só explica o trecho, ali no navegador. Resolve quando o pedido sai.
+ */
 export async function runTldr(id, providerId, { selection = '' } = {}) {
   const item = store.getItem(id);
   if (!item) return;
   const working = toast('Preparando o TL;DR…', { timeout: 0 });
   try {
-    const prompt = selection ? buildSelectionPrompt({ item, selection }) : await buildPromptFor(id, 'tldr');
-    if (!prompt) return;
-    const provider = await openAi(prompt, providerId);
-    toast(`Abrindo o ${provider.name}. O prompt também foi copiado (Ctrl+V se precisar).`, { type: 'ok' });
+    // Carregado na hora: tldr-ai.js usa o navegador ao lado, que usa estas ações (para salvar páginas).
+    const { askTldr, explainInBrowser } = await import('./tldr-ai.js');
+    if (selection) {
+      explainInBrowser(buildSelectionPrompt({ item, selection }), providerId);
+      return;
+    }
+    const prompt = await buildPromptFor(id, 'tldr');
+    if (prompt) askTldr(id, prompt, providerId);
   } catch (e) {
-    toast(`Não foi possível abrir a IA: ${e.message}`, { type: 'error' });
+    toast(`Não foi possível preparar o TL;DR: ${e.message}`, { type: 'error' });
   } finally {
     working.remove();
   }
@@ -203,7 +245,7 @@ export async function runProjectPlan(projectId, providerId) {
 
 // ---------- respostas lidas na aba da IA ----------
 
-/** Fecha a aba da IA e volta para a aba da Estudoteca. */
+/** Fecha a aba da IA e volta para a aba da Sinapse. */
 export async function closeAiTab(tabId) {
   const self = await chrome.tabs.getCurrent().catch(() => null);
   await chrome.tabs.remove(tabId).catch(() => {});
@@ -247,7 +289,7 @@ export async function runAiPrioritization(providerId) {
     placeholder: 'Ex.: ser dev back-end .NET pleno em 6 meses, com foco em APIs, mensageria e testes',
     multiline: true,
     okLabel: 'Enviar para a IA',
-    hint: 'A IA recebe título, tipo, área, status e um trecho da descrição de cada conteúdo (sem arquivos nem textos salvos) e dá uma nota de 0 a 10. A Estudoteca lê a resposta sozinha na aba da IA.',
+    hint: 'A IA recebe título, tipo, área, status e um trecho da descrição de cada conteúdo (sem arquivos nem textos salvos) e dá uma nota de 0 a 10. A Sinapse lê a resposta sozinha na aba da IA.',
   });
   if (answer == null) return;
   const goal = answer.trim();
@@ -478,12 +520,45 @@ async function readFileInfo(file) {
   }
 }
 
+const readDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([file], { type: imageType(file) }));
+  });
+
 /**
- * Documento .md: o texto vai para a leitura do item (não guarda o arquivo). O mesmo título importado de novo
- * atualiza o texto do estudo que já existe, em vez de duplicar.
+ * As imagens que o .md mostra, achadas entre as que vieram junto (pelo caminho a partir da pasta dele ou pelo nome):
+ * { images: Map(endereço → data URL), used: Set(arquivos), missing: [endereços] }. Ficam dentro do texto do estudo:
+ * vão junto no backup e aparecem sem o arquivo original.
  */
-async function addMarkdownFile(file, result) {
-  const article = markdownArticle(file.name, await file.text());
+export async function markdownImages(file, source, imageFiles) {
+  const candidates = imageFiles.map((image) => ({ name: image.name, path: filePath(image), file: image }));
+  const images = new Map();
+  const used = new Set();
+  const missing = [];
+  for (const ref of markdownImageRefs(source)) {
+    const found = findImageFile(ref, candidates, filePath(file));
+    if (!found) missing.push(ref);
+    else {
+      images.set(ref, await readDataUrl(found.file));
+      used.add(found.file);
+    }
+  }
+  return { images, used, missing };
+}
+
+/**
+ * Documento .md: o texto (com as imagens que vieram junto) vai para a leitura do item; o arquivo não é guardado. O
+ * mesmo título importado de novo atualiza o texto do estudo que já existe, em vez de duplicar.
+ */
+async function addMarkdownFile(file, result, imageFiles = []) {
+  const source = await file.text();
+  const { images, used, missing } = await markdownImages(file, source, imageFiles);
+  for (const image of used) result.images.add(image);
+  result.missingImages += missing.length;
+  const article = markdownArticle(file.name, source, { images });
   if (!article.text) throw new Error('o arquivo está vazio');
   const title = normalizeText(article.title);
   const existing = store.allItems().find((it) => it.source.siteName === MARKDOWN_SITE && normalizeText(it.title) === title);
@@ -493,7 +568,8 @@ async function addMarkdownFile(file, result) {
     return;
   }
   const previous = (await store.getContent(existing.id))?.article;
-  if (previous?.text === article.text) {
+  // O mesmo texto agora com as imagens (ou outras) também atualiza.
+  if (previous?.text === article.text && previous?.html === article.html) {
     result.repeated.push(existing.id);
     return;
   }
@@ -504,16 +580,18 @@ async function addMarkdownFile(file, result) {
 
 /**
  * Guarda PDFs, vídeos e áudios no IndexedDB e cria um item para cada um (o mesmo arquivo não entra duas vezes);
- * documentos .md viram artigos com o texto para leitura.
+ * documentos .md viram artigos com o texto para leitura, com as imagens que vieram junto (escolhidas com o .md ou na
+ * pasta arrastada, filesFromDrop).
  * url: de onde o arquivo veio (PDF aberto da web); summary: false dispensa o aviso final.
  * Devolve os ids dos itens: { created, restored, updated, repeated }.
  */
 export async function addFiles(fileList, { url = '', summary = true } = {}) {
   const files = [...fileList];
   const accepted = files.filter(isSupportedFile);
-  const result = { created: [], restored: [], updated: [], repeated: [] };
+  const imageFiles = files.filter(isImageFile);
+  const result = { created: [], restored: [], updated: [], repeated: [], images: new Set(), missingImages: 0 };
   if (!accepted.length) {
-    toast('Escolha PDFs, vídeos, áudios ou documentos .md.', { type: 'error' });
+    toast(imageFiles.length ? 'Imagens entram junto com o .md que as mostra: escolha (ou arraste) o .md com elas.' : 'Escolha PDFs, vídeos, áudios ou documentos .md.', { type: 'error' });
     return result;
   }
   const { created, restored, updated, repeated } = result;
@@ -523,7 +601,7 @@ export async function addFiles(fileList, { url = '', summary = true } = {}) {
     for (const file of accepted) {
       try {
         if (isMarkdownFile(file)) {
-          await addMarkdownFile(file, result);
+          await addMarkdownFile(file, result, imageFiles);
           continue;
         }
         const sha256 = await fingerprint(file, file.name);
@@ -551,7 +629,7 @@ export async function addFiles(fileList, { url = '', summary = true } = {}) {
   } finally {
     working.remove();
   }
-  const skippedTypes = files.length - accepted.length;
+  const skippedTypes = files.length - accepted.length - result.images.size;
   const touched = [...created, ...restored, ...updated, ...repeated].filter(store.getItem);
   if (summary && touched.length) {
     const title = (id) => store.getItem(id)?.title || '';
@@ -559,14 +637,17 @@ export async function addFiles(fileList, { url = '', summary = true } = {}) {
     if (restored.length) parts.push(restored.length === 1 ? `"${title(restored[0])}" voltou a ter o arquivo` : `${restored.length} estudos voltaram a ter o arquivo`);
     if (updated.length) parts.push(updated.length === 1 ? `"${title(updated[0])}" teve o texto atualizado` : `${updated.length} estudos tiveram o texto atualizado`);
     if (repeated.length) parts.push(repeated.length === 1 ? `"${title(repeated[0])}" já estava na biblioteca` : `${repeated.length} já estavam na biblioteca`);
-    if (skippedTypes) parts.push(`${skippedTypes} ignorado(s) (só PDF, vídeo, áudio e .md)`);
+    const plural = (n, one, many) => (n === 1 ? one : many.replace('#', String(n)));
+    if (result.images.size) parts.push(plural(result.images.size, '1 imagem do .md incluída', '# imagens dos .md incluídas'));
+    if (result.missingImages) parts.push(`${plural(result.missingImages, '1 imagem do .md não veio junto', '# imagens dos .md não vieram junto')} (importe o .md com as imagens ou arraste a pasta)`);
+    if (skippedTypes) parts.push(`${skippedTypes} ignorado(s) (só PDF, vídeo, áudio, .md e as imagens dos .md)`);
     toast(`${parts.join(', ')}.`, {
       type: 'ok',
       action: touched.length === 1 ? { label: 'Abrir', onClick: () => (location.hash = `#/item/${touched[0]}`) } : null,
     });
   }
   (async () => {
-    for (const id of created) if (isPdfItem(store.getItem(id) || {})) await extractPdfTextForItem(id).catch((e) => console.warn('Estudoteca: texto do PDF', e));
+    for (const id of created) if (isPdfItem(store.getItem(id) || {})) await extractPdfTextForItem(id).catch((e) => console.warn('Sinapse: texto do PDF', e));
   })();
   return result;
 }
@@ -587,7 +668,7 @@ export async function attachFileToItem(id, file, { sha256: knownSha = '' } = {})
   await store.updateItem(id, patch, 'file');
   if (isPdfFile(file)) {
     const content = await store.getContent(id);
-    if (changed || !content?.pdfText) extractPdfTextForItem(id).catch((e) => console.warn('Estudoteca: texto do PDF', e));
+    if (changed || !content?.pdfText) extractPdfTextForItem(id).catch((e) => console.warn('Sinapse: texto do PDF', e));
   }
   return store.getItem(id);
 }
@@ -624,12 +705,12 @@ export class FileSourceError extends Error {
 export async function importFromSource(src, { important = false } = {}) {
   let result;
   if (isFileUrl(src)) {
-    if (!(await chrome.extension.isAllowedFileSchemeAccess())) throw new FileSourceError('O Chrome não está deixando a Estudoteca ler arquivos do computador.', 'file-access');
+    if (!(await chrome.extension.isAllowedFileSchemeAccess())) throw new FileSourceError('O Chrome não está deixando a Sinapse ler arquivos do computador.', 'file-access');
     const res = await fetch(src).catch(() => null);
     if (!res?.ok) throw new FileSourceError(`Não encontrei o arquivo ${localPath(src)}. Ele foi movido, renomeado ou está num disco desconectado?`, 'not-found');
     const blob = await res.blob();
     const file = new File([blob], fileNameOf(src) || 'arquivo', { type: blob.type });
-    if (!isSupportedFile(file)) throw new Error('A Estudoteca guarda PDFs, vídeos, áudios e documentos .md.');
+    if (!isSupportedFile(file)) throw new Error('A Sinapse guarda PDFs, vídeos, áudios e documentos .md.');
     result = await addFiles([file], { summary: false });
   } else if (isHttpUrl(src)) {
     const existing = store.allItems().find((it) => it.canonicalUrl && it.canonicalUrl === normalizeUrl(src));

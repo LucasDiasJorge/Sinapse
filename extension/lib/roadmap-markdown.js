@@ -34,7 +34,7 @@ export function roadmapToMarkdown(roadmap, catalog = { books: [] }) {
     roadmap.subtitle,
     '',
     `> Gerado de \`docs/estudoteca/roadmaps/${roadmap.id}/\` por \`tools/estudoteca/scripts/build-roadmap-md.mjs\`.`,
-    '> Não edite à mão: altere os dados e gere de novo. O mesmo conteúdo aparece na Estudoteca, em **Roadmap**.',
+    '> Não edite à mão: altere os dados e gere de novo. O mesmo conteúdo aparece na Sinapse, em **Roadmap**.',
     '',
     roadmap.about,
     '',
