@@ -3,7 +3,7 @@ import { normalizeText } from '../lib/util.js';
 import { typeById } from '../lib/taxonomy.js';
 import * as store from './store.js';
 
-export function toast(message, { type = 'info', action = null, timeout = 4500 } = {}) {
+export function toast(message, { type = 'info', action = null, actions = null, timeout = 4500 } = {}) {
   const box = document.getElementById('toasts');
   const el = document.createElement('div');
   el.className = `toast toast-${type}`;
@@ -11,14 +11,14 @@ export function toast(message, { type = 'info', action = null, timeout = 4500 } 
   text.className = 'grow';
   text.textContent = message;
   el.append(text);
-  if (action) {
+  for (const each of [...(actions || []), ...(action ? [action] : [])]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-sm';
-    button.textContent = action.label;
+    button.textContent = each.label;
     button.addEventListener('click', () => {
       el.remove();
-      action.onClick();
+      each.onClick();
     });
     el.append(button);
   }

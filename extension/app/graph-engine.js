@@ -42,10 +42,11 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-function fontOf(style, px) {
-  if (style.fontPx !== px) {
+function fontOf(style, px, family) {
+  if (style.fontPx !== px || style.fontFamily !== family) {
     style.fontPx = px;
-    style.font = `${style.weight} ${px}px system-ui, sans-serif`;
+    style.fontFamily = family;
+    style.font = `${style.weight} ${px}px ${family}`;
   }
   return style.font;
 }
@@ -98,9 +99,27 @@ export class ForceGraph {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement);
     this.resize();
+    this.syncLabelFont();
+  }
+
+  /** Rótulos na fonte da interface (OpenDyslexic ou a do Windows), relida com as cores: a configuração pode mudar. */
+  syncLabelFont() {
+    const font = `${cssVar('--font-text', "'OpenDyslexic'")}, system-ui, sans-serif`;
+    if (font === this.labelFont) return;
+    this.labelFont = font;
+    for (const n of this.nodes) n.labelW = 0;
+    // O canvas não pede a fonte sozinho: medidos antes de ela chegar, os rótulos ficariam com a largura da fonte reserva.
+    Promise.all(['400', '600'].map((weight) => document.fonts?.load(`${weight} 12px ${font}`)))
+      .then(() => {
+        if (this.labelFont !== font) return;
+        for (const n of this.nodes) n.labelW = 0;
+        this.requestDraw();
+      })
+      .catch(() => {});
   }
 
   readColors() {
+    this.syncLabelFont();
     this.colors = {
       bg: cssVar('--bg', '#0e1016'),
       text: cssVar('--text', '#e7eaf3'),
@@ -938,7 +957,7 @@ export class ForceGraph {
       // Com o grafo afastado, o texto não encolhe abaixo do legível: a sobreposição já limita quantos aparecem.
       const px = Math.max(style.min, Math.round(style.size * scale));
       if (!n.labelW) {
-        ctx.font = fontOf(style, style.size);
+        ctx.font = fontOf(style, style.size, this.labelFont);
         n.labelW = ctx.measureText(n.labelText).width;
       }
       const half = (n.labelW * px) / style.size / 2 + 3;
@@ -1007,7 +1026,7 @@ export class ForceGraph {
     let font = '';
     for (let i = 0; i < list.length; i += 5) {
       const n = list[i];
-      const next = fontOf(LABEL_STYLE[n.kind] || LABEL_STYLE.item, list[i + 3]);
+      const next = fontOf(LABEL_STYLE[n.kind] || LABEL_STYLE.item, list[i + 3], this.labelFont);
       if (next !== font) ctx.font = font = next;
       ctx.fillText(n.labelText, list[i + 1], list[i + 2] + 1);
     }

@@ -1,15 +1,27 @@
 import * as store from './store.js';
-import { applyTheme, html, installImageFallback } from '../lib/dom.js';
+import { applyAppearance, applyTheme, html, installImageFallback, sendMessage } from '../lib/dom.js';
+import { watchAccent } from '../lib/accent.js';
 import { dueCards } from '../lib/flashcards.js';
 import { debounce } from '../lib/util.js';
 import { initSelectionBar } from './highlight.js';
-import { initFocusWidget } from './focus.js';
-import { addFiles } from './actions.js';
+import { initFocusWidget, startFocus } from './focus.js';
+import { addFiles, filesFromDrop } from './actions.js';
 import { openAddDialog } from './add.js';
-import { initSyncButton } from './workspace-panel.js';
+import { initSyncButton, runSync } from './workspace-panel.js';
 import { openBookLink } from './sync.js';
 import { toast } from './ui.js';
+import { initShell, toggleSidebar } from './shell.js';
+import { initPalette, openPalette, PAGES, registerActions } from './palette.js';
+import { initStudyBar, openStudyBar } from './study-bar.js';
+import { initWindowFrame } from './window-frame.js';
+import { canGoBack, canGoForward, initTitleBar } from './titlebar.js';
+import { dock, initDock } from './web-dock.js';
+import { initWakeButton, setWakePaused, wakeEnabled, wakeStatus } from './wake.js';
+import { askRating } from './rating-ai.js';
+import { askCommitToday } from './commit-check.js';
+import { saveFullBackup } from './full-backup.js';
 import * as dashboard from './views/dashboard.js';
+import * as study from './views/study.js';
 import * as library from './views/library.js';
 import * as itemView from './views/item.js';
 import * as graph from './views/graph.js';
@@ -20,10 +32,13 @@ import * as tired from './views/tired.js';
 import * as flashcards from './views/flashcards.js';
 import * as importView from './views/import.js';
 import * as github from './views/github.js';
+import * as notes from './views/notes.js';
 
 const ROUTES = {
   painel: { render: dashboard.render, title: 'Painel' },
+  estudar: { render: study.render, title: 'Estudar' },
   biblioteca: { render: library.render, title: 'Biblioteca' },
+  anotacoes: { render: notes.render, title: 'Anotações' },
   item: { render: itemView.render, title: 'Estudo', nav: 'biblioteca' },
   importar: { render: importView.render, title: 'Salvar arquivo', nav: 'biblioteca' },
   cansado: { render: tired.render, title: 'Dias cansados' },
@@ -38,6 +53,7 @@ const ROUTES = {
 
 const viewEl = document.getElementById('view');
 let cleanup = null;
+let currentHash = '';
 
 function parseRoute() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -51,9 +67,14 @@ function route() {
   try {
     cleanup?.();
   } catch (e) {
-    console.error('Estudoteca: erro ao sair da tela', e);
+    console.error('Sinapse: erro ao sair da tela', e);
   }
   cleanup = null;
+  // De onde se veio: a leitura da aba Estudar volta para lá ao sair.
+  if (location.hash !== currentHash) {
+    sessionStorage.setItem('estudoteca:back', currentHash);
+    currentHash = location.hash;
+  }
   const current = parseRoute();
   const config = ROUTES[current.name];
   viewEl.scrollTop = 0;
@@ -61,13 +82,13 @@ function route() {
   try {
     cleanup = config.render(viewEl, current) || null;
   } catch (e) {
-    console.error('Estudoteca: erro ao abrir a tela', e);
+    console.error('Sinapse: erro ao abrir a tela', e);
     viewEl.innerHTML = String(html`<div class="page"><div class="callout">Algo deu errado ao abrir esta tela: ${e.message}</div></div>`);
   }
   const nav = config.nav || current.name;
   for (const a of document.querySelectorAll('.sidebar [data-route]')) a.classList.toggle('is-on', a.dataset.route === nav);
-  const item = current.name === 'item' ? store.getItem(current.id) : null;
-  document.title = item ? `${item.title} · Estudoteca` : `${config.title} · Estudoteca`;
+  const item = ['item', 'estudar'].includes(current.name) && current.id ? store.getItem(current.id) : null;
+  document.title = item ? `${item.title} · Sinapse` : `${config.title} · Sinapse`;
 }
 
 function setCount(id, value) {
@@ -78,6 +99,7 @@ function setCount(id, value) {
 function renderSidebar() {
   const items = store.allItems();
   setCount('nav-count-all', items.filter((i) => i.status !== 'discarded').length);
+  setCount('nav-count-notes', store.allNotes().length);
   setCount('nav-count-projects', store.allProjects().length);
   setCount('nav-count-tired', dueCards(items, { tiredOnly: true }).length);
 }
@@ -101,7 +123,7 @@ function initMenus() {
   });
 }
 
-/** Arrastar arquivos para qualquer lugar do app adiciona PDFs, vídeos, áudios e documentos .md. */
+/** Arrastar arquivos (ou uma pasta) para qualquer lugar do app adiciona PDFs, vídeos, áudios e documentos .md com as imagens. */
 function initFileDrop() {
   const overlay = document.getElementById('drop-overlay');
   const dialog = document.getElementById('dialog');
@@ -130,7 +152,7 @@ function initFileDrop() {
     const handled = e.defaultPrevented;
     e.preventDefault();
     hide();
-    if (!handled && !dialog.open) addFiles(e.dataTransfer.files);
+    if (!handled && !dialog.open) filesFromDrop(e.dataTransfer).then((files) => addFiles(files));
   });
 }
 
@@ -144,18 +166,158 @@ function initBookLinks() {
   });
 }
 
+/**
+ * O que foi salvo pelo menu do botão direito dentro do navegador ao lado: o service worker salva e avisa esta aba (o
+ * ícone da extensão, que mostraria o ✓, não aparece no app), que mostra o resultado com um atalho para o estudo.
+ */
+function initSavedFromBrowser() {
+  const LABELS = { page: '☆ Página salva', link: '🔗 Link salvo', selection: '🖍 Destaque salvo em', topic: '💡 Tópico anotado' };
+  let self = null;
+  chrome.tabs.getCurrent().then((tab) => (self = tab?.id ?? null), () => {});
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (sender.id !== chrome.runtime.id || msg?.type !== 'saved-in-frame' || msg.tabId !== self) return;
+    if (msg.error) {
+      toast(`Não deu para salvar: ${msg.error}`, { type: 'error', timeout: 9000 });
+      return;
+    }
+    const item = store.getItem(msg.id);
+    const title = (item?.title || msg.title || '').slice(0, 80);
+    const open = item ? [{ label: 'Abrir', onClick: () => (location.hash = `#/item/${item.id}`) }] : [];
+    toast(msg.duplicate && msg.kind !== 'selection' ? `Já estava na biblioteca: “${title}”.` : `${LABELS[msg.kind] || 'Salvo'}: “${title}”.`, { type: 'ok', timeout: 8000, actions: open });
+  });
+}
+
+/** Com a Sinapse fechada, "Focar" na barra de estudo abre o app no estudo com "?foco=1": o foco começa já. */
+function startFocusFromLink() {
+  const { id, params } = parseRoute();
+  if (params.get('foco') !== '1') return;
+  history.replaceState(null, '', location.hash.replace(/([?&])foco=1(&?)/, (_, separator, more) => (more ? separator : '')));
+  if (id && store.getItem(id)) startFocus(id);
+}
+
+// ---------- ações (da busca rápida e dos menus da barra de título) ----------
+
+const quickNote = () => sendMessage({ type: 'quick-note' });
+const toggleWeb = () => dock().toggle();
+const openSettings = (section = '') => (location.hash = section ? `#/config?secao=${section}` : '#/config');
+
+async function toggleWake() {
+  if (!(await wakeEnabled())) openSettings('voz');
+  else {
+    const status = await wakeStatus();
+    await setWakePaused(!(status?.state === 'paused' && status.reason === 'paused'));
+  }
+}
+
+/** Uma opção de configuração no menu: marcada quando a configuração tem esse valor; escolher grava o valor. */
+const settingItem = (label, key, value) => ({ label, checked: () => store.settings()[key] === value, run: () => store.updateSettings({ [key]: value }) });
+/** Uma configuração de dois valores, como liga e desliga: on é o valor que a deixa marcada. */
+const switchItem = (label, key, on, off) => ({ label, checked: () => store.settings()[key] === on, run: () => store.updateSettings({ [key]: store.settings()[key] === on ? off : on }) });
+
+/** Os menus da barra de título (titlebar.js), no jeito dos do VS Code. */
+const titleBarMenus = () => [
+  {
+    label: 'Arquivo',
+    items: [
+      { label: 'Adicionar links…', run: () => openAddDialog('links') },
+      { label: 'Adicionar arquivos: PDF, .md, vídeo ou áudio…', run: () => openAddDialog('files') },
+      { label: 'Anotar um tópico para pesquisar…', run: () => openAddDialog('topic') },
+      '-',
+      { label: 'Nova anotação por voz', keys: 'Ctrl+Shift+9', run: quickNote },
+      { label: 'Escuta “oi jorge”: pausar ou retomar', run: toggleWake },
+      '-',
+      { label: 'Sincronizar com o workspace', run: () => runSync('both') },
+      { label: 'Backup geral (salvar tudo)', run: saveFullBackup },
+      { label: 'Restaurar um backup…', run: () => openSettings('backup') },
+      '-',
+      { label: 'Configurações', keys: 'Ctrl+,', run: () => openSettings() },
+    ],
+  },
+  {
+    label: 'Exibir',
+    items: [
+      { label: 'Barra lateral', keys: 'Ctrl+\\', checked: () => !document.getElementById('layout').classList.contains('is-collapsed'), run: toggleSidebar },
+      { label: 'Navegador ao lado', checked: () => dock().isOpen(), run: toggleWeb },
+      { label: 'Barra de estudo no topo da tela', run: () => openStudyBar() },
+      '-',
+      settingItem('Tema escuro', 'theme', 'dark'),
+      settingItem('Tema claro', 'theme', 'light'),
+      settingItem('Tema do sistema', 'theme', 'system'),
+      '-',
+      switchItem('Fonte para dislexia (OpenDyslexic)', 'font', 'opendyslexic', 'system'),
+      switchItem('Fundo translúcido', 'backdrop', 'mica', 'solid'),
+    ],
+  },
+  {
+    label: 'Ir',
+    items: [
+      { label: 'Voltar', keys: 'Alt+←', disabled: () => !canGoBack(), run: () => history.back() },
+      { label: 'Avançar', keys: 'Alt+→', disabled: () => !canGoForward(), run: () => history.forward() },
+      '-',
+      { label: 'Ir para um estudo, tela ou ação…', keys: 'Ctrl+K', run: openPalette },
+      '-',
+      ...PAGES.filter(([route]) => route !== 'config').map(([route, label]) => ({ label, run: () => (location.hash = `#/${route}`) })),
+    ],
+  },
+  {
+    label: 'Ajuda',
+    items: [
+      { label: 'Atalhos do teclado', run: () => openSettings('atalhos') },
+      { label: 'Mudar os atalhos no Chrome…', run: () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }) },
+      '-',
+      { label: 'Sobre a Sinapse', run: () => toast(`Sinapse ${chrome.runtime.getManifest().version}: estudos de computação numa tela só.`, { timeout: 6000 }) },
+    ],
+  },
+];
+
 async function init() {
   installImageFallback();
   await store.init();
-  applyTheme(store.settings().theme);
+  applyAppearance(store.settings(), { backdrop: true });
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(store.settings().theme));
+  watchAccent();
   initSelectionBar();
   initFocusWidget();
   initFileDrop();
   initMenus();
   initSyncButton();
   initBookLinks();
+  initShell();
+  initPalette();
+  initTitleBar({ menus: titleBarMenus() });
+  initStudyBar();
+  initWindowFrame();
+  initDock();
+  initSavedFromBrowser();
+  initWakeButton();
+  registerActions([
+    { label: 'Adicionar links, arquivos ou um tópico', icon: '＋', keywords: 'novo salvar importar md pdf video', run: () => openAddDialog() },
+    { label: 'Abrir ou fechar o navegador ao lado', icon: '🌐', hint: 'pesquisar e perguntar às IAs', keywords: 'browser web google chatgpt claude gemini pesquisar salvar pagina', run: toggleWeb },
+    { label: 'Escuta “oi jorge”: pausar ou retomar', icon: '🎙', hint: 'a frase que abre a anotação por voz', keywords: 'voz ouvir microfone frase ativacao jorge pausar escuta', run: toggleWake },
+    { label: 'Abrir a barra de estudo', icon: '⏱', hint: 'no topo da tela', keywords: 'foco timer relogio hora tarefas desktop', run: () => openStudyBar() },
+    { label: 'Nova anotação por voz', icon: '🎙', keywords: 'ditado microfone nota falar', run: quickNote },
+    { label: 'Backup geral (salvar tudo)', icon: '💾', hint: 'um .zip com todos os dados', keywords: 'backup exportar salvar tudo copia seguranca zip', run: () => saveFullBackup() },
+    { label: 'Fiz commit hoje?', icon: '🟩', hint: 'as contribuições de hoje no GitHub', keywords: 'commit github contribuicao sequencia streak hoje push', run: () => askCommitToday() },
+    {
+      label: 'Avaliar o meu código com IA',
+      icon: '📈',
+      hint: 'a nota de 0 a 100 dos projetos escolhidos',
+      keywords: 'overall rating nota avaliar avaliacao tecnica codigo projetos evolucao backend dashboard',
+      run: () => {
+        location.hash = '#/projetos';
+        askRating();
+      },
+    },
+    { label: 'Sincronizar com o workspace', icon: '🔄', hint: 'git pull, commit e push', keywords: 'git enviar', run: () => runSync('both') },
+    { label: 'Recolher ou mostrar a barra lateral', icon: '◧', hint: 'Ctrl+\\', keywords: 'menu esconder', run: toggleSidebar },
+  ]);
   document.getElementById('quick-add').addEventListener('click', () => openAddDialog());
+  // Ctrl+, abre as configurações, como no VS Code.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== ',' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    openSettings();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest('input, textarea, select, [contenteditable="true"]') || document.getElementById('dialog').open) return;
@@ -173,14 +335,15 @@ async function init() {
   renderSidebar();
   const refreshSidebar = debounce(renderSidebar, 200);
   store.subscribe((change) => {
-    if (change.items.length || change.projects.length || change.meta) refreshSidebar();
-    if (change.meta) applyTheme(store.settings().theme);
+    if (change.items.length || change.projects.length || change.notes.length || change.meta) refreshSidebar();
+    if (change.meta) applyAppearance(store.settings(), { backdrop: true });
   });
   window.addEventListener('hashchange', route);
+  startFocusFromLink();
   route();
 }
 
 init().catch((e) => {
   console.error(e);
-  viewEl.textContent = `Não foi possível iniciar a Estudoteca: ${e.message}`;
+  viewEl.textContent = `Não foi possível iniciar a Sinapse: ${e.message}`;
 });

@@ -1,22 +1,23 @@
 import * as db from '../lib/db.js';
 import { withStatus, withProgressReset, nextReview } from '../lib/insights.js';
 import { hintKeyForItem } from '../lib/classifier.js';
+import { categorizeNote } from '../lib/notes.js';
 import { todayKey } from '../lib/util.js';
 
-export const state = { meta: null, items: new Map(), projects: new Map() };
+export const state = { meta: null, items: new Map(), projects: new Map(), notes: new Map() };
 
 const listeners = new Set();
 const contentCache = new Map();
 const ownContentWrites = new Set();
 
-/** change: { items: id[], projects: id[], contents: id[], meta: bool, local: bool, origin: string } */
+/** change: { items: id[], projects: id[], notes: id[], contents: id[], meta: bool, local: bool, origin: string } */
 function emit(change) {
-  const full = { items: [], projects: [], contents: [], meta: false, local: false, origin: '', ...change };
+  const full = { items: [], projects: [], notes: [], contents: [], meta: false, local: false, origin: '', ...change };
   for (const fn of listeners) {
     try {
       fn(full);
     } catch (e) {
-      console.error('Estudoteca: erro ao atualizar a tela', e);
+      console.error('Sinapse: erro ao atualizar a tela', e);
     }
   }
 }
@@ -27,10 +28,11 @@ export function subscribe(fn) {
 }
 
 async function loadState() {
-  const { meta, items, projects } = await db.loadAll();
+  const { meta, items, projects, notes } = await db.loadAll();
   state.meta = meta;
   state.items = new Map(items.map((it) => [it.id, it]));
   state.projects = new Map(projects.map((p) => [p.id, p]));
+  state.notes = new Map(notes.map((n) => [n.id, n]));
   contentCache.clear();
 }
 
@@ -38,7 +40,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function onStorageChanged(changes, area) {
   if (area !== 'local') return;
-  const change = { items: [], projects: [], contents: [], meta: false };
+  const change = { items: [], projects: [], notes: [], contents: [], meta: false };
   for (const [key, { newValue }] of Object.entries(changes)) {
     if (key === 'meta') {
       if (!newValue) continue;
@@ -69,6 +71,18 @@ function onStorageChanged(changes, area) {
         state.projects.set(id, next);
         change.projects.push(id);
       }
+    } else if (key.startsWith(db.NOTE_PREFIX)) {
+      // A janela de anotação grava direto no storage: a aba Anotações acompanha sem recarregar.
+      const id = key.slice(db.NOTE_PREFIX.length);
+      if (!newValue) {
+        if (state.notes.delete(id)) change.notes.push(id);
+        continue;
+      }
+      const next = db.normalizeNote(newValue);
+      if (!same(next, state.notes.get(id))) {
+        state.notes.set(id, next);
+        change.notes.push(id);
+      }
     } else if (key.startsWith(db.CONTENT_PREFIX)) {
       const id = key.slice(db.CONTENT_PREFIX.length);
       contentCache.delete(id);
@@ -76,7 +90,7 @@ function onStorageChanged(changes, area) {
       change.contents.push(id);
     }
   }
-  if (change.items.length || change.projects.length || change.contents.length || change.meta) emit(change);
+  if (change.items.length || change.projects.length || change.notes.length || change.contents.length || change.meta) emit(change);
 }
 
 export async function init() {
@@ -86,15 +100,17 @@ export async function init() {
 
 export async function reload() {
   await loadState();
-  emit({ items: [...state.items.keys()], projects: [...state.projects.keys()], meta: true });
+  emit({ items: [...state.items.keys()], projects: [...state.projects.keys()], notes: [...state.notes.keys()], meta: true });
 }
 
 // ---------- leitura ----------
 
 export const allItems = () => [...state.items.values()];
 export const allProjects = () => [...state.projects.values()];
+export const allNotes = () => [...state.notes.values()];
 export const getItem = (id) => state.items.get(id) || null;
 export const getProject = (id) => state.projects.get(id) || null;
+export const getNote = (id) => state.notes.get(id) || null;
 export const settings = () => state.meta.settings;
 
 export function category(id) {
@@ -213,6 +229,30 @@ export async function deleteProject(id) {
   state.projects.delete(id);
   emit({ projects: [id], local: true });
   await db.deleteProject(id);
+}
+
+// ---------- anotações ----------
+
+/** Grava a anotação; com a área ainda automática, ela é sugerida de novo pelo texto. */
+export async function saveNote(note, origin = '') {
+  const normalized = db.normalizeNote(categorizeNote(db.normalizeNote({ ...note, updatedAt: Date.now() }), state.meta));
+  state.notes.set(normalized.id, normalized);
+  emit({ notes: [normalized.id], origin, local: true });
+  const latest = state.notes.get(normalized.id);
+  if (latest) await db.putNote(latest);
+  return latest || normalized;
+}
+
+export async function updateNote(id, patch, origin = '') {
+  const current = state.notes.get(id);
+  if (!current) return null;
+  return saveNote({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }, origin);
+}
+
+export async function deleteNote(id) {
+  state.notes.delete(id);
+  emit({ notes: [id], local: true });
+  await db.deleteNote(id);
 }
 
 // ---------- ações de estudo ----------

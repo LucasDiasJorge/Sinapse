@@ -207,7 +207,7 @@ export function safeUrl(value) {
 
 export const looksLikePdf = (url) => /\.pdf($|[?#])|\/pdf\//i.test(String(url || ''));
 export const isFileUrl = (url) => /^file:\/\//i.test(String(url || ''));
-/** PDFs, vídeos e áudios: os arquivos que a Estudoteca guarda. */
+/** PDFs, vídeos e áudios: os arquivos que a Sinapse guarda. */
 export const STUDY_FILE_EXT = /\.(pdf|mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
 /** Arquivo do computador aberto numa aba que dá para guardar (PDF, vídeo ou áudio). */
 export const isLocalStudyFile = (url) => isFileUrl(url) && STUDY_FILE_EXT.test(fileNameOf(url));
