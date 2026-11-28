@@ -3,62 +3,246 @@ import * as store from '../store.js';
 import { miniRow, bindItemActions, emptyState } from '../components.js';
 import { PROJECT_STATUSES, createProject } from '../../lib/db.js';
 import { renderMarkdown } from '../../lib/markdown.js';
-import { slugify, truncate, downloadText, debounce, uid, uniqueStrings, isHttpUrl, formatDate, relativeTime } from '../../lib/util.js';
+import { slugify, truncate, downloadText, debounce, uid, uniqueStrings, isHttpUrl, formatDate, relativeTime, normalizeText } from '../../lib/util.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { toast, promptDialog, confirmDialog, pickItems } from '../ui.js';
 import { runProjectPlan } from '../actions.js';
-import { analyzeProjectRepo, runRepoAiAnalysis, repoOfProject } from '../repos.js';
+import { addFindingTask, analyzeProjectRepo, cancelRepoReview, pasteRepoReview, repoOfProject, repoReviewJob, runRepoAiAnalysis, takeRepoReviewNow } from '../repos.js';
+import { onAiJobs } from '../ai-browser.js';
+import { sparkline } from '../charts.js';
+import { AI_PROVIDERS, providerOf } from '../../lib/ai.js';
+import { ANALYSIS_VERSION } from '../../lib/repo-analysis.js';
+import { reviewMarkdown } from '../../lib/code-review.js';
 import { GitHubAuthError } from '../../lib/github.js';
+import { call } from '../sync.js';
+import { mountRatingPanel } from '../rating-panel.js';
+import {
+  UPDATE_STATUSES,
+  describeUpdate,
+  fullPath,
+  isCloning,
+  isUpdating,
+  localRepo,
+  needsHost,
+  onReposChange,
+  reposState,
+  runLocalAction,
+  scanRepos,
+  shortPath,
+  updateMany,
+  updateTone,
+} from '../local-repos.js';
 
 const statusLabel = (id) => PROJECT_STATUSES.find((s) => s.id === id)?.label || 'Ideia';
-const scoreClass = (score) => (score >= 7.5 ? 'is-good' : score >= 5 ? 'is-mid' : 'is-low');
+const scoreTone = (score) => (score == null ? 'is-none' : score >= 75 ? 'is-good' : score >= 55 ? 'is-mid' : 'is-low');
 const LANG_COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7'];
+const SEVERITY_LABELS = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+const plural = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+const reviewer = (provider) => (provider === 'colada' ? 'colada' : `do ${AI_PROVIDERS[provider]?.name || provider || 'IA'}`);
+const pathUrl = (path) => String(path).split('/').map(encodeURIComponent).join('/');
+const blobUrl = (fullName, ref, f) => `https://github.com/${fullName}/blob/${pathUrl(ref || 'HEAD')}/${pathUrl(f.file)}${f.line ? `#L${f.line}` : ''}`;
+/** A análise do código (a versão atual) do projeto, ou null (sem análise ou só a verificação antiga do repositório). */
+const codeAnalysis = (p) => (p.repo?.analysis?.version === ANALYSIS_VERSION ? p.repo.analysis : null);
 
-function repoPanel(p) {
+function languagesBlock(a) {
+  return html`${a.languages.length
+    ? html`<div class="lang-bar">${a.languages.map((l, i) => html`<span style="width:${String(l.pct)}%;background:${LANG_COLORS[i % LANG_COLORS.length]}" title="${l.name} ${String(l.pct)}%"></span>`)}</div>
+        <div class="small muted lang-legend">${a.languages.map((l, i) => html`<span><i style="background:${LANG_COLORS[i % LANG_COLORS.length]}"></i>${l.name} ${String(l.pct)}%</span>`)}</div>`
+    : ''}
+  ${a.stack.length ? html`<div class="chips">${a.stack.map((t) => html`<span class="chip">${t}</span>`)}</div>` : ''}`;
+}
+
+/** As dimensões da análise em barras de 0 a 100; a nota que a revisão da IA deu à mesma dimensão aparece como uma marca. */
+function dimensionRows(a, ai) {
+  const reviewed = new Map((ai?.dimensions || []).map((d) => [d.id, d.score]));
+  return html`<ul class="code-dims">${a.dimensions.map((d) => {
+    const other = reviewed.get(d.id);
+    return html`<li class="code-dim ${scoreTone(d.score)}">
+      <span class="code-dim-name">${d.label}</span>
+      <span class="code-dim-bar" role="img" aria-label="${d.label}: ${d.score == null ? 'não medido' : `${d.score} de 100`}${other != null ? `; revisão da IA: ${other}` : ''}">${d.score != null ? html`<i style="width:${String(d.score)}%"></i>` : ''}${other != null ? html`<b class="code-dim-ai" style="left:${String(other)}%" title="Revisão da IA: ${String(other)}"></b>` : ''}</span>
+      <span class="code-dim-score">${d.score == null ? '—' : String(d.score)}</span>
+      <span class="code-dim-detail">${d.detail}</span>
+    </li>`;
+  })}</ul>`;
+}
+
+/** Os achados, do mais grave ao menos, com o link para a linha no GitHub e "＋ Tarefa" (source: 'a' análise, 'ai' revisão). */
+function findingsList(findings, source, fullName, ref) {
+  // Na tela, a correção cita só o nome do arquivo (o caminho inteiro está no link); a tarefa criada leva o caminho.
+  const shortFix = (f) => (f.file ? f.fix.split(f.file).join(f.file.split('/').pop()) : f.fix);
+  return html`<ul class="findings">${findings.map(
+    (f, index) => html`<li class="finding is-${f.severity}">
+      <span class="finding-sev">${SEVERITY_LABELS[f.severity] || f.severity}</span>
+      <div class="finding-body">
+        <p>${f.text}</p>
+        ${f.fix ? html`<p class="finding-fix">${shortFix(f)}</p>` : ''}
+        <div class="finding-foot">
+          ${f.file ? html`<a class="finding-where" href="${blobUrl(fullName, ref, f)}" target="_blank" rel="noopener noreferrer" title="Abrir no GitHub: ${f.file}${f.line ? `:${f.line}` : ''}">${f.file}${f.line ? `:${f.line}` : ''}</a>` : ''}
+          <button class="btn btn-sm btn-ghost finding-task" type="button" data-p="finding-task" data-finding="${source}:${String(index)}" title="Cria uma tarefa no projeto com a correção">＋ Tarefa</button>
+        </div>
+      </div>
+    </li>`,
+  )}</ul>`;
+}
+
+function metricsLine(m) {
+  return [
+    m.sourceFiles != null ? `${m.sampledFiles ?? 0} de ${plural(m.sourceFiles, 'arquivo de código lido', 'arquivos de código lidos')}` : '',
+    m.estimatedLines ? `~${m.estimatedLines.toLocaleString('pt-BR')} linhas` : '',
+    m.functions ? plural(m.functions, 'função', 'funções') : '',
+    m.testFiles ? plural(m.testFiles, 'arquivo de teste', 'arquivos de teste') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** A nota do código nas análises (uma por dia), com a variação desde a primeira. */
+function historyLine(history = []) {
+  if (history.length < 2) return '';
+  const delta = history.at(-1).score - history[0].score;
+  const tone = delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : 'is-same';
+  return html`<div class="code-trend" title="A nota do código em cada análise (uma por dia)">${sparkline(history, { width: 110, label: `Nota do código nas análises: ${history.map((h) => h.score).join(', ')}` })}<span class="small delta ${tone}">${delta > 0 ? `▲ ${delta}` : delta < 0 ? `▼ ${-delta}` : 'igual'} desde ${formatDate(history[0].at)}</span></div>`;
+}
+
+function reviewSection(p, open) {
+  const ai = p.repo?.ai;
+  if (!ai) return '';
+  const fullName = repoOfProject(p);
+  return html`<details class="repo-ai" ${open ? 'open' : ''}>
+    <summary>✨ Revisão ${reviewer(ai.provider)} · ${relativeTime(ai.at)}${ai.score != null ? html` <span class="code-score is-mini ${scoreTone(ai.score)}">${String(ai.score)}</span>` : ''}</summary>
+    ${ai.summary ? html`<p class="repo-ai-summary">${ai.summary}</p>` : ''}
+    ${ai.findings.length ? html`<h4 class="repo-sub">Achados da revisão</h4>${findingsList(ai.findings, 'ai', fullName, p.repo.analysis?.ref)}` : ''}
+    <div class="markdown">${raw(renderMarkdown(reviewMarkdown(ai.text)))}</div>
+  </details>`;
+}
+
+/** Os botões do painel do código e, com uma revisão em andamento no navegador ao lado, a etapa dela. */
+function repoActions(p, job) {
+  const main = providerOf(store.settings().aiProvider);
+  const other = providerOf(main.id === 'claude' ? 'chatgpt' : 'claude');
+  return html`
+    <div class="row row-wrap repo-actions">
+      <button class="btn btn-sm" type="button" data-p="repo-analyze" title="Lê o código no GitHub de novo e mede tudo outra vez">${p.repo?.analysis ? '↻ Reanalisar' : '🔎 Analisar o código'}</button>
+      <button class="btn btn-sm btn-ai" type="button" data-p="repo-ai" data-provider="${main.id}" ${job ? 'disabled' : ''} title="Manda as medidas, os achados e trechos do código para o ${main.name} no navegador ao lado e guarda a revisão aqui">✨ Revisar com ${main.name}</button>
+      <button class="btn btn-sm btn-ai" type="button" data-p="repo-ai" data-provider="${other.id}" ${job ? 'disabled' : ''} title="Revisar com o ${other.name}">${other.name}</button>
+      <button class="btn btn-sm btn-ghost" type="button" data-p="repo-paste" title="Cole a revisão copiada de qualquer IA">📋 Colar a revisão</button>
+    </div>
+    ${job
+      ? html`<div class="tldr-job" role="status"><span class="spinner" aria-hidden="true"></span><span class="grow">${job.text}</span><span class="tldr-job-actions">${job.canTake ? html`<button class="btn btn-sm btn-primary" type="button" data-p="repo-take" title="Usa o que a IA já escreveu no navegador ao lado">✓ Usar a resposta</button>` : ''}<button class="btn btn-sm btn-ghost" type="button" data-p="repo-cancel">Cancelar</button></span></div>`
+      : ''}`;
+}
+
+/**
+ * 🧪 Análise do código do repositório: a nota (0 a 100) e a evolução dela, as linguagens e a stack, as oito dimensões,
+ * os achados e a revisão da IA. A análise antiga (só a vitrine do repositório) pede para analisar de novo.
+ */
+function repoPanel(p, { reviewOpen = true } = {}) {
   const fullName = repoOfProject(p);
   if (!fullName) return '';
   const a = p.repo?.analysis;
-  const ai = p.repo?.ai;
-  const actions = html`
-    <div class="row row-wrap">
-      <button class="btn btn-sm" type="button" data-p="repo-analyze" title="Lê o repositório no GitHub de novo e atualiza a análise e as tarefas">${a ? '↻ Reanalisar' : '🔎 Analisar repositório'}</button>
-      <button class="btn btn-sm btn-ai" type="button" data-p="repo-ai" data-provider="claude" title="Manda estrutura, README, manifestos e commits para a IA e salva a análise aqui">✨ Aprofundar com Claude</button>
-      <button class="btn btn-sm btn-ai" type="button" data-p="repo-ai" data-provider="chatgpt">✨ ChatGPT</button>
-    </div>`;
-  if (!a) {
-    return html`<section class="panel repo-panel"><header class="panel-head"><h2>🔎 Repositório</h2></header><p class="small muted">${fullName}: ainda sem análise.</p>${actions}</section>`;
+  const code = codeAnalysis(p);
+  const where = html`<p class="small repo-where"><a href="${p.repoUrl || `https://github.com/${fullName}`}" target="_blank" rel="noopener noreferrer">${fullName}</a>${p.repo?.private ? ' 🔒' : ''}${a ? ` · analisado ${relativeTime(p.repo.analyzedAt)}` : ''}${code?.ref ? ` · ${code.ref}` : ''}</p>`;
+  const head = html`<header class="panel-head"><h2>🧪 Análise do código</h2>${code ? html`<span class="code-score ${scoreTone(code.score)}" title="${code.score == null ? 'Pouco código para dar nota' : 'Nota do código: média ponderada das dimensões medidas'}">${code.score == null ? '—' : String(code.score)}</span>` : ''}</header>`;
+  const tail = html`<div id="p-repo-actions"></div>${reviewSection(p, reviewOpen)}`;
+  if (!a) return html`<section class="panel repo-panel">${head}${where}<p class="small muted">Ainda sem a análise do código.</p>${tail}</section>`;
+  if (!code) {
+    return html`<section class="panel repo-panel">${head}${where}
+      <p class="callout small">Esta é a análise antiga, que só conferia README, licença, CI e afins. ↻ Reanalisar mede o código em si: organização, funções, complexidade, duplicação, erros, segurança, legibilidade e testes.</p>
+      ${languagesBlock(a)}${tail}</section>`;
   }
-  const s = a.stats;
-  const stats = [
-    `${s.files ?? '?'} arquivo(s)${s.truncated ? '+' : ''}`,
-    `${s.commits90d ?? 0} commit(s) em 90 dias`,
-    s.authors ? `${s.authors} autor(es)` : '',
-    s.stars ? `★ ${s.stars}` : '',
-    s.openIssues ? `${s.openIssues} issue(s)/PR(s) abertos` : '',
-  ].filter(Boolean);
+  return html`<section class="panel repo-panel">
+    ${head}
+    ${where}
+    ${code.lowConfidence ? html`<p class="small faint">Pouco código lido: as medidas têm confiança baixa.</p>` : ''}
+    <p class="repo-summary">${code.summary}</p>
+    ${historyLine(p.repo.history)}
+    ${languagesBlock(code)}
+    ${dimensionRows(code, p.repo.ai)}
+    <p class="small muted">${metricsLine(code.metrics)}</p>
+    ${code.findings.length
+      ? html`<details class="code-findings" open><summary>Achados <span class="d-count">${String(code.findings.length)}</span></summary>${findingsList(code.findings, 'a', fullName, code.ref)}</details>`
+      : html`<p class="small muted">Nenhum achado nas verificações automáticas.</p>`}
+    ${tail}
+  </section>`;
+}
+
+// ---------- repositório no computador (clonar, atualizar, abrir no VS Code) ----------
+
+const hostHint = (error) =>
+  needsHost(error)
+    ? html`Para clonar, atualizar e abrir no VS Code, instale o host local em <a href="#/config">Configurações → Workspace e Git</a>.`
+    : html`Não deu para procurar os clones: ${error.message}`;
+
+function updateButton(where) {
+  const busy = isUpdating(where);
+  return html`<button class="btn btn-sm" type="button" data-local-act="update" data-path="${where}" ${busy ? 'disabled' : ''} title="git fetch e avanço da main/master só por fast-forward: commits e alterações locais ficam como estão">${busy ? 'Atualizando…' : 'Atualizar'}</button>`;
+}
+const openButton = (where, primary = false) => html`<button class="btn btn-sm${primary ? ' btn-primary' : ''}" type="button" data-local-act="open" data-path="${where}">Abrir no VS Code</button>`;
+const cloneButton = (fullName, primary = false) => {
+  const busy = isCloning(fullName);
+  return html`<button class="btn btn-sm${primary ? ' btn-primary' : ''}" type="button" data-local-act="clone" data-repo="${fullName}" ${busy ? 'disabled' : ''}>${busy ? 'Clonando…' : 'Clonar…'}</button>`;
+};
+const resultBadge = (result) => html`<span class="local-result is-${updateTone(result.status)}" title="${describeUpdate(result)}">${result.status}</span>`;
+
+/** Rodapé do cartão: onde está o clone e as ações. Vazio sem GitHub, sem host ou antes da varredura. */
+function localFooter(p) {
+  const info = localRepo(p);
+  if (!info) return '';
+  if (!info.local) return html`<span class="local-where faint">Não está no computador</span>${cloneButton(info.fullName)}`;
+  const where = info.local.path;
+  const result = reposState().results.get(where);
   return html`
-    <section class="panel repo-panel">
-      <header class="panel-head">
-        <h2>🔎 Análise do repositório</h2>
-        <span class="repo-score ${scoreClass(a.score)}" title="Boas práticas verificadas, com peso">${String(a.score)}/10</span>
-      </header>
-      <p class="small"><a href="${p.repoUrl || `https://github.com/${fullName}`}" target="_blank" rel="noopener noreferrer">${fullName}</a>${p.repo.private ? ' 🔒' : ''} · analisado ${relativeTime(p.repo.analyzedAt)}</p>
-      <p>${a.summary}</p>
-      ${a.languages.length
-        ? html`<div class="lang-bar">${a.languages.map((l, i) => html`<span style="width:${String(l.pct)}%;background:${LANG_COLORS[i % LANG_COLORS.length]}" title="${l.name} ${String(l.pct)}%"></span>`)}</div>
-          <div class="small muted lang-legend">${a.languages.map((l, i) => html`<span><i style="background:${LANG_COLORS[i % LANG_COLORS.length]}"></i>${l.name} ${String(l.pct)}%</span>`)}</div>`
-        : ''}
-      ${a.stack.length ? html`<div class="chips">${a.stack.map((t) => html`<span class="chip">${t}</span>`)}</div>` : ''}
-      <ul class="repo-checks">${a.checks.map((c) => html`<li class="${c.ok ? 'is-ok' : 'is-fail'}"><span>${c.ok ? '✓' : '✗'}</span> ${c.label}${c.detail ? html` <span class="small faint">· ${c.detail}</span>` : ''}</li>`)}</ul>
-      <p class="small muted">${stats.join(' · ')}</p>
-      ${actions}
-      ${ai
-        ? html`<details class="repo-ai" open>
-            <summary>✨ Análise ${ai.provider === 'colada' ? 'colada' : `do ${ai.provider}`} · ${relativeTime(ai.at)}</summary>
-            <div class="markdown">${raw(renderMarkdown(ai.text))}</div>
-          </details>`
-        : ''}
-    </section>`;
+    <span class="local-where" title="${fullPath(where)}${info.local.count > 1 ? ` (e mais ${info.local.count - 1} clone(s))` : ''}">📁 ${shortPath(where)}</span>
+    ${result ? resultBadge(result) : ''}
+    <span class="local-actions">${where === '.' ? '' : updateButton(where)}${openButton(where)}</span>`;
+}
+
+/**
+ * O botão principal do topo da tela do projeto: "Abrir no VS Code" com o clone no workspace, "Clonar projeto" sem ele.
+ * Vazio sem GitHub, sem o host ou antes da varredura (o painel "No computador" explica).
+ */
+function headLocal(p) {
+  const info = localRepo(p);
+  if (!info) return '';
+  if (info.local) {
+    return html`<button class="btn btn-primary" type="button" data-local-act="open" data-path="${info.local.path}" title="Abre ${fullPath(info.local.path)} no VS Code">💻 Abrir no VS Code</button>`;
+  }
+  const busy = isCloning(info.fullName);
+  return html`<button class="btn btn-primary" type="button" data-local-act="clone" data-repo="${info.fullName}" ${busy ? 'disabled' : ''} title="Clona ${info.fullName} numa pasta do workspace">${busy ? 'Clonando…' : '⬇ Clonar projeto'}</button>`;
+}
+
+/** Painel "No computador" do projeto; status = { path, data } ou { path, error } do repoStatus. */
+function localPanel(p, status) {
+  const fullName = repoOfProject(p);
+  if (!fullName) return '';
+  const { error, results } = reposState();
+  const section = (body) => html`<section class="panel local-panel"><header class="panel-head"><h2>💻 No computador</h2></header>${body}</section>`;
+  if (error) return section(html`<p class="small muted">${hostHint(error)}</p>`);
+  const info = localRepo(p);
+  if (!info) return section(html`<p class="small faint">Procurando o clone no workspace…</p>`);
+  if (!info.local) return section(html`<p class="small muted">${fullName} ainda não está neste computador.</p><div class="row">${cloneButton(fullName, true)}</div>`);
+
+  const where = info.local.path;
+  const data = status?.path === where ? status.data : null;
+  const facts = data
+    ? [
+        data.branch ? `branch ${data.branch}` : 'HEAD destacado',
+        data.changes ? `${data.changes} arquivo(s) alterado(s)` : 'sem alterações',
+        data.ahead ? `${data.ahead} commit(s) a enviar` : '',
+        data.behind ? `${data.behind} commit(s) a receber` : '',
+      ].filter(Boolean)
+    : [];
+  const result = results.get(where);
+  return section(html`
+    <p class="local-path mono small">${fullPath(where)}</p>
+    ${data
+      ? html`<p class="small" title="Commits a enviar e a receber contados pelo último fetch">${facts.join(' · ')}</p>
+          ${data.last ? html`<p class="small muted">Último commit ${data.last.hash}, ${relativeTime(Date.parse(data.last.date))}: ${truncate(data.last.subject, 90)}</p>` : ''}`
+      : html`<p class="small faint">${status?.path === where && status.error ? status.error.message : 'Lendo o estado do clone…'}</p>`}
+    ${result ? html`<p class="small">${resultBadge(result)} ${result.detail || (result.branch ? `branch ${result.branch}` : '')}</p>` : ''}
+    ${info.local.count > 1 ? html`<p class="small muted">Há ${String(info.local.count)} clones deste repositório no workspace; este é o primeiro encontrado.</p>` : ''}
+    ${where === '.' ? html`<p class="small muted">Este projeto é o próprio workspace: ele é atualizado pelo Sincronizar.</p>` : ''}
+    <div class="row row-wrap">${openButton(where, true)}${where === '.' ? '' : updateButton(where)}</div>`);
 }
 
 export function buildReadme(project) {
@@ -79,7 +263,7 @@ export function buildReadme(project) {
     lines.push('');
   }
   if (project.notes.trim()) lines.push('## Notas', '', project.notes.trim(), '');
-  lines.push('---', '', `_Planejado com a Estudoteca em ${formatDate(Date.now())}._`, '');
+  lines.push('---', '', `_Planejado com a Sinapse em ${formatDate(Date.now())}._`, '');
   return lines.join('\n');
 }
 
@@ -95,57 +279,213 @@ function githubNewUrl(project) {
 
 // ---------- lista ----------
 
+const SCOPES = {
+  all: () => true,
+  cloned: (p) => !!localRepo(p)?.local,
+  missing: (p) => localRepo(p)?.local === null,
+  warn: (p) => {
+    const where = localRepo(p)?.local?.path;
+    const result = where && reposState().results.get(where);
+    return !!result && updateTone(result.status) !== 'ok';
+  },
+};
+
+function projectCard(p) {
+  const done = p.tasks.filter((t) => t.done).length;
+  const cats = uniqueStrings(p.itemIds.map(store.getItem).filter(Boolean).map((it) => it.category));
+  const score = codeAnalysis(p)?.score;
+  return html`<article class="project-card">
+    <div class="row small"><span class="badge badge-${p.status === 'done' ? 'done' : p.status === 'active' ? 'doing' : 'todo'}">${statusLabel(p.status)}</span>${score != null ? html`<span class="code-score is-mini ${scoreTone(score)}" title="Nota da análise do código">🧪 ${String(score)}</span>` : ''}<span class="spacer"></span><span class="faint">atualizado ${relativeTime(p.updatedAt)}</span></div>
+    <h3><a class="project-link" href="#/projeto/${p.id}">${p.name}</a></h3>
+    <p class="small muted">${truncate(p.description || p.goal || 'Sem descrição ainda.', 180)}</p>
+    <div class="small muted">📚 ${p.itemIds.length} estudo(s) · ☑ ${done}/${p.tasks.length} tarefa(s)</div>
+    ${p.tasks.length ? html`<div class="progress"><span style="width:${String(Math.round((done / p.tasks.length) * 100))}%"></span></div>` : ''}
+    ${cats.length ? html`<div class="chips">${cats.map((c) => html`<span class="chip chip-cat" style="--cat:${store.category(c).color}">${store.category(c).icon} ${store.category(c).name}</span>`)}</div>` : ''}
+    <footer class="project-local" data-local-for="${p.id}">${localFooter(p)}</footer>
+  </article>`;
+}
+
 export function renderList(view) {
-  const draw = () => {
-    const projects = store.allProjects().sort((a, b) => b.updatedAt - a.updatedAt);
-    view.innerHTML = String(html`
-      <div class="page">
-        <header class="page-head">
-          <div>
-            <h1>🚀 Projetos</h1>
-            <p class="muted">Estudar sem praticar some da memória. Junte estudos em um projeto, planeje com IA, acompanhe as tarefas e gere o README para o GitHub.</p>
-          </div>
-          <div class="row row-wrap">
-            <a class="btn" href="#/github" title="Traz os seus repositórios como projetos, com análise de cada um">🐙 Importar do GitHub</a>
-            <button class="btn btn-primary" type="button" id="p-new">＋ Novo projeto</button>
-          </div>
-        </header>
-        ${projects.length
-          ? html`<div class="project-grid">${projects.map((p) => {
-              const done = p.tasks.filter((t) => t.done).length;
-              const cats = uniqueStrings(p.itemIds.map(store.getItem).filter(Boolean).map((it) => it.category));
-              const score = p.repo?.analysis?.score;
-              return html`<a class="project-card" href="#/projeto/${p.id}">
-                <div class="row small"><span class="badge badge-${p.status === 'done' ? 'done' : p.status === 'active' ? 'doing' : 'todo'}">${statusLabel(p.status)}</span>${score != null ? html`<span class="repo-score ${scoreClass(score)}" title="Nota da análise do repositório">🔎 ${String(score)}/10</span>` : ''}<span class="spacer"></span><span class="faint">atualizado ${relativeTime(p.updatedAt)}</span></div>
-                <h3>${p.name}</h3>
-                <p class="small muted">${truncate(p.description || p.goal || 'Sem descrição ainda.', 180)}</p>
-                <div class="small muted">📚 ${p.itemIds.length} estudo(s) · ☑ ${done}/${p.tasks.length} tarefa(s)</div>
-                ${p.tasks.length ? html`<div class="progress"><span style="width:${String(Math.round((done / p.tasks.length) * 100))}%"></span></div>` : ''}
-                ${cats.length ? html`<div class="chips">${cats.map((c) => html`<span class="chip chip-cat" style="--cat:${store.category(c).color}">${store.category(c).icon} ${store.category(c).name}</span>`)}</div>` : ''}
-              </a>`;
-            })}</div>`
-          : emptyState({
-              icon: '🚀',
-              title: 'Nenhum projeto ainda',
-              text: 'Crie um projeto aqui, importe os seus repositórios do GitHub, ou junte estudos pela biblioteca (selecione estudos → Criar projeto) ou pela tela de um estudo (Detalhes → Criar projeto).',
-            })}
-      </div>`);
+  let query = '';
+  let scope = 'all';
+  view.innerHTML = String(html`
+    <div class="page">
+      <header class="page-head">
+        <div>
+          <h1>🚀 Projetos</h1>
+          <p class="muted">Estudar sem praticar some da memória. Junte estudos em um projeto, planeje com IA, acompanhe as tarefas, gere o README para o GitHub e clone, atualize e abra no VS Code o repositório de cada projeto.</p>
+        </div>
+        <div class="row row-wrap">
+          <a class="btn" href="#/github" title="Traz os seus repositórios como projetos, com análise de cada um">🐙 Importar do GitHub</a>
+          <button class="btn btn-primary" type="button" id="p-new">＋ Novo projeto</button>
+        </div>
+      </header>
+      <section class="panel rating-panel" id="rating-panel" aria-labelledby="ov-title"></section>
+      <div class="toolbar p-toolbar" id="p-toolbar">
+        <div class="p-bar">
+          <label class="p-search">
+            <span class="fi" aria-hidden="true">&#xE721;</span>
+            <input type="search" id="p-search" data-slash-search placeholder="Buscar projeto, repositório ou stack  ( / )" aria-label="Buscar projeto, repositório ou stack" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="pills" id="p-scope"></div>
+          <span class="p-count" id="p-count" role="status"></span>
+          <button class="btn btn-sm p-update" type="button" id="p-update-all" title="git fetch e avanço da main/master só por fast-forward, em todos os projetos clonados da lista">Atualizar clonados</button>
+        </div>
+        <div class="p-local" id="p-local-line"></div>
+      </div>
+      <div id="p-grid"></div>
+    </div>`);
+  const grid = view.querySelector('#p-grid');
+  const unmountRating = mountRatingPanel(view.querySelector('#rating-panel'));
+  const all = () => store.allProjects().sort((a, b) => b.updatedAt - a.updatedAt);
+  // Cada palavra da busca precisa aparecer no nome, no repositório, na descrição, nas linguagens ou na stack.
+  const haystack = (p) => normalizeText(`${p.name} ${repoOfProject(p)} ${p.description} ${(p.repo?.analysis?.languages || []).map((l) => l.name).join(' ')} ${(p.repo?.analysis?.stack || []).join(' ')}`);
+  const matches = (p) => {
+    if (!SCOPES[scope](p)) return false;
+    if (!query) return true;
+    const hay = haystack(p);
+    return query.split(/\s+/).every((word) => hay.includes(word));
   };
-  draw();
+
+  const drawToolbar = () => {
+    const projects = all();
+    const { scan, error, scanning } = reposState();
+    view.querySelector('#p-toolbar').hidden = !projects.length;
+    if (!scan && scope !== 'all') scope = 'all';
+    const counts = Object.fromEntries(Object.entries(SCOPES).map(([id, test]) => [id, projects.filter(test).length]));
+    const pills = [['all', 'Todos'], ...(scan ? [['cloned', 'Clonados'], ['missing', 'Não clonados']] : []), ...(counts.warn || scope === 'warn' ? [['warn', 'Com aviso']] : [])];
+    view.querySelector('#p-scope').innerHTML = String(html`${pills.map(([id, label]) => html`<button class="pill${id === scope ? ' is-on' : ''}" type="button" data-scope="${id}">${label} <em>${String(counts[id])}</em></button>`)}`);
+    view.querySelector('#p-count').textContent = query ? `${projects.filter(matches).length} de ${counts[scope]}` : '';
+    view.querySelector('#p-update-all').hidden = !scan || !counts.cloned;
+    view.querySelector('#p-local-line').innerHTML = String(
+      error
+        ? html`<span class="p-local-text">${hostHint(error)}</span>`
+        : scan
+          ? html`<span class="p-local-text" title="Clones procurados em ${scan.workspace}">${String(counts.cloned)} de ${String(counts.cloned + counts.missing)} projetos do GitHub estão neste computador, em <span class="mono">${scan.workspace}</span></span><button class="btn btn-ghost btn-sm" type="button" data-local-act="rescan" ${scanning ? 'disabled' : ''} title="Procura os clones de novo (por exemplo, depois de clonar fora da Sinapse)">↻ Procurar de novo</button>`
+          : html`<span class="p-local-text">Procurando os clones no workspace…</span>`,
+    );
+  };
+  const drawGrid = () => {
+    const projects = all();
+    const shown = projects.filter(matches);
+    grid.innerHTML = String(
+      !projects.length
+        ? emptyState({
+            icon: '🚀',
+            title: 'Nenhum projeto ainda',
+            text: 'Crie um projeto aqui, importe os seus repositórios do GitHub, ou junte estudos pela biblioteca (selecione estudos → Criar projeto) ou pela tela de um estudo (Detalhes → Criar projeto).',
+          })
+        : shown.length
+          ? html`<div class="project-grid">${shown.map(projectCard)}</div>`
+          : html`<p class="muted">Nenhum projeto com esse filtro.</p>`,
+    );
+    drawToolbar();
+  };
+  // Só os rodapés mudam quando um clone termina ou uma atualização volta: o resto da grade fica como está.
+  const drawFooters = () => {
+    for (const footer of grid.querySelectorAll('[data-local-for]')) {
+      const p = store.getProject(footer.dataset.localFor);
+      if (p) footer.innerHTML = String(localFooter(p));
+    }
+    drawToolbar();
+  };
+  drawGrid();
+  let scanned = !!reposState().scan;
+  scanRepos({ fresh: true });
+
+  const updateAll = async (button) => {
+    const paths = uniqueStrings(all().filter(matches).map((p) => localRepo(p)?.local?.path).filter((where) => where && where !== '.'));
+    if (!paths.length) {
+      toast('Nenhum projeto clonado nesta lista.');
+      return;
+    }
+    const ok = await confirmDialog(
+      `Atualizar ${paths.length} clone(s)? Em cada um: git fetch e avanço da main/master só por fast-forward. Branch com commits locais, rebase em andamento ou alteração que seria sobrescrita fica como está.`,
+      { title: 'Atualizar clonados', okLabel: 'Atualizar' },
+    );
+    if (!ok) return;
+    const job = { cancelled: false };
+    const working = toast(`Atualizando 0 de ${paths.length}…`, { timeout: 0, action: { label: 'Parar', onClick: () => (job.cancelled = true) } });
+    button.disabled = true;
+    try {
+      const { counts, done, total } = await updateMany(paths, (count, of) => (working.querySelector('.grow').textContent = `Atualizando ${count} de ${of}…`), job);
+      const summary = UPDATE_STATUSES.filter((status) => counts[status]).map((status) => `${status}: ${counts[status]}`).join(' · ');
+      const warnings = (counts.Falha || 0) + (counts.Divergente || 0) + (counts.Ignorado || 0) + (counts['À frente'] || 0);
+      toast(`${done < total ? `Parado em ${done} de ${total}` : `${total} clone(s) conferido(s)`}. ${summary}`, {
+        type: counts.Falha || counts.Divergente ? 'error' : 'ok',
+        timeout: warnings ? 0 : 9000,
+        action: warnings ? { label: 'Ver avisos', onClick: () => setScope('warn') } : null,
+      });
+    } finally {
+      working.remove();
+      button.disabled = false;
+    }
+  };
+  const setScope = (next) => {
+    scope = next;
+    drawGrid();
+  };
+
   const onClick = async (e) => {
+    const local = e.target.closest('[data-local-act]');
+    if (local) {
+      runLocalAction(local);
+      return;
+    }
+    const scopeButton = e.target.closest('[data-scope]');
+    if (scopeButton) {
+      setScope(scopeButton.dataset.scope);
+      return;
+    }
+    const updateButtonEl = e.target.closest('#p-update-all');
+    if (updateButtonEl) {
+      await updateAll(updateButtonEl);
+      return;
+    }
     if (!e.target.closest('#p-new')) return;
     const name = await promptDialog({ title: 'Novo projeto', label: 'Nome do projeto', placeholder: 'Ex.: API de tarefas com Clean Architecture', okLabel: 'Criar' });
     if (!name?.trim()) return;
     const project = await store.saveProject(createProject({ name: name.trim() }));
     location.hash = `#/projeto/${project.id}`;
   };
+  const search = debounce((value) => {
+    query = normalizeText(value.trim());
+    drawGrid();
+  }, 150);
+  const onInput = (e) => {
+    if (e.target.id === 'p-search') search(e.target.value);
+  };
+  // Esc na busca limpa o que foi digitado (e mostra todos de novo).
+  const onKeydown = (e) => {
+    if (e.target.id !== 'p-search' || e.key !== 'Escape' || !e.target.value) return;
+    e.preventDefault();
+    e.target.value = '';
+    search('');
+    search.flush();
+  };
   view.addEventListener('click', onClick);
+  view.addEventListener('input', onInput);
+  view.addEventListener('keydown', onKeydown);
   const unsubscribe = store.subscribe((change) => {
-    if (change.projects.length || change.items.length) draw();
+    if (change.projects.length || change.items.length) drawGrid();
+  });
+  // A primeira varredura muda o filtro e a contagem; as seguintes (clone, atualização) só os rodapés.
+  const offRepos = onReposChange(() => {
+    if (!scanned && reposState().scan) {
+      scanned = true;
+      drawGrid();
+    } else {
+      drawFooters();
+    }
   });
   return () => {
     view.removeEventListener('click', onClick);
+    view.removeEventListener('input', onInput);
+    view.removeEventListener('keydown', onKeydown);
+    search.cancel();
     unsubscribe();
+    offRepos();
+    unmountRating();
   };
 }
 
@@ -173,7 +513,45 @@ export function renderDetail(view, route) {
       : '<li class="muted small">Quebre o projeto em passos pequenos: um por sessão de foco.</li>';
   };
   const drawRepo = () => {
-    view.querySelector('#p-repo-panel').innerHTML = String(repoPanel(project()));
+    view.querySelector('#p-repo-panel').innerHTML = String(repoPanel(project(), { reviewOpen }));
+    drawRepoActions();
+  };
+  // Os botões e a etapa da revisão mudam sozinhos (o pedido anda no navegador ao lado): o resto do painel fica.
+  const drawRepoActions = () => {
+    const slot = view.querySelector('#p-repo-actions');
+    if (slot) slot.innerHTML = String(repoActions(project(), repoReviewJob(id)));
+  };
+  let reviewOpen = true;
+  // Estado do clone (git status, sem rede), relido ao abrir, ao achar o clone e depois de atualizar.
+  let localStatus = null;
+  let loadingStatus = '';
+  let alive = true;
+  const drawLocal = () => {
+    if (!alive) return;
+    const p = project();
+    view.querySelector('#p-local-panel').innerHTML = String(localPanel(p, localStatus));
+    view.querySelector('#p-head-local').innerHTML = String(headLocal(p));
+    // Com o repositório já no GitHub, criar outro não faz sentido: o principal passa a ser clonar ou abrir.
+    view.querySelector('#p-github').hidden = !!repoOfProject(p);
+  };
+  const loadLocalStatus = async () => {
+    const where = localRepo(project())?.local?.path;
+    if (!where || loadingStatus === where) return;
+    loadingStatus = where;
+    try {
+      localStatus = { path: where, data: await call('repoStatus', { path: where }) };
+    } catch (error) {
+      localStatus = { path: where, error };
+    } finally {
+      loadingStatus = '';
+    }
+    if (project()) drawLocal();
+  };
+  /** Redesenha o painel e lê o estado quando o clone é outro (achado agora, recém-clonado ou repositório trocado). */
+  const refreshLocal = () => {
+    drawLocal();
+    const where = localRepo(project())?.local?.path;
+    if (where && localStatus?.path !== where) loadLocalStatus();
   };
   const drawItems = () => {
     const items = project().itemIds.map(store.getItem).filter(Boolean);
@@ -204,7 +582,8 @@ export function renderDetail(view, route) {
           <button class="btn btn-ai" type="button" data-p="plan" data-provider="chatgpt">✨ ChatGPT</button>
           <button class="btn" type="button" data-p="readme-download">📄 Baixar README.md</button>
           <button class="btn" type="button" data-p="readme-copy">📋 Copiar README</button>
-          <button class="btn btn-primary" type="button" data-p="github" title="Abre o GitHub com nome e descrição preenchidos">🐙 Criar repositório</button>
+          <button class="btn btn-primary" type="button" id="p-github" data-p="github" title="Abre o GitHub com nome e descrição preenchidos">🐙 Criar repositório</button>
+          <span class="row" id="p-head-local"></span>
         </div>
       </header>
       <div class="project-body">
@@ -245,6 +624,7 @@ export function renderDetail(view, route) {
           </div>
         </section>
         <div class="project-side">
+          <div id="p-local-panel"></div>
           <div id="p-repo-panel"></div>
           <section class="panel">
             <header class="panel-head"><h2>📚 Estudos de referência</h2><button class="btn btn-sm" type="button" data-p="add-items">＋ Vincular estudos</button></header>
@@ -259,6 +639,8 @@ export function renderDetail(view, route) {
   drawItems();
   drawNotes();
   drawRepo();
+  refreshLocal();
+  if (repoOfProject(p)) scanRepos();
 
   const onInput = (e) => {
     const map = { 'p-desc': 'description', 'p-goal': 'goal', 'p-notes': 'notes' };
@@ -293,6 +675,13 @@ export function renderDetail(view, route) {
   };
   const onClick = async (e) => {
     const t = e.target;
+    const local = t.closest('[data-local-act]');
+    if (local) {
+      const before = localRepo(project())?.local?.path;
+      await runLocalAction(local);
+      if (local.dataset.localAct === 'update' || !before) loadLocalStatus();
+      return;
+    }
     const taskRm = t.closest('[data-task-rm]')?.dataset.taskRm;
     if (taskRm) {
       await save({ tasks: project().tasks.filter((x) => x.id !== taskRm) });
@@ -332,11 +721,14 @@ export function renderDetail(view, route) {
       else toast('Preencha a URL do repositório primeiro.');
     } else if (action === 'repo-analyze' || action === 'repo-ai') {
       const button = t.closest('[data-p]');
-      const working = action === 'repo-analyze' ? toast('Lendo e analisando o repositório no GitHub…', { timeout: 0 }) : null;
+      const working = action === 'repo-analyze' ? toast('Lendo e analisando o código no GitHub…', { timeout: 0 }) : null;
       button.disabled = true;
       try {
         if (action === 'repo-ai') await runRepoAiAnalysis(id, button.dataset.provider);
-        else toast(`Análise atualizada: nota ${(await analyzeProjectRepo(id)).repo.analysis.score}/10.`, { type: 'ok' });
+        else {
+          const score = (await analyzeProjectRepo(id)).repo.analysis.score;
+          toast(score != null ? `Análise atualizada: código ${score}/100.` : 'Análise atualizada: pouco código para dar nota.', { type: 'ok' });
+        }
       } catch (e) {
         const login = e instanceof GitHubAuthError ? { action: { label: '🐙 Entrar', onClick: () => (location.hash = '#/github') } } : {};
         toast(e.message, { type: 'error', timeout: 9000, ...login });
@@ -344,6 +736,19 @@ export function renderDetail(view, route) {
         working?.remove();
         button.disabled = false;
       }
+    } else if (action === 'repo-paste') {
+      await pasteRepoReview(id);
+    } else if (action === 'repo-take') {
+      await takeRepoReviewNow(id);
+    } else if (action === 'repo-cancel') {
+      cancelRepoReview(id);
+    } else if (action === 'finding-task') {
+      const [source, index] = t.closest('[data-p]').dataset.finding.split(':');
+      const finding = (source === 'ai' ? current.repo?.ai?.findings : current.repo?.analysis?.findings)?.[Number(index)];
+      if (!finding) return;
+      const added = await addFindingTask(id, finding);
+      toast(added ? 'Tarefa criada no projeto.' : 'Essa tarefa já está no projeto.', { type: added ? 'ok' : 'info' });
+      drawTasks();
     } else if (action === 'add-items') {
       const ids = await pickItems({ title: 'Vincular estudos ao projeto', exclude: new Set(current.itemIds), okLabel: 'Vincular' });
       if (ids?.length) {
@@ -356,10 +761,14 @@ export function renderDetail(view, route) {
       location.hash = '#/projetos';
     }
   };
+  const onToggle = (e) => {
+    if (e.target.classList?.contains('repo-ai')) reviewOpen = e.target.open;
+  };
   view.addEventListener('input', onInput);
   view.addEventListener('change', onChange);
   view.addEventListener('submit', onSubmit);
   view.addEventListener('click', onClick);
+  view.addEventListener('toggle', onToggle, true);
   const unbind = bindItemActions(view.querySelector('#p-items'));
   const unsubscribe = store.subscribe((change) => {
     if (!project()) {
@@ -367,19 +776,28 @@ export function renderDetail(view, route) {
       return;
     }
     if (change.items.length) drawItems();
-    if (change.projects.includes(id)) drawRepo();
+    if (change.projects.includes(id)) {
+      drawRepo();
+      refreshLocal();
+    }
     if (change.projects.includes(id) && change.origin !== 'project-form') {
       drawTasks();
       drawItems();
     }
   });
+  const offRepos = onReposChange(() => project() && refreshLocal());
+  const offJobs = onAiJobs(() => alive && project() && drawRepoActions());
   return () => {
+    alive = false;
     saveText.flush();
     view.removeEventListener('input', onInput);
     view.removeEventListener('change', onChange);
     view.removeEventListener('submit', onSubmit);
     view.removeEventListener('click', onClick);
+    view.removeEventListener('toggle', onToggle, true);
     unbind();
     unsubscribe();
+    offRepos();
+    offJobs();
   };
 }
