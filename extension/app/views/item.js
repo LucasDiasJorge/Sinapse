@@ -1,4 +1,5 @@
 import { html, raw, copyText } from '../../lib/dom.js';
+import { isListenable, readAloud } from '../read-aloud.js';
 import * as store from '../store.js';
 import { categoryChip, statusBadge, progressBar, emptyState, aiBadge } from '../components.js';
 import { STATUSES, TYPES, typeById } from '../../lib/taxonomy.js';
@@ -19,6 +20,11 @@ import { toast, confirmDialog, promptDialog, pickItems, chipsEditor } from '../u
 import { runTldr, copyTldrPrompt, loadArticleForItem, loadTranscriptForItem, loadLinkMetadata, canReadArticle, openOriginal, changeStatusWithFeedback, resetProgressWithFeedback, createProjectFromItems, isPdfItem, isMediaItem, savePdfFromUrl } from '../actions.js';
 import { extraModes, extraDefaultMode, isExtraMode, renderExtraMode, leaveExtraMode, onExtraPaneClick, onExtraPaneChange, onTopicSubmit, goToPdfPage } from './item-extra.js';
 import { renderMaterialsTab, handleMaterialClick, handleMaterialChange, toggleTiredItem } from '../materials.js';
+import { isReadable } from '../palette.js';
+import { renderDiagrams } from '../diagrams.js';
+import { zoomFigureOnClick } from '../figure-zoom.js';
+import { cancelTldr, onTldrChange, takeTldrNow, tldrJob } from '../tldr-ai.js';
+import { setDockContext } from '../web-dock.js';
 
 // Preferências da sessão (sobrevivem à troca de item).
 const prefs = { side: 'notes', notesMode: 'edit', summaryMode: 'preview', follow: true, fontSize: null };
@@ -67,6 +73,8 @@ function renderHead(ctx) {
       <button class="icon-btn is-star${it.important ? ' is-on' : ''}" type="button" data-head="important" title="${it.important ? 'Importante (clique para desmarcar)' : 'Marcar como importante'}" aria-pressed="${String(it.important)}">★</button>
       <button class="icon-btn is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="${it.tired ? 'Associado aos dias cansados (clique para tirar)' : 'Associar aos dias cansados (aparece na lista de até 15 min)'}" aria-pressed="${String(it.tired)}">⚡</button>
       <span class="divider"></span>
+      ${isReadable(it) ? html`<a class="btn btn-sm" href="#/estudar/${it.id}" title="Ler sem distrações, na aba Estudar: só o texto, com sumário e notas ao lado">📖 Estudar</a>` : ''}
+      ${isListenable(it) ? html`<button class="btn btn-sm" type="button" data-head="listen" title="Ouvir com a voz neural, num player com pausar, continuar e ±10 s">🔊 Ouvir</button>` : ''}
       <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="${provider}" title="Abre o ${AI_NAMES[provider]} com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR</button>
       <button class="btn btn-sm${focusing ? ' is-on' : ''}" type="button" data-head="focus" title="${focusing ? 'Encerrar a sessão de foco' : `Sessão de foco de ${store.settings().focusMinutes} min, com pausa no fim`}">${focusing ? '■ Parar foco' : '⏱ Foco'}</button>
       <details class="menu menu-right">
@@ -91,9 +99,10 @@ async function onHeadClick(ctx, event) {
   else if (action === 'reset') await resetProgressWithFeedback([ctx.id], { before: () => stopTracking(ctx), after: () => ctx.mode && ctx.rerender() });
   else if (action === 'important') await store.toggleImportant(ctx.id);
   else if (action === 'tired') await toggleTiredItem(ctx.id);
-  else if (action === 'tldr') await runTldr(ctx.id, button.dataset.provider);
+  else if (action === 'tldr') await startTldr(ctx, button.dataset.provider);
   else if (action === 'focus') (isFocusing(ctx.id) ? stopFocus : startFocus)(ctx.id);
   else if (action === 'original') await openOriginal(ctx.id);
+  else if (action === 'listen') readAloud(ctx.id);
 }
 
 /** Para o player e a leitura sem salvar, para a posição atual não voltar a ser gravada ao reiniciar ou desfazer. */
@@ -491,6 +500,9 @@ function drawArticle(ctx, article) {
       </div>
     </div>`);
   reapplyHighlights(ctx);
+  renderDiagrams(ctx.pane.querySelector('#reader-body'))
+    .then((drawn) => drawn && reapplyHighlights(ctx))
+    .catch((error) => console.warn('Sinapse: diagramas', error));
   requestAnimationFrame(() => {
     const max = ctx.pane.scrollHeight - ctx.pane.clientHeight;
     if (it.progress.scroll > 0.02 && max > 0) ctx.pane.scrollTop = it.progress.scroll * max;
@@ -527,7 +539,7 @@ function saveReadProgress(ctx) {
 
 function renderWeb(ctx) {
   const it = ctx.item();
-  // O Chrome não abre o visualizador de PDF em iframe com sandbox; para o resto, o sandbox impede o site de navegar a Estudoteca.
+  // O Chrome não abre o visualizador de PDF em iframe com sandbox; para o resto, o sandbox impede o site de navegar a Sinapse.
   const pdf = it.type === 'paper' || looksLikePdf(it.url);
   ctx.pane.innerHTML = String(html`
     <div class="web">
@@ -706,12 +718,13 @@ function renderEditor(ctx, kind) {
   ctx.side.innerHTML = String(html`
     ${kind === 'summary'
       ? html`<div class="summary-intro">
-          <p class="small muted">1. Gere o TL;DR: a IA abre em outra aba com o conteúdo e um pedido de explicação enxuta e estruturada. 2. Cole a resposta aqui: ela também abre na aba ✨ TL;DR, ao lado da Leitura, em tela cheia.</p>
+          <p class="small muted">✨ Gere o TL;DR: a IA abre no navegador ao lado com o conteúdo e um pedido de explicação enxuta e estruturada. Quando ela termina, a resposta vem sozinha para cá (e para a aba ✨ TL;DR, ao lado da Leitura). Se a IA pedir para entrar na conta, entre lá e a Sinapse continua.</p>
           <div class="row row-wrap">
             <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="claude">✨ Claude</button>
             <button class="btn btn-sm btn-ai" type="button" data-ed="tldr" data-provider="chatgpt">✨ ChatGPT</button>
             <button class="btn btn-sm" type="button" data-ed="copy-prompt">📋 Copiar o prompt</button>
           </div>
+          <div class="tldr-job" id="tldr-job" role="status" hidden></div>
           <label class="check small"><input type="checkbox" id="summary-tired" ${it.summaryTired ? 'checked' : ''} /> ⚡ Usar este resumo nos dias cansados</label>
         </div>`
       : ''}
@@ -747,6 +760,35 @@ function renderEditor(ctx, kind) {
   });
   ctx.editor = { kind, cfg, el, save };
   if (mode === 'preview') renderPreview(ctx);
+  if (kind === 'summary') refreshTldrJob(ctx);
+}
+
+/** O TL;DR em andamento, no Resumo IA: a etapa (abrindo, respondendo, copiando) e "Usar a resposta" ou "Cancelar". */
+function refreshTldrJob(ctx) {
+  const box = ctx.side.querySelector('#tldr-job');
+  if (!box) return;
+  const job = tldrJob(ctx.id);
+  const markup = job
+    ? String(html`
+        <span class="spinner" aria-hidden="true"></span>
+        <span class="grow small">${job.text}</span>
+        <span class="tldr-job-actions">
+          ${job.canTake ? html`<button class="btn btn-sm btn-primary" type="button" data-ed="tldr-take" title="Guardar agora o que a IA já escreveu no navegador ao lado">✓ Usar a resposta</button>` : ''}
+          <button class="btn btn-sm btn-ghost" type="button" data-ed="tldr-cancel" title="Parar de esperar (a conversa continua no navegador ao lado)">Cancelar</button>
+        </span>`)
+    : '';
+  box.hidden = !job;
+  if (box.dataset.html !== markup) {
+    box.innerHTML = markup;
+    box.dataset.html = markup;
+  }
+  for (const button of ctx.side.querySelectorAll('[data-ed="tldr"]')) button.disabled = !!job;
+}
+
+/** ✨ TL;DR do estudo: o Resumo IA fica à vista, para acompanhar o pedido e ver a resposta chegar. */
+async function startTldr(ctx, providerId) {
+  if (ctx.sideTab !== 'summary') setSide(ctx, 'summary');
+  await runTldr(ctx.id, providerId);
 }
 
 function renderPreview(ctx) {
@@ -898,6 +940,46 @@ function subSuggestions(categoryId) {
   return uniqueStrings([...own, ...used]).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
+// Os ícones da aba: os do Segoe Fluent Icons, como os da barra lateral.
+const GLYPHS = {
+  url: '\uE71B',
+  file: '\uE723',
+  source: '\uE721',
+  type: '\uE8A5',
+  time: '\uE823',
+  category: '\uE8B7',
+  subs: '\uE8EC',
+  important: '\uE734',
+  links: '\uEC26',
+  projects: '\uF158',
+  review: '\uE787',
+  priority: '\uE7C1',
+  info: '\uE946',
+  copy: '\uE8C8',
+  suggest: '\uE72C',
+  remove: '\uE711',
+  add: '\uE710',
+  trash: '\uE74D',
+};
+const glyph = (code) => html`<span class="fi" aria-hidden="true">${code}</span>`;
+const displayUrl = (url) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+
+/** Uma propriedade, como as de uma página do Notion: o rótulo com ícone e, ao lado, o valor. */
+function detailProp(icon, label, value, { forId = '', top = false, nowrap = false } = {}) {
+  const cls = `d-label${top ? ' is-top' : ''}`;
+  return html`${forId ? html`<label class="${cls}" for="${forId}">${glyph(icon)}${label}</label>` : html`<span class="${cls}">${glyph(icon)}${label}</span>`}
+    <div class="d-val${nowrap ? ' is-nowrap' : ''}">${value}</div>`;
+}
+
+/** Um cartão da aba: ícone, título, quantos itens tem e uma ação à direita do cabeçalho. */
+const detailCard = (icon, title, body, { count = 0, extra = '' } = {}) => html`
+  <section class="d-card">
+    <header class="d-card-head">${glyph(icon)}<h3>${title}</h3>${count ? html`<span class="d-count">${String(count)}</span>` : ''}${extra}</header>
+    ${body}
+  </section>`;
+
+const cardAction = (act, label, title) => html`<button class="btn btn-sm btn-ghost d-card-action" type="button" data-d="${act}" title="${title}">${glyph(GLYPHS.add)}${label}</button>`;
+
 function renderDetails(ctx) {
   const it = ctx.item();
   const projects = store.allProjects();
@@ -905,84 +987,106 @@ function renderDetails(ctx) {
   const available = projects.filter((p) => !p.itemIds.includes(it.id));
   const outgoing = it.links.map(store.getItem).filter(Boolean);
   const incoming = store.allItems().filter((o) => o.links.includes(it.id) && !it.links.includes(o.id));
+  const category = store.category(it.category);
+  const ai = it.aiPriority;
+  const fileFacts = it.file ? [formatBytes(it.file.size), it.file.pages ? `${it.file.pages} páginas` : '', it.file.durationSec ? formatClock(it.file.durationSec) : ''].filter(Boolean) : [];
+
+  const source = it.url
+    ? detailProp(
+        GLYPHS.url,
+        'Endereço',
+        html`<a class="d-url ellipsis" href="${it.url}" target="_blank" rel="noopener noreferrer" title="${it.url}">${displayUrl(it.url)}</a>
+          <button class="icon-btn d-icon-btn" type="button" data-d="copy-url" title="Copiar o endereço" aria-label="Copiar o endereço">${glyph(GLYPHS.copy)}</button>`,
+        { nowrap: true },
+      )
+    : it.file
+      ? detailProp(GLYPHS.file, 'Arquivo', html`<span class="d-file">${it.file.name}${fileFacts.length ? html`<span class="faint"> · ${fileFacts.join(' · ')}</span>` : ''}<span class="d-note">Guardado só neste computador; vai junto no backup .zip.</span></span>`, { top: true })
+      : detailProp(GLYPHS.source, 'Fonte', html`<span class="muted">Sem fonte ainda (tópico para pesquisar)</span>`);
+
+  const links = outgoing.length || incoming.length
+    ? html`<div class="d-links">
+        ${outgoing.map((o) => html`<div class="d-link"><span class="d-link-icon" aria-hidden="true">${typeById(o.type).icon}</span><a class="grow ellipsis" href="#/item/${o.id}" title="${o.title}">${o.title}</a><button class="icon-btn d-icon-btn d-link-rm" type="button" data-unlink="${o.id}" title="Remover a ligação" aria-label="Remover a ligação com ${o.title}">${glyph(GLYPHS.remove)}</button></div>`)}
+        ${incoming.map((o) => html`<div class="d-link"><span class="d-link-icon" aria-hidden="true">${typeById(o.type).icon}</span><a class="grow ellipsis" href="#/item/${o.id}" title="${o.title}">${o.title}</a><span class="d-tag" title="Este estudo liga para cá">liga para cá</span></div>`)}
+      </div>`
+    : html`<p class="d-text muted">Ligue estudos relacionados para vê-los conectados no grafo (ou use [[ ]] nas notas).</p>`;
+
+  const projectList = html`
+    ${inProjects.length ? '' : html`<p class="d-text muted">Ainda não faz parte de nenhum projeto.</p>`}
+    ${inProjects.length || available.length
+      ? html`<div class="chips d-chips">
+          ${inProjects.map((p) => html`<a class="chip" href="#/projeto/${p.id}" title="${p.name}">${p.name}</a>`)}
+          ${available.length ? html`<select id="d-project" class="d-select d-add" aria-label="Adicionar a um projeto"><option value="">＋ Adicionar a um projeto…</option>${available.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select>` : ''}
+        </div>`
+      : ''}`;
+
   const review = it.review?.nextAt
-    ? html`<p class="small">Próxima revisão: <b>${formatDate(it.review.nextAt)}</b> (${relativeTime(it.review.nextAt)}) · etapa ${String(it.review.stage + 1)}</p>
-        <div class="row"><button class="btn btn-sm" type="button" data-d="reviewed">✓ Revisei agora</button><button class="btn btn-sm btn-ghost" type="button" data-d="cancel-review">Cancelar revisões</button></div>`
+    ? html`<p class="d-text">Próxima revisão: <b>${formatDate(it.review.nextAt)}</b> (${relativeTime(it.review.nextAt)}) · etapa ${String(it.review.stage + 1)}</p>
+        <div class="d-actions"><button class="btn btn-sm" type="button" data-d="reviewed">✓ Revisei agora</button><button class="btn btn-sm btn-ghost" type="button" data-d="cancel-review">Cancelar revisões</button></div>`
     : it.status === 'done'
-      ? html`<p class="small muted">Sem revisões agendadas.</p><button class="btn btn-sm" type="button" data-d="schedule-review">Agendar revisões</button>`
-      : html`<p class="small muted">Ao marcar como estudado, a revisão é agendada automaticamente.</p>`;
+      ? html`<p class="d-text muted">Sem revisões agendadas.</p><div class="d-actions"><button class="btn btn-sm" type="button" data-d="schedule-review">Agendar revisões</button></div>`
+      : html`<p class="d-text muted">Ao marcar como estudado, a revisão é agendada automaticamente.</p>`;
+
+  // A nota dada para outro objetivo fica apagada: ela não pesa na prioridade.
+  const stale = !!ai && ai.source !== 'roadmap' && aiScore(it, store.settings()) == null;
+  const priority = ai
+    ? html`<div class="d-meter${stale ? ' is-stale' : ''}" aria-hidden="true"><span style="width:${String(ai.score * 10)}%"></span></div>
+        ${ai.reason ? html`<p class="d-text">${ai.reason}</p>` : ''}
+        ${ai.source === 'roadmap'
+          ? html`<p class="d-note">Nota de importância do ${ai.goal}. Vale para qualquer objetivo até você usar o 🎯 Priorizar com IA.</p>`
+          : html`<p class="d-note">Dada ${relativeTime(ai.at)} para o objetivo: "${ai.goal}"${stale ? ' (diferente do objetivo atual, não pesa na prioridade)' : ''}.</p>`}`
+    : html`<p class="d-text muted">Sem nota ainda. ${store.settings().autoScore && store.settings().mainGoal.trim() ? 'Os conteúdos novos recebem a nota da IA sozinhos, logo depois de salvos; para os outros, ' : 'Para dar a nota, '}use 🎯 Priorizar com IA no painel ou na biblioteca.</p>`;
+
+  const facts = [
+    ['Salvo', `${formatDate(it.createdAt)} (${relativeTime(it.createdAt)})`],
+    ['Última abertura', it.openedAt ? relativeTime(it.openedAt) : '—'],
+    ['Estudado em', it.studiedAt ? formatDate(it.studiedAt) : '—'],
+    ['Tempo de foco', formatMinutes(it.timeSpentSec / 60) || '—'],
+    ['Conteúdo salvo', [it.hasArticle ? 'texto' : '', it.hasTranscript ? 'transcrição' : '', it.hasPdfText ? 'texto do PDF' : '', it.file ? 'arquivo' : ''].filter(Boolean).join(', ') || 'nenhum'],
+    ['Fonte', [it.source.author, it.source.siteName, it.source.domain].filter(Boolean).join(' · ') || '—', 'is-wide'],
+  ];
 
   ctx.side.innerHTML = String(html`
     <div class="details">
-      <div class="field"><label for="d-title">Título</label><textarea id="d-title" rows="2">${it.title}</textarea></div>
-      <div class="field">
-        <label>${it.file ? 'Arquivo' : 'Endereço'}</label>
-        ${it.url
-          ? html`<div class="row"><input type="text" readonly value="${it.url}" /><button class="btn btn-sm" type="button" data-d="copy-url" title="Copiar">📋</button></div>`
-          : it.file
-            ? html`<p class="small">📎 ${it.file.name} · ${formatBytes(it.file.size)}${it.file.pages ? ` · ${it.file.pages} páginas` : ''}${it.file.durationSec ? ` · ${formatClock(it.file.durationSec)}` : ''}<br /><span class="faint">Guardado só neste computador; vai junto no backup .zip.</span></p>`
-            : html`<p class="small muted">Sem fonte ainda (tópico para pesquisar).</p>`}
-      </div>
-      <div class="field-grid">
-        <div class="field"><label for="d-type">Tipo</label><select id="d-type">${TYPES.map((t) => html`<option value="${t.id}" ${t.id === it.type ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select></div>
-        <div class="field"><label for="d-minutes">Tempo estimado (min)</label><input type="number" id="d-minutes" min="1" value="${it.estimatedMinutes ? String(it.estimatedMinutes) : ''}" /></div>
-      </div>
-      <div class="field">
-        <label for="d-category">Categoria principal ${it.categorySource === 'auto' ? html`<span class="faint">(sugerida automaticamente)</span>` : ''}</label>
-        <div class="row">
-          <select id="d-category">${store.state.meta.categories.map((c) => html`<option value="${c.id}" ${c.id === it.category ? 'selected' : ''}>${c.icon} ${c.name}</option>`)}</select>
-          <button class="btn btn-sm" type="button" data-d="reclassify" title="Sugerir de novo a partir do conteúdo">🪄 Sugerir</button>
+      <div class="d-grid">
+        <div class="d-main">
+          <textarea id="d-title" class="d-title" rows="1" maxlength="500" aria-label="Título" placeholder="Sem título">${it.title}</textarea>
+          <div class="segmented d-status" id="d-status" role="group" aria-label="Status">${STATUSES.map((s) => html`<button type="button" data-status="${s.id}" class="${it.status === s.id ? 'is-on' : ''}" aria-pressed="${String(it.status === s.id)}">${s.icon} ${s.label}</button>`)}</div>
+          <div class="d-props">
+            ${source}
+            ${detailProp(GLYPHS.type, 'Tipo', html`<select id="d-type" class="d-select">${TYPES.map((t) => html`<option value="${t.id}" ${t.id === it.type ? 'selected' : ''}>${t.icon} ${t.label}</option>`)}</select>`, { forId: 'd-type' })}
+            ${detailProp(GLYPHS.time, 'Tempo estimado', html`<span class="d-num"><input type="number" id="d-minutes" min="1" placeholder="—" value="${it.estimatedMinutes ? String(it.estimatedMinutes) : ''}" /><span class="faint">min</span></span>`, { forId: 'd-minutes' })}
+            ${detailProp(
+              GLYPHS.category,
+              'Categoria',
+              html`<select id="d-category" class="d-select d-cat" style="--cat:${category.color}">${store.state.meta.categories.map((c) => html`<option value="${c.id}" ${c.id === it.category ? 'selected' : ''}>${c.icon} ${c.name}</option>`)}</select>
+                ${it.categorySource === 'auto' ? html`<span class="d-tag d-cat-tag" title="A Sinapse sugeriu esta categoria pelo conteúdo. Escolha outra para corrigir">sugerida</span>` : ''}
+                <button class="icon-btn d-icon-btn" type="button" data-d="reclassify" title="Sugerir de novo a partir do conteúdo" aria-label="Sugerir a categoria de novo">${glyph(GLYPHS.suggest)}</button>`,
+              { forId: 'd-category', nowrap: true },
+            )}
+            ${detailProp(GLYPHS.subs, 'Subcategorias', html`<div class="d-subs" id="d-subs"></div>`, { top: true })}
+            ${detailProp(GLYPHS.important, 'Importante', html`<input type="checkbox" class="switch" id="d-important" role="switch" ${it.important ? 'checked' : ''} />`, { forId: 'd-important' })}
+          </div>
+        </div>
+        <div class="d-cards">
+          ${detailCard(GLYPHS.links, 'Conexões', links, { count: outgoing.length + incoming.length, extra: cardAction('link', 'Ligar', 'Ligar a outro estudo') })}
+          ${detailCard(GLYPHS.projects, 'Projetos', projectList, { count: inProjects.length, extra: cardAction('new-project', 'Novo projeto', 'Criar um projeto com este estudo') })}
+          ${detailCard(GLYPHS.review, 'Revisão', review)}
+          ${detailCard(GLYPHS.priority, 'Prioridade da IA', priority, { extra: ai ? html`<span class="d-score"><b>${String(ai.score)}</b>/10</span>` : '' })}
+          ${detailCard(GLYPHS.info, 'Informações', html`<dl class="d-info">${facts.map(([term, value, cls = '']) => html`<div class="${cls}"><dt>${term}</dt><dd>${value}</dd></div>`)}</dl>`)}
+          <div class="d-danger"><button class="btn btn-sm btn-ghost btn-danger" type="button" data-d="delete">${glyph(GLYPHS.trash)}Excluir este estudo</button></div>
         </div>
       </div>
-      <div class="field"><label>Subcategorias</label><div id="d-subs"></div></div>
-      <div class="field">
-        <label>Status</label>
-        <div class="segmented" id="d-status">${STATUSES.map((s) => html`<button type="button" data-status="${s.id}" class="${it.status === s.id ? 'is-on' : ''}">${s.icon} ${s.label}</button>`)}</div>
-      </div>
-      <label class="check"><input type="checkbox" id="d-important" ${it.important ? 'checked' : ''} /> ★ Importante</label>
-
-      <h3 class="section-title">🔗 Conexões</h3>
-      ${outgoing.length || incoming.length
-        ? html`<div class="links-list">
-            ${outgoing.map((o) => html`<div class="link-row"><a class="grow ellipsis" href="#/item/${o.id}">${typeById(o.type).icon} ${o.title}</a><button class="icon-btn" type="button" data-unlink="${o.id}" title="Remover ligação">×</button></div>`)}
-            ${incoming.map((o) => html`<div class="link-row"><a class="grow ellipsis" href="#/item/${o.id}">${typeById(o.type).icon} ${o.title}</a><span class="small faint">liga para cá</span></div>`)}
-          </div>`
-        : html`<p class="small muted">Ligue estudos relacionados para vê-los conectados no grafo (ou use [[ ]] nas notas).</p>`}
-      <button class="btn btn-sm" type="button" data-d="link">＋ Ligar a outro estudo</button>
-
-      <h3 class="section-title">🚀 Projetos</h3>
-      ${inProjects.length ? html`<div class="chips">${inProjects.map((p) => html`<a class="chip" href="#/projeto/${p.id}">🚀 ${p.name}</a>`)}</div>` : html`<p class="small muted">Ainda não faz parte de nenhum projeto.</p>`}
-      <div class="row row-wrap">
-        ${available.length ? html`<select id="d-project"><option value="">Adicionar a um projeto…</option>${available.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select>` : ''}
-        <button class="btn btn-sm" type="button" data-d="new-project">＋ Criar projeto com este estudo</button>
-      </div>
-
-      <h3 class="section-title">🔁 Revisão</h3>
-      ${review}
-
-      <h3 class="section-title">🎯 Prioridade da IA</h3>
-      ${it.aiPriority
-        ? html`<p class="small"><b>${String(it.aiPriority.score)}/10</b>${it.aiPriority.reason ? ` · ${it.aiPriority.reason}` : ''}</p>
-            ${it.aiPriority.source === 'roadmap'
-              ? html`<p class="small faint">Nota de importância do ${it.aiPriority.goal}. Vale para qualquer objetivo até você usar o 🎯 Priorizar com IA.</p>`
-              : html`<p class="small faint">Dada ${relativeTime(it.aiPriority.at)} para o objetivo: "${it.aiPriority.goal}"${aiScore(it, store.settings()) == null ? ' (diferente do objetivo atual, não pesa na prioridade)' : ''}.</p>`}`
-        : html`<p class="small muted">Sem nota ainda. ${store.settings().autoScore && store.settings().mainGoal.trim() ? 'Os conteúdos novos recebem a nota da IA sozinhos, logo depois de salvos; para os outros, ' : 'Para dar a nota, '}use 🎯 Priorizar com IA no painel ou na biblioteca.</p>`}
-
-      <h3 class="section-title">ℹ Informações</h3>
-      <dl class="info">
-        <dt>Salvo</dt><dd>${formatDate(it.createdAt)} (${relativeTime(it.createdAt)})</dd>
-        <dt>Última abertura</dt><dd>${it.openedAt ? relativeTime(it.openedAt) : '—'}</dd>
-        <dt>Estudado em</dt><dd>${it.studiedAt ? formatDate(it.studiedAt) : '—'}</dd>
-        <dt>Tempo de foco</dt><dd>${formatMinutes(it.timeSpentSec / 60) || '—'}</dd>
-        <dt>Fonte</dt><dd>${[it.source.author, it.source.siteName, it.source.domain].filter(Boolean).join(' · ') || '—'}</dd>
-        <dt>Conteúdo salvo</dt><dd>${[it.hasArticle ? 'texto' : '', it.hasTranscript ? 'transcrição' : '', it.hasPdfText ? 'texto do PDF' : '', it.file ? 'arquivo' : ''].filter(Boolean).join(', ') || 'nenhum'}</dd>
-      </dl>
-      <div class="danger-zone"><button class="btn btn-sm btn-danger" type="button" data-d="delete">🗑 Excluir item definitivamente</button></div>
     </div>`);
   chipsEditor(ctx.side.querySelector('#d-subs'), {
     values: it.subcategories,
     suggestions: subSuggestions(it.category),
     onChange: (subs) => store.updateItem(ctx.id, { subcategories: subs }, 'details').then(() => renderHead(ctx)),
+  });
+  // O título é uma linha: Enter grava (o change do campo) em vez de quebrar a linha.
+  ctx.side.querySelector('#d-title').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.target.blur();
   });
 }
 
@@ -1058,6 +1162,8 @@ async function onDetailsChange(ctx, event) {
   } else if (el.id === 'd-category') {
     await store.setCategory(ctx.id, el.value, 'details');
     toast('Categoria atualizada. Novos conteúdos desta fonte vão sugerir essa categoria.', { type: 'ok' });
+    // A cor da pílula, a etiqueta "sugerida" e as sugestões de subcategoria seguem a categoria nova.
+    renderDetails(ctx);
   } else if (el.id === 'd-important') {
     await store.updateItem(ctx.id, { important: el.checked }, 'details');
   } else if (el.id === 'd-project' && el.value) {
@@ -1114,7 +1220,9 @@ async function onSideClick(ctx, event) {
     return;
   }
   const ed = t.closest('[data-ed]');
-  if (ed?.dataset.ed === 'tldr') await runTldr(ctx.id, ed.dataset.provider);
+  if (ed?.dataset.ed === 'tldr') await startTldr(ctx, ed.dataset.provider);
+  else if (ed?.dataset.ed === 'tldr-take') await takeTldrNow(ctx.id);
+  else if (ed?.dataset.ed === 'tldr-cancel') cancelTldr(ctx.id);
   else if (ed?.dataset.ed === 'copy-prompt') await copyTldrPrompt(ctx.id);
   const hlButton = t.closest('[data-hl-act]');
   if (hlButton) {
@@ -1156,6 +1264,7 @@ async function savePdfFromWeb(ctx) {
 
 async function onPaneClick(ctx, event) {
   const t = event.target;
+  if (zoomFigureOnClick(event, ctx.pane.querySelector('#reader-body'))) return;
   if (await onExtraPaneClick(ctx, event)) return;
   const modeSwitch = t.closest('[data-mode-switch]')?.dataset.modeSwitch;
   if (modeSwitch) {
@@ -1217,7 +1326,7 @@ async function onPaneClick(ctx, event) {
     }
   } else if (rd === 'paste') await pasteArticle(ctx);
   else if (rd === 'done') await changeStatusWithFeedback(ctx.id, 'done');
-  else if (rd === 'tldr') await runTldr(ctx.id);
+  else if (rd === 'tldr') await startTldr(ctx);
   else if (rd === 'notes') setSide(ctx, 'notes');
 
   const web = t.closest('[data-web]')?.dataset.web;
@@ -1304,7 +1413,10 @@ function onStoreChange(ctx, change) {
       if (ctx.sideTab === 'highlights') renderHighlights(ctx);
     }
     const editing = ctx.side.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName);
-    if (!QUIET_ORIGINS.has(change.origin) && change.origin !== 'highlight' && !editing) renderSide(ctx);
+    // O TL;DR que a IA mandou entra no Resumo IA mesmo com o cursor nele: senão, digitar ali gravaria o texto antigo.
+    const arrived = change.origin === 'summary-ai' && ctx.sideTab === 'summary';
+    if (arrived) ctx.editor?.save.cancel?.();
+    if (!QUIET_ORIGINS.has(change.origin) && change.origin !== 'highlight' && (!editing || arrived)) renderSide(ctx);
   }
   const textArrived = change.contents.includes(ctx.id) || (change.items.includes(ctx.id) && change.origin === 'pdftext');
   if (textArrived) {
@@ -1427,6 +1539,9 @@ export function render(view, route) {
 
   const unsubscribe = store.subscribe((change) => onStoreChange(ctx, change));
   const unfocus = onFocusChange(() => renderHead(ctx));
+  const offTldr = onTldrChange(() => refreshTldrJob(ctx));
+  // O navegador ao lado sabe qual estudo está aberto: sugere pesquisas sobre ele e salva páginas ligadas a ele.
+  const offDockContext = setDockContext(() => ({ title: ctx.item()?.title || '', itemId: id }));
 
   return () => {
     ctx.editor?.save.flush();
@@ -1441,5 +1556,7 @@ export function render(view, route) {
     setSelectionHandler(null);
     unsubscribe();
     unfocus();
+    offTldr();
+    offDockContext();
   };
 }
