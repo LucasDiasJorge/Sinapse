@@ -1,13 +1,21 @@
 import * as db from './lib/db.js';
 import { installNetworkRules } from './lib/net-rules.js';
-import { captureTab, buildFromLink, buildTopic, canCapture, enrichYouTubeItem, isEnrichableVideo, fetchLinkMetadata, linkMetadataPatch } from './lib/capture.js';
+import { captureTab, captureFrame, buildFromLink, buildTopic, canCapture, enrichYouTubeItem, isEnrichableVideo, fetchLinkMetadata, linkMetadataPatch } from './lib/capture.js';
 import { injectPrompt, providerOf, waitForAiAnswer } from './lib/ai.js';
 import { buildPriorityPrompt, priorityAnswerReader } from './lib/prompt.js';
 import { AUTO_SCORE_FAILED_KEY, AUTO_SCORE_PAUSE_MS, needsAutoScore } from './lib/insights.js';
 import { statusById, typeById } from './lib/taxonomy.js';
 import { normalizeUrl, normalizeText, uid, isLocalStudyFile } from './lib/util.js';
+import { initWake } from './listen/control.js';
+import { allDays, contributionsLogin, loadContributions } from './lib/contribution-cache.js';
+import { commitAnswer } from './lib/contributions.js';
+import { parseVoice } from './lib/tts.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
+const NOTE_URL = chrome.runtime.getURL('note/note.html');
+const NOTE_WINDOW = { width: 480, height: 440 };
+const NOTE_TITLE = 'Nova anotação · Sinapse';
+const HOST = 'com.lucasjorge.estudoteca';
 const AI_PENDING_PREFIX = 'ai:';
 const AI_PENDING_TTL_MS = 10 * 60 * 1000;
 const LOGIN_PATH = /\/(login|signin|sign-in|auth)\b/i;
@@ -16,11 +24,12 @@ const LOGIN_PATH = /\/(login|signin|sign-in|auth)\b/i;
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'save-page', title: 'Salvar página na Estudoteca', contexts: ['page'] });
-  chrome.contextMenus.create({ id: 'save-link', title: 'Salvar link na Estudoteca', contexts: ['link'] });
-  chrome.contextMenus.create({ id: 'save-selection', title: 'Salvar seleção como destaque na Estudoteca', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'save-page', title: 'Salvar página na Sinapse', contexts: ['page'] });
+  chrome.contextMenus.create({ id: 'save-link', title: 'Salvar link na Sinapse', contexts: ['link'] });
+  chrome.contextMenus.create({ id: 'save-selection', title: 'Salvar seleção como destaque na Sinapse', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'save-topic', title: 'Anotar "%s" como tópico para estudar', contexts: ['selection'] });
-  chrome.contextMenus.create({ id: 'open-app', title: 'Abrir a Estudoteca', contexts: ['action'] });
+  chrome.contextMenus.create({ id: 'open-app', title: 'Abrir a Sinapse', contexts: ['action'] });
+  chrome.contextMenus.create({ id: 'quick-note', title: 'Nova anotação por voz', contexts: ['action'] });
   await installNetworkRules();
   await db.getMeta();
   if (reason === 'install') await openApp('#/painel');
@@ -29,7 +38,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 chrome.runtime.onStartup.addListener(() => installNetworkRules());
 
 // O ícone da extensão abre o painel lateral (panel/), à direita, como o Gemini no Chrome; o atalho do ícone também.
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((e) => console.warn('Estudoteca: painel lateral', e));
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((e) => console.warn('Sinapse: painel lateral', e));
 
 // ---------- utilitários ----------
 
@@ -42,6 +51,31 @@ async function openApp(hash = '') {
     return tab;
   }
   return chrome.tabs.create({ url: APP_URL + hash });
+}
+
+/**
+ * Janela pequena de anotação por voz (note/), aberta pelo atalho global de qualquer programa ou pela frase de ativação.
+ * Se já estiver aberta, só volta para a frente. Fica no meio da última janela do Chrome usada, no terço de cima, como o
+ * Spotlight. text: o que foi dito logo depois da frase de ativação, o começo da anotação. raise: pede ao host local que
+ * traga a janela para a frente (aberta pela voz, sem tecla, o Windows não deixa o Chrome ativá-la sozinho).
+ */
+async function openQuickNote({ text = '', raise = false } = {}) {
+  const open = (await chrome.tabs.query({})).find((t) => t.url?.startsWith(NOTE_URL));
+  if (open) {
+    await chrome.windows.update(open.windowId, { state: 'normal', focused: true, drawAttention: true });
+    if (text) chrome.runtime.sendMessage({ type: 'note-append', text }).catch(() => {});
+  } else {
+    const anchor = await chrome.windows.getLastFocused().catch(() => null);
+    const placed =
+      anchor && ['normal', 'maximized'].includes(anchor.state) && Number.isFinite(anchor.left)
+        ? { left: Math.round(anchor.left + (anchor.width - NOTE_WINDOW.width) / 2), top: Math.round(anchor.top + Math.max(48, (anchor.height - NOTE_WINDOW.height) / 3)) }
+        : {};
+    const url = text ? `${NOTE_URL}#${new URLSearchParams({ text })}` : NOTE_URL;
+    const options = { url, type: 'popup', focused: true, ...NOTE_WINDOW };
+    // Posição fora da área visível (um monitor desconectado, por exemplo): o Chrome recusa, então abre onde ele escolher.
+    await chrome.windows.create({ ...options, ...placed }).catch(() => chrome.windows.create(options));
+  }
+  if (raise) chrome.runtime.sendNativeMessage(HOST, { id: 1, type: 'windowRaise', title: NOTE_TITLE }).catch(() => {});
 }
 
 async function flashBadge(tabId, text, color, clearAfterMs = 2500) {
@@ -90,8 +124,8 @@ async function persistCapture({ item, content, selection }) {
   if (selection) item.highlights = [{ id: uid('hl'), text: selection, source: 'article', createdAt: Date.now() }];
   const saved = await db.saveItem(item);
   if (content) await db.saveContent(saved.id, content);
-  if (isEnrichableVideo(saved)) enrich(saved.id).catch((e) => console.warn('Estudoteca: transcrição', e));
-  else if (saved.provisionalTitle) enrichLink(saved.id).catch((e) => console.warn('Estudoteca: metadados', e));
+  if (isEnrichableVideo(saved)) enrich(saved.id).catch((e) => console.warn('Sinapse: transcrição', e));
+  else if (saved.provisionalTitle) enrichLink(saved.id).catch((e) => console.warn('Sinapse: metadados', e));
   return { id: saved.id, duplicate: false, title: saved.title };
 }
 
@@ -128,7 +162,7 @@ async function closeTabsSafely(tabIds) {
     windows.get(t.windowId).push(t);
   }
   for (const [windowId, list] of windows) {
-    // Fechar todas as abas de uma janela fecharia a janela: abre a Estudoteca nela antes.
+    // Fechar todas as abas de uma janela fecharia a janela: abre a Sinapse nela antes.
     if (list.every((t) => closing.has(t.id))) await chrome.tabs.create({ windowId, url: `${APP_URL}#/biblioteca` });
   }
   await chrome.tabs.remove([...closing]);
@@ -168,13 +202,13 @@ async function saveTabs(tabIds, { closeTabs = false } = {}) {
       toClose.push(tab.id);
       if (isEnrichableVideo(saved)) toEnrich.push(saved.id);
     } catch (e) {
-      console.warn('Estudoteca: falha ao salvar aba', tab.url, e);
+      console.warn('Sinapse: falha ao salvar aba', tab.url, e);
       summary.failed++;
     }
   }
   if (closeTabs && toClose.length) {
     await closeTabsSafely(toClose);
-    notify('Estudoteca', `${summary.saved} aba(s) salva(s), ${summary.duplicates} já existia(m). As abas salvas foram fechadas.`);
+    notify('Sinapse', `${summary.saved} aba(s) salva(s), ${summary.duplicates} já existia(m). As abas salvas foram fechadas.`);
   }
   (async () => {
     for (const id of toEnrich) await enrich(id).catch(() => {});
@@ -199,7 +233,7 @@ async function quickSave(tab) {
     const result = await persistCapture({ item: captured.item, content: captured.content });
     await flashBadge(tab.id, result.duplicate ? '=' : '✓', result.duplicate ? '#64748b' : '#16a34a');
   } catch (e) {
-    console.warn('Estudoteca: salvamento rápido', e);
+    console.warn('Sinapse: salvamento rápido', e);
     await flashBadge(tab.id, '✕', '#b91c1c');
   }
 }
@@ -239,7 +273,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, func: injectPrompt, args: [pending.prompt, pending.autoSend] });
   } catch (e) {
-    console.warn('Estudoteca: não foi possível inserir o prompt', e);
+    console.warn('Sinapse: não foi possível inserir o prompt', e);
   }
 });
 
@@ -276,7 +310,7 @@ function scheduleAutoScore() {
     try {
       await autoScore();
     } catch (e) {
-      console.warn('Estudoteca: nota da IA ao adicionar', e);
+      console.warn('Sinapse: nota da IA ao adicionar', e);
     } finally {
       autoScoring = false;
       if (autoScoreAgain) {
@@ -314,9 +348,9 @@ async function autoScore() {
     await chrome.storage.session.remove(AUTO_SCORE_FAILED_KEY);
   } catch (e) {
     const why = String(e?.message || e).replace(/\.$/, '');
-    console.warn('Estudoteca: nota da IA ao adicionar', e);
+    console.warn('Sinapse: nota da IA ao adicionar', e);
     await chrome.storage.session.set({ [AUTO_SCORE_FAILED_KEY]: { at: Date.now(), error: why } });
-    notify('Estudoteca: nota da IA', `Não consegui a nota de ${items.length} conteúdo(s) novo(s): ${why}. Tento de novo nos próximos salvamentos; enquanto isso, use 🎯 Priorizar com IA.`);
+    notify('Sinapse: nota da IA', `Não consegui a nota de ${items.length} conteúdo(s) novo(s): ${why}. Tento de novo nos próximos salvamentos; enquanto isso, use 🎯 Priorizar com IA.`);
   } finally {
     if (tabId) chrome.tabs.remove(tabId).catch(() => {});
   }
@@ -374,23 +408,43 @@ function tabLoaded(tabId, accept, timeoutMs = 60_000) {
 
 // ---------- menus, atalhos e mensagens ----------
 
+/** Avisa a tela principal do que foi salvo por um menu clicado no navegador ao lado dela (o ✓ no ícone não aparece lá). */
+const tellApp = (tabId, message) => chrome.runtime.sendMessage({ type: 'saved-in-frame', tabId, ...message }).catch(() => {});
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  // Clique dentro do navegador ao lado da tela principal: vale o site aberto no quadro, não a página da Sinapse.
+  const inApp = !!tab?.url?.startsWith(APP_URL) && info.frameId > 0 && canCapture(info.frameUrl || '');
   try {
     if (info.menuItemId === 'open-app') {
       await openApp('#/painel');
       return;
     }
+    if (info.menuItemId === 'quick-note') {
+      await openQuickNote();
+      return;
+    }
     const meta = await db.getMeta();
     if (info.menuItemId === 'save-topic') {
-      const seenAt = tab && canCapture(tab.url) ? { title: tab.title || '', url: tab.url } : null;
+      const seenAt = inApp ? { title: '', url: info.frameUrl } : tab && canCapture(tab.url) ? { title: tab.title || '', url: tab.url } : null;
       const result = await saveTopic({ title: info.selectionText, seenAt });
       await flashBadge(tab?.id, result.duplicate ? '=' : '💡', result.duplicate ? '#64748b' : '#ca8a04');
+      if (inApp) tellApp(tab.id, { kind: 'topic', ...result });
       return;
     }
     if (info.menuItemId === 'save-link' && info.linkUrl) {
       if (!canCapture(info.linkUrl)) return;
       const result = await persistCapture({ item: buildFromLink(info.linkUrl, info.selectionText || info.linkUrl, meta) });
       await flashBadge(tab?.id, result.duplicate ? '=' : '✓', result.duplicate ? '#64748b' : '#16a34a');
+      if (tab?.url?.startsWith(APP_URL)) tellApp(tab.id, { kind: 'link', ...result });
+      return;
+    }
+    if (inApp && (info.menuItemId === 'save-page' || info.menuItemId === 'save-selection')) {
+      const frame = { tabId: tab.id, frameId: info.frameId, url: info.frameUrl, title: '' };
+      const selection = info.menuItemId === 'save-selection' ? String(info.selectionText || '').trim() : '';
+      const existing = await db.findItemByUrl(info.frameUrl);
+      if (existing && selection) await addHighlight(existing, selection);
+      const result = existing ? { id: existing.id, duplicate: true, title: existing.title } : await persistCapture({ ...(await captureFrame(frame, meta)), selection });
+      tellApp(tab.id, { kind: selection ? 'selection' : 'page', ...result });
       return;
     }
     if (info.menuItemId === 'save-page' && isLocalStudyFile(tab?.url)) {
@@ -414,18 +468,68 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       await flashBadge(tab.id, '✓', '#16a34a');
     }
   } catch (e) {
-    console.warn('Estudoteca: menu de contexto', e);
+    console.warn('Sinapse: menu de contexto', e);
     await flashBadge(tab?.id, '✕', '#b91c1c');
+    if (tab?.url?.startsWith(APP_URL)) tellApp(tab.id, { error: String(e?.message || e) });
   }
 });
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === 'open-app') await openApp('#/painel');
+  if (command === 'quick-note') await openQuickNote();
   if (command === 'quick-save') {
     const active = tab || (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
     await quickSave(active);
   }
 });
+
+// ---------- "fiz commit hoje?" ----------
+
+/**
+ * Fala o texto com a voz escolhida (lib/tts.js): a neural do Piper pelo host local, que responde quando o áudio acaba,
+ * ou a do Windows (chrome.tts). Sem o host ou sem a voz instalada, cai na do Windows. → { engine, fallback? }.
+ */
+async function speak(text, voice) {
+  const choice = parseVoice(voice);
+  chrome.tts?.stop();
+  let fallback;
+  if (choice.engine === 'piper') {
+    try {
+      const reply = await chrome.runtime.sendNativeMessage(HOST, { id: 1, type: 'ttsSpeak', voice: choice.id, text });
+      if (reply?.ok) return { engine: 'piper' };
+      fallback = reply?.error || 'O host local não falou.';
+    } catch (error) {
+      fallback = String(error?.message || error);
+    }
+  }
+  if (!chrome.tts) return { engine: 'none', fallback };
+  chrome.tts.speak(text, { lang: 'pt-BR', rate: 1.05, enqueue: false, ...(choice.name ? { voiceName: choice.name } : {}) });
+  return { engine: 'system', fallback };
+}
+
+/**
+ * Consulta as contribuições de hoje no GitHub (o ano atual, lido de novo na hora) e responde: a notificação sempre e,
+ * se ligado, em voz alta (com a voz escolhida). Do comando de voz ou da busca rápida da tela principal.
+ */
+async function answerCommitToday({ speak: speakAloud = true } = {}) {
+  const settings = (await db.getMeta()).settings;
+  const login = await contributionsLogin(settings);
+  let answer;
+  if (!login) {
+    answer = { done: false, error: true, title: 'Fiz commit hoje?', message: 'Informe o usuário do GitHub no quadro de contribuições do Painel (ou entre com o GitHub em Projetos).', speech: 'Não sei qual é o seu usuário do GitHub. Informe no painel da Sinapse.' };
+  } else {
+    try {
+      answer = commitAnswer(allDays(await loadContributions(login, { force: true })));
+    } catch (error) {
+      const reason = String(error?.message || error);
+      answer = { done: false, error: true, title: 'Fiz commit hoje?', message: `Não consegui consultar o GitHub: ${reason}`, speech: 'Não consegui consultar o GitHub agora.' };
+    }
+  }
+  notify(answer.title, answer.message);
+  // Sem esperar o áudio acabar: a notificação e a resposta à tela já vão.
+  if (speakAloud && settings.voiceCommitSpeak !== false) speak(answer.speech, settings.ttsVoice).catch(() => {});
+  return answer;
+}
 
 const handlers = {
   'save-capture': (msg) => persistCapture(msg),
@@ -436,7 +540,22 @@ const handlers = {
     await openApp(msg.hash || '');
     return { ok: true };
   },
+  'quick-note': async () => {
+    await openQuickNote();
+    return { ok: true };
+  },
   enrich: (msg) => enrich(msg.id),
+  'commit-check': (msg) => answerCommitToday({ speak: msg.speak !== false }),
+  // "Ouvir" nas Configurações: a voz escolhida, esperando o áudio acabar.
+  speak: (msg) => speak(String(msg.text || '').slice(0, 600), msg.voice),
+  // A escuta da frase de ativação (listen/control.js): configuração, estado, a frase ouvida, os comandos e recomeçar.
+  ...initWake({
+    urls: { app: APP_URL, note: NOTE_URL },
+    openNote: openQuickNote,
+    onCommand: async (command) => {
+      if (command === 'commit') await answerCommitToday();
+    },
+  }),
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Estudoteca",
+  "name": "Sinapse",
   "version": "1.2.0",
   "description": "Organize vídeos, cursos, artigos, PDFs de livros e tópicos de computação: categorias, grafo, notas, flashcards, Gemini Notebook e TL;DR com Claude ou ChatGPT.",
   "minimum_chrome_version": "130",
@@ -15,9 +15,17 @@
     "clipboardWrite",
     "notifications",
     "nativeMessaging",
-    "sidePanel"
+    "sidePanel",
+    "webNavigation",
+    "system.display",
+    "offscreen",
+    "idle",
+    "tts"
   ],
   "host_permissions": ["<all_urls>"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -26,7 +34,7 @@
     "default_path": "panel/panel.html"
   },
   "action": {
-    "default_title": "Estudoteca: salvar esta página",
+    "default_title": "Sinapse: salvar esta página",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -43,7 +51,7 @@
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+E" },
-      "description": "Abrir o painel lateral da Estudoteca"
+      "description": "Abrir o painel lateral da Sinapse"
     },
     "quick-save": {
       "suggested_key": { "default": "Alt+Shift+S" },
@@ -51,7 +59,12 @@
     },
     "open-app": {
       "suggested_key": { "default": "Alt+Shift+O" },
-      "description": "Abrir a tela principal da Estudoteca"
+      "description": "Abrir a tela principal da Sinapse"
+    },
+    "quick-note": {
+      "suggested_key": { "default": "Ctrl+Shift+9" },
+      "description": "Anotação por voz: abre a janela e começa a ouvir, mesmo com o Chrome em segundo plano",
+      "global": true
     }
   }
 }
