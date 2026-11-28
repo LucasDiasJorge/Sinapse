@@ -1,3 +1,4 @@
+import { AI_PROVIDERS } from './ai.js';
 import { formatClock, formatMinutes, clamp, truncate } from './util.js';
 
 export const DEFAULT_PROMPT_TEMPLATE = `Você é meu tutor de computação. Explique o conteúdo abaixo em português do Brasil, de forma ENXUTA e ESTRUTURADA, para eu estudar sem me cansar.
@@ -35,7 +36,7 @@ export function fitText(text, maxChars) {
   const head = Math.floor(maxChars * 0.75);
   const tail = maxChars - head;
   return {
-    text: `${value.slice(0, head)}\n\n[... trecho omitido pela Estudoteca para caber no limite de ${maxChars} caracteres ...]\n\n${value.slice(-tail)}`,
+    text: `${value.slice(0, head)}\n\n[... trecho omitido pela Sinapse para caber no limite de ${maxChars} caracteres ...]\n\n${value.slice(-tail)}`,
     truncated: true,
   };
 }
@@ -164,7 +165,7 @@ ${contentBlock(item, content, settings, pages)}`;
 
 export const pagesLabel = (from, to) => (from === to ? `p. ${from}` : `p. ${from}–${to}`);
 
-/** Resumo de leitura de um trecho do livro; a resposta vem num bloco markdown para a Estudoteca copiar sozinha. */
+/** Resumo de leitura de um trecho do livro; a resposta vem num bloco markdown para a Sinapse copiar sozinha. */
 export function buildReadingSummaryPrompt({ item, content, settings, pages: [from, to] }) {
   return `Faça um resumo de LEITURA das páginas ${from} a ${to} de "${item.title}", em português do Brasil, para eu estudar por ele: fiel ao texto, na ordem do livro e sem enrolação.
 
@@ -184,7 +185,7 @@ Os exemplos importantes do trecho, resumidos; código mínimo, se houver.
 Regras:
 - Use só o que está no texto; o que for seu, marque com "(inferência)".
 - Cite as páginas a partir das marcas [p. N] do texto.
-- Entregue o resumo inteiro dentro de UM ÚNICO bloco de código markdown, sem nada antes ou depois e sem artefatos ou documentos à parte: a Estudoteca copia o conteúdo desse bloco automaticamente.
+- Entregue o resumo inteiro dentro de UM ÚNICO bloco de código markdown, sem nada antes ou depois e sem artefatos ou documentos à parte: a Sinapse copia o conteúdo desse bloco automaticamente.
 - Dentro do resumo, use ~~~ (e não crases) para blocos de código, para não fechar o bloco markdown.
 
 ---
@@ -192,70 +193,6 @@ ${contentBlock(item, content, settings, [from, to])}`;
 }
 
 const MIN_SUMMARY_CHARS = 200;
-
-/**
- * Revisão de um repositório do GitHub. data: github.collectRepo; analysis: repo-analysis.analyzeRepo; outline: treeOutline.
- * A resposta vem num bloco markdown para a Estudoteca copiar sozinha (pickSummaryAnswer). O README vai por último: se o
- * prompt passar de maxChars, é ele que perde o final.
- */
-export function buildRepoAnalysisPrompt({ data, analysis, outline, maxChars }) {
-  const { repo } = data;
-  const date = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '?');
-  const checks = analysis.checks.map((c) => `- ${c.ok ? '✓' : '✗'} ${c.label}${c.detail ? ` (${c.detail})` : ''}`).join('\n');
-  const commits = data.commits.slice(0, 15).map((c) => `- ${date(c.at)} ${c.author ? `${c.author}: ` : ''}${c.message}`).join('\n') || '- (nenhum)';
-  let manifestBudget = Math.floor(maxChars * 0.2);
-  const manifests = data.manifests
-    .map((m) => {
-      const text = m.text.slice(0, Math.max(0, Math.min(2500, manifestBudget)));
-      manifestBudget -= text.length;
-      return text ? `### ${m.path}\n${text}` : '';
-    })
-    .filter(Boolean)
-    .join('\n\n');
-  const prompt = `Analise o meu repositório do GitHub como um revisor técnico sênior, em português do Brasil, com base nos dados abaixo (metadados, estrutura de arquivos, manifestos, commits e README). O que não der para confirmar só com esses dados, marque com "(suposição)".
-
-Formato:
-## Visão geral
-O que o projeto faz, para quem e em que estágio está.
-## Arquitetura e organização
-Camadas, módulos, padrões e como as pastas se organizam.
-## Pontos fortes
-## Riscos e problemas
-Segurança, manutenção, desempenho e dívida técnica, do mais grave ao menos grave.
-## Próximos passos
-Lista priorizada no formato "- [ ] passo", cada passo pequeno o bastante para uma sessão de trabalho.
-## No portfólio
-O que o projeto demonstra e o que estudar a seguir para evoluí-lo.
-
-Regras:
-- Entregue a análise inteira dentro de UM ÚNICO bloco de código markdown, sem nada antes ou depois e sem artefatos ou documentos à parte: a Estudoteca copia o conteúdo desse bloco automaticamente.
-- Dentro da análise, use ~~~ (e não crases) para blocos de código, para não fechar o bloco markdown.
-
----
-Repositório: ${repo.fullName} (${repo.private ? 'privado' : 'público'}${repo.archived ? ', arquivado' : ''}${repo.fork ? ', fork' : ''})
-Descrição: ${repo.description || '(sem descrição)'}
-Tópicos: ${repo.topics.join(', ') || '(nenhum)'}
-Licença: ${repo.license || '(nenhuma)'}
-Criado em ${date(repo.createdAt)} · último push em ${date(repo.pushedAt)} · ${repo.stars} estrela(s) · ${repo.forks} fork(s) · ${repo.openIssues} issue(s)/PR(s) abertos
-Linguagens: ${analysis.languages.map((l) => `${l.name} ${l.pct}%`).join(', ') || '(não detectadas)'}
-Stack detectada: ${analysis.stack.join(', ') || '(não detectada)'}
-
-Verificação automática (nota ${analysis.score}/10):
-${checks}
-
-Commits recentes:
-${commits}
-
-Estrutura de arquivos (${data.files.length} arquivo(s)${data.truncated ? ', lista truncada pelo GitHub' : ''}):
-${outline.join('\n')}
-
-Manifestos de dependências:
-${manifests || '(nenhum encontrado)'}
-
-README:
-${data.readme.trim() || '(sem README)'}`;
-  return prompt.length > maxChars ? `${prompt.slice(0, maxChars)}\n[… cortado para caber no limite do prompt]` : prompt;
-}
 
 /**
  * O resumo dentro da leitura da aba da IA (readAiAnswer): o maior bloco de código da última resposta.
@@ -267,6 +204,76 @@ export function pickSummaryAnswer({ answerBlocks = [], blocks = [], answer = '' 
   if (block.length >= MIN_SUMMARY_CHARS) return block;
   return answer.trim().length >= MIN_SUMMARY_CHARS ? answer.trim() : '';
 }
+
+// ---------- ✨ perguntar à IA sobre uma anotação ----------
+
+// Quantas respostas anteriores vão junto, para a IA continuar a conversa da anotação.
+export const NOTE_THREAD_REPLIES = 3;
+
+// A resposta é lida da página da IA, no navegador ao lado: precisa estar na própria conversa, não num painel à parte.
+export const DIRECT_ANSWER = 'Responda direto aqui na conversa, em Markdown, sem artefatos, documentos ou canvas à parte: a Sinapse copia a resposta da tela e a guarda.';
+
+/**
+ * A anotação (e as últimas respostas dela) para o Claude ou o ChatGPT. question: o que a pessoa quer saber (opcional).
+ * A resposta vem direto na conversa, e a Sinapse a lê em Markdown (pickNoteReply).
+ */
+export function buildNoteReplyPrompt({ note, categoryName = '', question = '', maxChars = 30000 }) {
+  const ask = String(question || '').trim();
+  const thread = note.replies.slice(-NOTE_THREAD_REPLIES);
+  // O que sobra das instruções vai para a anotação e para as respostas anteriores, meio a meio quando há respostas.
+  const budget = Math.max(1000, maxChars - 2500);
+  const noteText = fitText(note.text, thread.length ? Math.floor(budget / 2) : budget).text;
+  const replyChars = thread.length ? Math.floor(budget / 2 / thread.length) : 0;
+  const area = [categoryName, note.subcategories.join(', ')].filter(Boolean).join(' › ');
+  const previous = thread.map(
+    (reply, index) => `### Resposta ${index + 1} (${AI_PROVIDERS[reply.provider]?.name || 'IA'}${reply.question ? `; pergunta: ${oneLine(reply.question, 300)}` : ''})
+"""
+${fitText(reply.text, replyChars).text}
+"""`,
+  );
+  return `Você é meu tutor. Responda à minha anotação abaixo em português do Brasil, de forma enxuta e didática.
+
+${ask ? `O que eu quero saber: ${ask}` : 'Se ela for uma pergunta, responda. Se for uma ideia, um lembrete ou um rascunho de estudo, explique os conceitos envolvidos, corrija o que estiver errado e sugira os próximos passos.'}
+
+Regras:
+- Vá direto ao ponto: títulos curtos, bullets de até 1 linha e código mínimo quando ajudar.${note.source === 'voice' ? '\n- A anotação foi ditada: se uma palavra parecer erro de transcrição, considere o termo técnico mais provável e diga qual considerou.' : ''}${thread.length ? '\n- Continue a partir das respostas anteriores, sem repetir o que já foi dito.' : ''}
+- O que for inferência sua, marque com "(inferência)".
+- ${DIRECT_ANSWER}
+
+---
+Anotação (${note.source === 'voice' ? 'ditada' : 'digitada'}${area ? `; área: ${area}` : ''}):
+"""
+${noteText}
+"""${previous.length ? `\n\nRespostas anteriores a esta anotação, da mais antiga para a mais recente:\n\n${previous.join('\n\n')}` : ''}`;
+}
+
+/**
+ * A resposta na leitura da página da IA (readAiAnswer), em Markdown: a resposta inteira num bloco markdown vale pelo
+ * conteúdo dele; senão, a resposta convertida da tela (títulos, listas, código, tabelas). Sem a conversão (leitura
+ * antiga), vale o maior bloco quando ele é a maior parte da resposta, ou o texto todo. Sem a resposta marcada na página
+ * (o site mudou), vale o bloco de código da página. Enquanto a IA escreve, texto curto não conta: pode ser só o
+ * "Pensando…". '' = ainda não há resposta.
+ */
+export function pickNoteReply({ answerBlocks = [], blocks = [], answer = '', markdown = '', wrapped = '', busy = false } = {}) {
+  const text = answer.trim();
+  let reply = String(wrapped || '').trim() || String(markdown || '').trim();
+  if (!reply) {
+    const block = (text ? answerBlocks : blocks).map((b) => b.trim()).sort((a, b) => b.length - a.length)[0] || '';
+    reply = block && block.length >= text.length / 2 ? block : text;
+  }
+  return busy && reply.length < MIN_SUMMARY_CHARS ? '' : reply;
+}
+
+const MIN_TLDR_CHARS = 80;
+
+/** O TL;DR na leitura da página da IA: como na anotação, mas uma resposta curta demais ainda não é o TL;DR. */
+export function pickTldrAnswer(read = {}) {
+  const reply = pickNoteReply(read);
+  return reply.length >= MIN_TLDR_CHARS ? reply : '';
+}
+
+/** O prompt do TL;DR quando a Sinapse lê a resposta sozinha: o modelo escolhido, com o pedido de responder na conversa. */
+export const withDirectAnswer = (prompt) => `${String(prompt || '').trimEnd()}\n\n${DIRECT_ANSWER}`;
 
 /** Textos para colar no campo "personalizar" de cada recurso do Estúdio do Gemini Notebook (ou no chat). */
 export const NOTEBOOK_INSTRUCTIONS = {
@@ -318,7 +325,7 @@ ${studies}`;
 
 // ---------- priorização com IA ----------
 
-const oneLine = (value, max) => truncate(String(value || '').replace(/[\s|]+/g, ' ').trim(), max);
+export const oneLine = (value, max) => truncate(String(value || '').replace(/[\s|]+/g, ' ').trim(), max);
 
 /**
  * Lista os conteúdos com números curtos (1, 2, 3…) no lugar dos ids, para a resposta caber e não errar o id.
@@ -356,7 +363,7 @@ ${lines.join('\n')}`;
 }
 
 /** Objetos JSON completos dentro de um texto qualquer (ignora chaves dentro de strings). */
-function jsonObjects(text) {
+export function jsonObjects(text) {
   const out = [];
   for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
     let depth = 0;
