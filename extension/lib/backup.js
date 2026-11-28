@@ -6,22 +6,64 @@ import { normalizeUrl, uid } from './util.js';
 
 const DATA_ENTRY = 'estudoteca.json';
 const FILE_PREFIX = 'files/';
+// No backup geral: o que não está nos dados (estudoteca.json) e vale guardar. Um .zip comum não o tem.
+const EXTRA_ENTRY = 'sinapse-extra.json';
+// Do chrome.storage: as exclusões (para a sincronização não trazer de volta o que foi apagado) e a escuta da voz. Fora
+// ficam a sessão do GitHub (o token), os caches (contribuições, roadmap) e o estado da sincronização desta máquina.
+const EXTRA_STORAGE = ['tombstones', 'wake'];
+// Do localStorage: as preferências das telas (painéis, grafo, barra lateral, filtros); fora as deste monitor e janela.
+const EXTRA_LOCAL = /^estudoteca[.:]/;
+const LOCAL_SKIP = /wallpaper|accent|frame-/;
 export const MATERIALS_PACK = 'materials';
 
-/** Backup completo (.zip com PDFs, vídeos e áudios) ou só os dados (.json). */
-export async function exportBackup({ includeContent = true, includeFiles = true } = {}) {
+function collectExtra() {
+  const local = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (EXTRA_LOCAL.test(key) && !LOCAL_SKIP.test(key)) local[key] = localStorage.getItem(key);
+  }
+  return chrome.storage.local.get(EXTRA_STORAGE).then((storage) => ({ app: db.APP_ID, kind: 'extra', storage, local }));
+}
+
+/**
+ * Devolve ao computador o que veio no backup geral além dos dados. Substituindo, vale tudo do arquivo; mesclando, só o
+ * que ainda não existe aqui. → quantas preferências voltaram.
+ */
+async function applyExtra(extra, mode) {
+  if (extra?.app !== db.APP_ID || extra.kind !== 'extra') return 0;
+  const current = await chrome.storage.local.get(EXTRA_STORAGE);
+  const storage = {};
+  for (const key of EXTRA_STORAGE) if (extra.storage?.[key] != null && (mode === 'replace' || current[key] == null)) storage[key] = extra.storage[key];
+  if (Object.keys(storage).length) await chrome.storage.local.set(storage);
+  let restored = 0;
+  for (const [key, value] of Object.entries(extra.local || {})) {
+    if (!EXTRA_LOCAL.test(key) || LOCAL_SKIP.test(key) || typeof value !== 'string') continue;
+    if (mode !== 'replace' && localStorage.getItem(key) != null) continue;
+    localStorage.setItem(key, value);
+    restored++;
+  }
+  return restored;
+}
+
+/**
+ * Backup completo (.zip com PDFs, vídeos e áudios) ou só os dados (.json). full: o backup geral, com tudo (os textos,
+ * os arquivos e as preferências das telas).
+ */
+export async function exportBackup({ includeContent = true, includeFiles = true, full = false } = {}) {
+  if (full) [includeContent, includeFiles] = [true, true];
   const data = await db.exportData({ includeContent });
   if (!includeFiles) {
     return { blob: new Blob([JSON.stringify(data, null, includeContent ? 0 : 2)], { type: 'application/json' }), extension: 'json', files: 0, missing: 0, data };
   }
   const entries = [{ name: DATA_ENTRY, data: JSON.stringify(data) }];
+  if (full) entries.push({ name: EXTRA_ENTRY, data: JSON.stringify(await collectExtra()) });
   let missing = 0;
   for (const id of new Set(data.items.flatMap(fileIdsOfItem))) {
     const record = await getFile(id);
     if (record?.blob) entries.push({ name: FILE_PREFIX + id, data: record.blob });
     else missing++;
   }
-  return { blob: await createZip(entries), extension: 'zip', files: entries.length - 1, missing, data };
+  return { blob: await createZip(entries), extension: 'zip', files: entries.filter((e) => e.name.startsWith(FILE_PREFIX)).length, missing, data };
 }
 
 /** Lê um backup (.zip ou .json) e devolve os dados e, se houver, o acesso aos arquivos. */
@@ -29,7 +71,7 @@ export async function readBackup(file) {
   if (await isZip(file)) {
     const zip = await readZip(file);
     const entry = await zip.read(DATA_ENTRY);
-    if (!entry) throw new Error(`O ZIP não tem o ${DATA_ENTRY} da Estudoteca.`);
+    if (!entry) throw new Error(`O ZIP não tem o ${DATA_ENTRY} da Sinapse.`);
     let data;
     try {
       data = JSON.parse(await entry.text());
@@ -37,7 +79,14 @@ export async function readBackup(file) {
       throw new Error(`O ${DATA_ENTRY} dentro do ZIP está corrompido.`);
     }
     const fileCount = zip.names.filter((n) => n.startsWith(FILE_PREFIX)).length;
-    return { data, zip, fileCount };
+    let extra = null;
+    const extraEntry = zip.names.includes(EXTRA_ENTRY) ? await zip.read(EXTRA_ENTRY) : null;
+    try {
+      extra = extraEntry ? JSON.parse(await extraEntry.text()) : null;
+    } catch {
+      // Sem as preferências: os dados ainda voltam.
+    }
+    return { data, zip, fileCount, extra };
   }
   let data;
   try {
@@ -58,7 +107,7 @@ function fileMetadata(items) {
 }
 
 /** Importa os dados (mesclar ou substituir) e grava os arquivos do ZIP que ainda não existem nesta máquina. */
-export async function importBackup({ data, zip }, { mode = 'merge' } = {}) {
+export async function importBackup({ data, zip, extra = null }, { mode = 'merge' } = {}) {
   // Só arquivos que já existiam podem virar órfãos: um PDF adicionado enquanto a importação roda não é apagado.
   const before = await listFileIds();
   const summary = await db.importData(data, { mode });
@@ -79,6 +128,7 @@ export async function importBackup({ data, zip }, { mode = 'merge' } = {}) {
   summary.pruned = await pruneOrphanFiles(items, before);
   const present = new Set(await listFileIds());
   summary.missingFiles = items.flatMap(fileIdsOfItem).filter((id) => !present.has(id)).length;
+  summary.preferences = await applyExtra(extra, mode);
   return summary;
 }
 
