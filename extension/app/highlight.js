@@ -1,4 +1,6 @@
 // Destaques com a CSS Custom Highlight API: marca trechos sem alterar o HTML do artigo/transcrição.
+import { escapeHtml } from '../lib/util.js';
+
 const HIGHLIGHT = 'estudoteca-hl';
 const FOCUS = 'estudoteca-focus';
 const WHITESPACE = /\s/;
@@ -93,7 +95,10 @@ const hideBar = () => {
   if (el) el.hidden = true;
 };
 
-/** handler: { zoneFor(node) → 'article' | 'transcript' | null, onAction(action, text, zone) }. null desliga a barra. */
+/**
+ * handler: { zoneFor(node) → 'article' | 'transcript' | null, onAction(action, text, zone), extra?: [{ action, label,
+ * title }] } (botões a mais, antes do copiar). null desliga a barra.
+ */
 export function setSelectionHandler(next) {
   handler = next;
   hideBar();
@@ -118,6 +123,7 @@ function showBar() {
     <button type="button" data-sel="highlight" title="Guardar como destaque">🖍 Destacar</button>
     <button type="button" data-sel="note" title="Citar nas notas">📝 Para as notas</button>
     <button type="button" data-sel="ai" title="Pedir para a IA explicar este trecho">✨ Explicar</button>
+    ${(handler.extra || []).map((extra) => `<button type="button" data-sel="${escapeHtml(extra.action)}" title="${escapeHtml(extra.title || '')}">${escapeHtml(extra.label)}</button>`).join('')}
     <button type="button" data-sel="copy" title="Copiar">📋</button>`;
   el.hidden = false;
   const rect = range.getBoundingClientRect();
