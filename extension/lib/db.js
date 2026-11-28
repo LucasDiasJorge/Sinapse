@@ -1,8 +1,15 @@
 import { uid, normalizeUrl, hostOf, isHttpUrl, clamp, uniqueStrings } from './util.js';
 import { DEFAULT_CATEGORIES, STATUSES, TYPES, FALLBACK_CATEGORY } from './taxonomy.js';
 import { DEFAULT_PROMPT_TEMPLATE } from './prompt.js';
+import { DEFAULT_RATING_QUESTION, DEFAULT_RATING_TEMPLATE, mergeRatings, normalizeRating, upgradeRatingTemplate } from './rating.js';
+import { LEGACY_TASKS } from './repo-analysis.js';
+import { DEFAULT_COMMIT_PHRASE } from './wake.js';
+import { DEFAULT_TTS_VOICE, normalizeVoice } from './tts.js';
 import { deleteFiles, clearFiles, fileIdsOfItem } from './files.js';
 import { newerPriority } from './insights.js';
+import { normalizeNote } from './notes.js';
+
+export { normalizeNote };
 
 export const APP_ID = 'estudoteca';
 export const SCHEMA_VERSION = 1;
@@ -11,6 +18,7 @@ const META_KEY = 'meta';
 export const ITEM_PREFIX = 'item:';
 export const CONTENT_PREFIX = 'content:';
 export const PROJECT_PREFIX = 'project:';
+export const NOTE_PREFIX = 'note:';
 const TOMBSTONES_KEY = 'tombstones';
 
 const STATUS_IDS = new Set(STATUSES.map((s) => s.id));
@@ -104,8 +112,47 @@ export const DEFAULT_SETTINGS = Object.freeze({
   mainGoal: '',
   readerFontSize: 18,
   theme: 'dark',
+  // Fonte da interface: 'opendyslexic' ou 'system' (a normal do Windows).
+  font: 'opendyslexic',
+  // Fundo das janelas do app e da anotação: 'mica' (translúcido, com o papel de parede) ou 'solid'.
+  backdrop: 'mica',
+  // Abre a barra de estudo (a do desktop, no topo da tela) ao iniciar um foco.
+  barOnFocus: true,
+  // App maximizado: a barra de título do Chrome fica escondida (atrás da barra de estudo ou acima da borda da tela).
+  compactTitleBar: true,
+  // "Oi, Jorge" (listen/): a frase que abre a anotação por voz (outras separadas por ";"), a tolerância ao reconhecê-la
+  // ('exact', 'normal' ou 'loose'), o idioma dela, o som ao ouvir e quando ouvir ('chrome': sempre que o Chrome estiver
+  // aberto; 'app': só com a Sinapse aberta). Ligar ou desligar fica em cada computador (chrome.storage.local,
+  // listen/control.js).
+  wakePhrase: 'oi jorge',
+  wakeSensitivity: 'normal',
+  wakeLang: 'pt-BR',
+  wakeSound: true,
+  wakeScope: 'chrome',
+  // O comando de voz "fiz commit hoje?" (na mesma escuta da frase): ligado, as frases (separadas por ";") e se a
+  // resposta também é falada (sempre vem numa notificação).
+  voiceCommitEnabled: true,
+  voiceCommitPhrase: DEFAULT_COMMIT_PHRASE,
+  voiceCommitSpeak: true,
+  // A voz das respostas faladas (lib/tts.js): a neural Faber, no computador; sem ela instalada, a do Windows.
+  ttsVoice: DEFAULT_TTS_VOICE,
+  // A voz (anotação e "oi jorge") é reconhecida no computador, com o idioma baixado no Chrome; ligado, sem o idioma,
+  // ela vai para o serviço de voz do Google, pela internet.
+  voiceCloud: false,
   // Client ID do OAuth App do usuário (público; o token fica fora do meta, em lib/github.js).
   githubClientId: '',
+  // A cor de destaque do app (#rrggbb): vazia, segue a cor de destaque do Windows (lib/accent.js).
+  accentColor: '',
+  // 🟩 O quadro de contribuições do GitHub no Painel: o usuário (vazio = o da sessão do GitHub), o período (lib/
+  // contributions.js, BOARD_PERIODS) e a cor dos quadrados (vazio = a cor de destaque do app).
+  githubLogin: '',
+  githubBoardPeriod: '1a',
+  githubBoardColor: '',
+  // 📈 Avaliação técnica (lib/rating.js): a pergunta do painel em Projetos, o modelo do pedido à IA e os projetos
+  // (ids) que ela lê, escolhidos pela pessoa.
+  ratingQuestion: DEFAULT_RATING_QUESTION,
+  ratingTemplate: DEFAULT_RATING_TEMPLATE,
+  ratingProjects: [],
 });
 
 const storage = () => chrome.storage.local;
@@ -134,6 +181,13 @@ export function normalizeMeta(raw = {}) {
   if (!Array.isArray(meta.settings.reviewIntervals) || !meta.settings.reviewIntervals.length) {
     meta.settings.reviewIntervals = [...DEFAULT_SETTINGS.reviewIntervals];
   }
+  // O modelo padrão antigo do overall (a carta do FIFA) vira o novo; um modelo editado pela pessoa fica como está.
+  meta.settings.ratingTemplate = upgradeRatingTemplate(meta.settings.ratingTemplate);
+  meta.settings.ratingProjects = uniqueStrings(meta.settings.ratingProjects).slice(0, 200);
+  meta.settings.githubLogin = String(meta.settings.githubLogin || '').trim().replace(/^@/, '').slice(0, 39);
+  if (!/^#[0-9a-f]{6}$/i.test(meta.settings.githubBoardColor)) meta.settings.githubBoardColor = '';
+  meta.settings.ttsVoice = normalizeVoice(meta.settings.ttsVoice);
+  meta.settings.accentColor = /^#[0-9a-f]{6}$/i.test(meta.settings.accentColor) ? meta.settings.accentColor.toLowerCase() : '';
   const categories = Array.isArray(meta.categories) && meta.categories.length ? meta.categories : structuredClone(DEFAULT_CATEGORIES);
   meta.categories = categories.map(normalizeCategory);
   if (!meta.categories.some((c) => c.id === FALLBACK_CATEGORY)) {
@@ -141,6 +195,9 @@ export function normalizeMeta(raw = {}) {
   }
   meta.hints = meta.hints && typeof meta.hints === 'object' ? meta.hints : {};
   meta.studyLog = meta.studyLog && typeof meta.studyLog === 'object' ? meta.studyLog : {};
+  // 📈 As avaliações técnicas e os ids das excluídas (para elas não voltarem pela sincronização de outra máquina).
+  meta.ratingsDeleted = uniqueStrings(meta.ratingsDeleted).slice(-2000);
+  meta.ratings = mergeRatings((Array.isArray(meta.ratings) ? meta.ratings : []).map(normalizeRating).filter(Boolean), [], meta.ratingsDeleted);
   return meta;
 }
 
@@ -224,26 +281,100 @@ export function normalizeItem(raw = {}) {
 }
 
 const list = (value) => (Array.isArray(value) ? value : []);
+const score100 = (value) => (value == null || value === '' || !Number.isFinite(Number(value)) ? null : clamp(Math.round(Number(value)), 0, 100));
+const lineNumber = (value) => Math.max(0, Math.round(Number(value) || 0));
+const SEVERITIES = new Set(['alta', 'media', 'baixa']);
+const severity = (value) => {
+  const text = String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return SEVERITIES.has(text) ? text : 'media';
+};
+// As tarefas que a análise antiga criava sozinha, ainda não feitas, saem dos projetos (lib/repo-analysis.js).
+const LEGACY = new Set(LEGACY_TASKS.map((text) => text.toLowerCase()));
 
-/** Repositório do GitHub ligado ao projeto: análise automática (lib/repo-analysis.js) e, se pedida, a da IA. */
+/** Um achado da análise do código ou da revisão da IA: arquivo e linha, o problema e como resolver. */
+function normalizeFinding(raw) {
+  if (!raw || typeof raw !== 'object' || !String(raw.text || '').trim()) return null;
+  return {
+    id: String(raw.id || '').slice(0, 40),
+    dim: String(raw.dim || '').slice(0, 40),
+    severity: severity(raw.severity),
+    file: String(raw.file || '').slice(0, 400),
+    line: lineNumber(raw.line),
+    text: String(raw.text).trim().slice(0, 400),
+    fix: String(raw.fix || '').trim().slice(0, 400),
+  };
+}
+
+/**
+ * A análise automática do repositório. A versão 2 (lib/repo-analysis.js) mede o código; a antiga (sem version) só
+ * verificava a vitrine do repositório (README, licença, CI…): dela ficam só as linguagens, a stack e o resumo, e a
+ * tela pede para analisar de novo.
+ */
+function normalizeAnalysis(a) {
+  if (!a || typeof a !== 'object') return null;
+  const common = {
+    summary: String(a.summary || '').slice(0, 2000),
+    languages: list(a.languages).slice(0, 10).map((l) => ({ name: String(l.name || ''), pct: Number(l.pct) || 0 })),
+    stack: uniqueStrings(a.stack).slice(0, 40),
+    stats: Object.fromEntries(Object.entries(a.stats && typeof a.stats === 'object' ? a.stats : {}).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')),
+  };
+  if (Number(a.version) !== 2) return { version: 1, score: null, ...common };
+  return {
+    version: 2,
+    score: score100(a.score),
+    ...common,
+    ref: String(a.ref || '').slice(0, 200),
+    lowConfidence: !!a.lowConfidence,
+    dimensions: list(a.dimensions)
+      .slice(0, 12)
+      .map((d) => ({ id: String(d?.id || '').slice(0, 40), label: String(d?.label || '').slice(0, 80), score: score100(d?.score), detail: String(d?.detail || '').slice(0, 400) }))
+      .filter((d) => d.id),
+    metrics: Object.fromEntries(
+      Object.entries(a.metrics && typeof a.metrics === 'object' ? a.metrics : {})
+        .filter(([, v]) => typeof v === 'number' || (Array.isArray(v) && v.every((x) => typeof x === 'string')))
+        .map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 10) : v]),
+    ),
+    findings: list(a.findings).slice(0, 20).map(normalizeFinding).filter(Boolean),
+    hotspots: list(a.hotspots)
+      .slice(0, 4)
+      .map((h) => ({ file: String(h?.file || '').slice(0, 400), line: lineNumber(h?.line), end: lineNumber(h?.end), name: String(h?.name || '').slice(0, 120), why: String(h?.why || '').slice(0, 60) }))
+      .filter((h) => h.file),
+  };
+}
+
+/** A revisão da IA: o texto em Markdown e, se a resposta trouxe o bloco JSON, a nota, as dimensões e os achados. */
+function normalizeReview(ai) {
+  if (!ai || typeof ai !== 'object' || !String(ai.text || '').trim()) return null;
+  return {
+    text: String(ai.text).slice(0, 100000),
+    provider: String(ai.provider || ''),
+    at: Number(ai.at) || Date.now(),
+    score: score100(ai.score),
+    summary: String(ai.summary || '').slice(0, 1200),
+    dimensions: list(ai.dimensions)
+      .slice(0, 12)
+      .map((d) => ({ id: String(d?.id || '').slice(0, 40), label: String(d?.label || '').slice(0, 80), score: score100(d?.score), comment: String(d?.comment || '').slice(0, 400) }))
+      .filter((d) => d.id && d.score != null),
+    findings: list(ai.findings).slice(0, 20).map(normalizeFinding).filter(Boolean),
+  };
+}
+
+/** Repositório do GitHub ligado ao projeto: a análise automática do código, a revisão da IA e a evolução da nota. */
 function normalizeRepo(raw) {
   if (!raw || typeof raw !== 'object' || !/^[\w.-]+\/[\w.-]+$/.test(String(raw.fullName || ''))) return null;
-  const a = raw.analysis && typeof raw.analysis === 'object' ? raw.analysis : null;
-  const ai = raw.ai && typeof raw.ai === 'object' && String(raw.ai.text || '').trim() ? raw.ai : null;
   return {
     fullName: String(raw.fullName),
     private: !!raw.private,
     analyzedAt: Number(raw.analyzedAt) || 0,
-    analysis: a && {
-      score: clamp(Number(a.score) || 0, 0, 10),
-      summary: String(a.summary || '').slice(0, 2000),
-      languages: list(a.languages).slice(0, 10).map((l) => ({ name: String(l.name || ''), pct: Number(l.pct) || 0 })),
-      stack: uniqueStrings(a.stack).slice(0, 40),
-      checks: list(a.checks).slice(0, 30).map((c) => ({ id: String(c.id || ''), label: String(c.label || ''), ok: !!c.ok, detail: String(c.detail || '').slice(0, 300) })),
-      improvements: list(a.improvements).slice(0, 30).map((i) => ({ id: String(i.id || ''), text: String(i.text || '').slice(0, 300), detail: String(i.detail || '').slice(0, 300) })),
-      stats: Object.fromEntries(Object.entries(a.stats && typeof a.stats === 'object' ? a.stats : {}).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')),
-    },
-    ai: ai && { text: String(ai.text).slice(0, 100000), provider: String(ai.provider || ''), at: Number(ai.at) || Date.now() },
+    analysis: normalizeAnalysis(raw.analysis),
+    ai: normalizeReview(raw.ai),
+    history: list(raw.history)
+      .map((h) => ({ at: Number(h?.at) || 0, score: score100(h?.score) }))
+      .filter((h) => h.at && h.score != null)
+      .slice(-30),
   };
 }
 
@@ -259,7 +390,8 @@ export function normalizeProject(raw = {}) {
     itemIds: uniqueStrings(raw.itemIds),
     tasks: (Array.isArray(raw.tasks) ? raw.tasks : [])
       .filter((t) => t && String(t.text || '').trim())
-      .map((t) => ({ id: String(t.id || uid('tsk')), text: String(t.text).trim().slice(0, 500), done: !!t.done })),
+      .map((t) => ({ id: String(t.id || uid('tsk')), text: String(t.text).trim().slice(0, 500), done: !!t.done }))
+      .filter((t) => t.done || !LEGACY.has(t.text.toLowerCase())),
     notes: String(raw.notes || ''),
     createdAt: Number(raw.createdAt) || Date.now(),
     updatedAt: Number(raw.updatedAt) || Date.now(),
@@ -315,10 +447,11 @@ export async function rememberHint(key, categoryId) {
 
 export const listItems = () => listByPrefix(ITEM_PREFIX, normalizeItem);
 export const listProjects = () => listByPrefix(PROJECT_PREFIX, normalizeProject);
+export const listNotes = () => listByPrefix(NOTE_PREFIX, normalizeNote);
 
 export async function loadAll() {
-  const [meta, items, projects] = await Promise.all([getMeta(), listItems(), listProjects()]);
-  return { meta, items, projects };
+  const [meta, items, projects, notes] = await Promise.all([getMeta(), listItems(), listProjects(), listNotes()]);
+  return { meta, items, projects, notes };
 }
 
 export async function getItem(id) {
@@ -357,7 +490,7 @@ export async function deleteItems(ids) {
   const before = await listItems();
   const fileIds = before.filter((it) => idSet.has(it.id)).flatMap(fileIdsOfItem);
   await storage().remove([...idSet].flatMap((id) => [ITEM_PREFIX + id, CONTENT_PREFIX + id]));
-  if (fileIds.length) await deleteFiles(fileIds).catch((e) => console.warn('Estudoteca: arquivos não removidos', e));
+  if (fileIds.length) await deleteFiles(fileIds).catch((e) => console.warn('Sinapse: arquivos não removidos', e));
   await rememberDeleted('items', [...idSet]);
   const [items, projects] = await Promise.all([listItems(), listProjects()]);
   const writes = {};
@@ -397,13 +530,31 @@ export async function deleteProject(id) {
   await rememberDeleted('projects', [id]);
 }
 
+/** Grava a anotação como está (o chamador define updatedAt). */
+export async function putNote(note) {
+  const normalized = normalizeNote(note);
+  await storage().set({ [NOTE_PREFIX + normalized.id]: normalized });
+  return normalized;
+}
+
+export async function getNote(id) {
+  const key = NOTE_PREFIX + id;
+  const { [key]: raw } = await storage().get(key);
+  return raw ? normalizeNote(raw) : null;
+}
+
+export async function deleteNote(id) {
+  await storage().remove(NOTE_PREFIX + id);
+  await rememberDeleted('notes', [id]);
+}
+
 /**
- * Exclusões lembradas: { items: { id: quando }, projects: { id: quando } }. A sincronização com o workspace
+ * Exclusões lembradas: { items: { id: quando }, projects: {…}, notes: {…} }. A sincronização com o workspace
  * grava cada uma como lápide na pasta, para a exclusão chegar às outras máquinas em vez de o item voltar.
  */
 export async function getTombstones() {
   const { [TOMBSTONES_KEY]: raw } = await storage().get(TOMBSTONES_KEY);
-  return { items: { ...(raw?.items || {}) }, projects: { ...(raw?.projects || {}) } };
+  return { items: { ...(raw?.items || {}) }, projects: { ...(raw?.projects || {}) }, notes: { ...(raw?.notes || {}) } };
 }
 
 export const saveTombstones = (tombstones) => storage().set({ [TOMBSTONES_KEY]: tombstones });
@@ -417,7 +568,7 @@ async function rememberDeleted(kind, ids) {
 /** Apaga tudo: chrome.storage e os arquivos (PDFs, vídeos, áudios) do IndexedDB. */
 export async function clearAll() {
   await storage().clear();
-  await clearFiles().catch((e) => console.warn('Estudoteca: arquivos não removidos', e));
+  await clearFiles().catch((e) => console.warn('Sinapse: arquivos não removidos', e));
 }
 
 export async function bytesInUse() {
@@ -427,14 +578,15 @@ export async function bytesInUse() {
 // ---------- exportação e importação ----------
 
 export async function exportData({ includeContent = true } = {}) {
-  const { meta, items, projects } = await loadAll();
+  const { meta, items, projects, notes } = await loadAll();
   const data = {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog },
+    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog, ratings: meta.ratings, ratingsDeleted: meta.ratingsDeleted },
     items,
     projects,
+    notes,
   };
   if (includeContent && items.length) {
     const raw = await storage().get(items.map((it) => CONTENT_PREFIX + it.id));
@@ -446,12 +598,13 @@ export async function exportData({ includeContent = true } = {}) {
 
 export function inspectImport(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('O arquivo não contém um objeto JSON.');
-  if (data.app !== APP_ID) throw new Error('Este JSON não foi exportado pela Estudoteca.');
+  if (data.app !== APP_ID) throw new Error('Este JSON não foi exportado pela Sinapse.');
   if (!Array.isArray(data.items)) throw new Error('O arquivo não tem a lista de itens.');
-  if ((Number(data.schemaVersion) || 1) > SCHEMA_VERSION) throw new Error('O arquivo veio de uma versão mais nova da Estudoteca. Atualize a extensão antes de importar.');
+  if ((Number(data.schemaVersion) || 1) > SCHEMA_VERSION) throw new Error('O arquivo veio de uma versão mais nova da Sinapse. Atualize a extensão antes de importar.');
   return {
     items: data.items.length,
     projects: Array.isArray(data.projects) ? data.projects.length : 0,
+    notes: Array.isArray(data.notes) ? data.notes.length : 0,
     contents: data.contents && typeof data.contents === 'object' ? Object.keys(data.contents).length : 0,
     exportedAt: data.exportedAt || '',
   };
@@ -566,6 +719,9 @@ function mergeMeta(local, incoming = {}) {
   for (const [day, seconds] of Object.entries(incoming.studyLog || {})) {
     meta.studyLog[day] = Math.max(Number(meta.studyLog[day]) || 0, Number(seconds) || 0);
   }
+  meta.ratingsDeleted = uniqueStrings([...meta.ratingsDeleted, ...(Array.isArray(incoming.ratingsDeleted) ? incoming.ratingsDeleted : [])]);
+  const incomingRatings = (Array.isArray(incoming.ratings) ? incoming.ratings : []).map(normalizeRating).filter(Boolean);
+  meta.ratings = mergeRatings(meta.ratings, incomingRatings, meta.ratingsDeleted);
   return meta;
 }
 
@@ -577,28 +733,35 @@ export async function importData(data, { mode = 'merge' } = {}) {
   inspectImport(data);
   const incomingItems = data.items.map(normalizeItem);
   const incomingProjects = (Array.isArray(data.projects) ? data.projects : []).map(normalizeProject);
+  const incomingNotes = (Array.isArray(data.notes) ? data.notes : []).map(normalizeNote);
   const contents = data.contents && typeof data.contents === 'object' ? data.contents : {};
-  const summary = { mode, added: 0, updated: 0, unchanged: 0, projectsAdded: 0, projectsUpdated: 0, contents: 0, files: 0 };
+  const summary = { mode, added: 0, updated: 0, unchanged: 0, projectsAdded: 0, projectsUpdated: 0, notesAdded: 0, notesUpdated: 0, contents: 0, files: 0 };
 
   if (mode === 'replace') {
     const writes = { [META_KEY]: normalizeMeta({ ...(data.meta || {}), createdAt: Date.now() }) };
     for (const it of incomingItems) writes[ITEM_PREFIX + it.id] = it;
     for (const p of incomingProjects) writes[PROJECT_PREFIX + p.id] = p;
+    for (const n of incomingNotes) writes[NOTE_PREFIX + n.id] = n;
     for (const [id, c] of Object.entries(contents)) {
       if (writes[ITEM_PREFIX + id] && c && typeof c === 'object') {
         writes[CONTENT_PREFIX + id] = c;
         summary.contents++;
       }
     }
-    // Só o chrome.storage: arquivos ainda usados pelos itens importados ficam; os órfãos saem em pruneOrphanFiles.
-    await storage().clear();
+    // Só o chrome.storage: arquivos ainda usados pelos itens importados ficam; os órfãos saem em pruneOrphanFiles. Grava
+    // antes de tirar o resto (não clear() e depois set()): sem a meta, mesmo por um instante, quem a lê cria uma padrão
+    // e grava por cima das configurações importadas.
+    const before = Object.keys(await storage().get(null));
     await storage().set(writes);
+    const stale = before.filter((key) => !(key in writes));
+    if (stale.length) await storage().remove(stale);
     summary.added = incomingItems.length;
     summary.projectsAdded = incomingProjects.length;
+    summary.notesAdded = incomingNotes.length;
     return summary;
   }
 
-  const { meta, items, projects } = await loadAll();
+  const { meta, items, projects, notes } = await loadAll();
   const original = new Map(items.map((it) => [it.id, it]));
   const byId = new Map(original);
   const byUrl = new Map(items.filter((it) => it.canonicalUrl).map((it) => [it.canonicalUrl, it]));
@@ -690,6 +853,20 @@ export async function importData(data, { mode = 'merge' } = {}) {
     if (merged) {
       writes[PROJECT_PREFIX + local.id] = merged;
       summary.projectsUpdated++;
+    }
+  }
+
+  // Anotação: vale a versão editada por último. Juntar os dois textos repetiria a anotação a cada correção da
+  // transcrição que chegasse de outra máquina.
+  const notesById = new Map(notes.map((n) => [n.id, n]));
+  for (const incoming of incomingNotes) {
+    const local = notesById.get(incoming.id);
+    if (!local) {
+      writes[NOTE_PREFIX + incoming.id] = incoming;
+      summary.notesAdded++;
+    } else if (incoming.updatedAt > local.updatedAt) {
+      writes[NOTE_PREFIX + local.id] = normalizeNote({ ...incoming, createdAt: Math.min(local.createdAt, incoming.createdAt) });
+      summary.notesUpdated++;
     }
   }
 
