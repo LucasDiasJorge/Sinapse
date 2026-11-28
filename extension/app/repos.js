@@ -1,20 +1,27 @@
-// Importação e análise de repositórios do GitHub como projetos da Estudoteca.
+// Repositórios do GitHub como projetos da Sinapse: a análise automática do código (lib/repo-analysis.js), a revisão do
+// código pela IA no navegador ao lado (lib/code-review.js) e os achados que viram tarefas quando a pessoa quer. A
+// avaliação técnica (rating-ai.js) usa daqui o preparo dos projetos escolhidos: analisar os que faltam e buscar os
+// trechos de código que a IA lê.
 import * as store from './store.js';
 import { toast, promptDialog } from './ui.js';
-import { getAuth, clearAuth, collectRepo, parseRepoUrl, GitHubAuthError } from '../lib/github.js';
-import { analyzeRepo, repoKeywords, treeOutline, CHECK_FIXES } from '../lib/repo-analysis.js';
-import { buildRepoAnalysisPrompt, pickSummaryAnswer } from '../lib/prompt.js';
+import { getAuth, clearAuth, collectRepo, fetchBlobs, parseRepoUrl, GitHubAuthError } from '../lib/github.js';
+import { ANALYSIS_VERSION, analyzeRepo, repoKeywords } from '../lib/repo-analysis.js';
+import { codeExcerpt } from '../lib/code-analysis.js';
+import { buildCodeReviewPrompt, parseReviewAnswer, pickReviewAnswer } from '../lib/code-review.js';
 import { classify } from '../lib/classifier.js';
 import { createProject } from '../lib/db.js';
+import { providerOf } from '../lib/ai.js';
 import { uid, uniqueStrings } from '../lib/util.js';
-import { openAi, closeAiTab } from './actions.js';
-import { waitForAiAnswer } from '../lib/ai.js';
+import { aiJob, askInBrowser, canTakeAnswer, cancelAiJob, jobStatusText, takeAnswerNow } from './ai-browser.js';
 
 const MAX_LINKED_STUDIES = 12;
+const MAX_HISTORY = 30;
 const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
-export const repoOfProject = (project) => project.repo?.fullName || parseRepoUrl(project.repoUrl);
+export const repoOfProject = (project) => project?.repo?.fullName || parseRepoUrl(project?.repoUrl);
 export const projectOfRepo = (fullName) => store.allProjects().find((p) => same(repoOfProject(p), fullName)) || null;
+/** O projeto tem a análise do código (a versão atual), não só a verificação antiga do repositório. */
+export const hasCodeAnalysis = (project) => project?.repo?.analysis?.version === ANALYSIS_VERSION;
 
 /** Token da sessão; se o GitHub recusar (401), a sessão é apagada para a tela pedir login de novo. */
 async function withToken(run) {
@@ -26,20 +33,6 @@ async function withToken(run) {
     if (e instanceof GitHubAuthError) await clearAuth();
     throw e;
   }
-}
-
-/** Cria tarefas para as checagens que falharam e marca como feitas as que agora passam. */
-function syncTasks(tasks, analysis) {
-  const next = tasks.map((t) => ({ ...t }));
-  const find = (text) => next.find((t) => t.text.toLowerCase() === text.toLowerCase());
-  for (const check of analysis.checks) {
-    const text = CHECK_FIXES[check.id];
-    if (!text) continue;
-    const task = find(text);
-    if (check.ok && task) task.done = true;
-    else if (!check.ok && !task) next.push({ id: uid('tsk'), text, done: false });
-  }
-  return next;
 }
 
 /** Estudos da biblioteca que compartilham subcategorias com a stack do repositório (os que mais combinam primeiro). */
@@ -61,10 +54,26 @@ function relatedStudies(data, analysis) {
     .map((x) => x.id);
 }
 
+/** A nota do código na evolução do repositório: uma por dia (a última análise do dia vale). */
+function withHistory(history = [], score, at) {
+  if (score == null) return history;
+  const last = history.at(-1);
+  const sameDay = last && new Date(last.at).toDateString() === new Date(at).toDateString();
+  return [...(sameDay ? history.slice(0, -1) : history), { at, score }].slice(-MAX_HISTORY);
+}
+
 async function saveAnalysis(data, analysis, projectId) {
   const existing = (projectId && store.getProject(projectId)) || projectOfRepo(data.repo.fullName);
   const related = relatedStudies(data, analysis);
-  const repo = (current) => ({ fullName: data.repo.fullName, private: data.repo.private, analyzedAt: Date.now(), analysis, ai: current?.repo?.ai || null });
+  const at = Date.now();
+  const repo = (current) => ({
+    fullName: data.repo.fullName,
+    private: data.repo.private,
+    analyzedAt: at,
+    analysis,
+    ai: current?.repo?.ai || null,
+    history: withHistory(current?.repo?.history, analysis.score, at),
+  });
   if (!existing) {
     return store.saveProject(
       createProject({
@@ -74,7 +83,6 @@ async function saveAnalysis(data, analysis, projectId) {
         repoUrl: data.repo.htmlUrl,
         repo: repo(null),
         itemIds: related,
-        tasks: syncTasks([], analysis),
       }),
       'repo-analysis',
     );
@@ -86,13 +94,12 @@ async function saveAnalysis(data, analysis, projectId) {
       repoUrl: current.repoUrl || data.repo.htmlUrl,
       description: current.description || data.repo.description,
       itemIds: uniqueStrings([...current.itemIds, ...related]),
-      tasks: syncTasks(current.tasks, analysis),
     }),
     'repo-analysis',
   );
 }
 
-/** Coleta, analisa e grava no projeto do repositório (cria o projeto se ainda não existir). */
+/** Coleta, analisa o código e grava no projeto do repositório (cria o projeto se ainda não existir). */
 export const importRepo = (fullName, { projectId = null } = {}) =>
   withToken(async (token) => {
     const data = await collectRepo(token, fullName);
@@ -106,57 +113,149 @@ export async function analyzeProjectRepo(projectId) {
   return importRepo(fullName, { projectId });
 }
 
-async function saveAiAnalysis(projectId, text, provider) {
-  await store.updateProject(projectId, (current) => ({ repo: { ...current.repo, ai: { text: text.trim(), provider, at: Date.now() } } }), 'repo-ai');
+/** "＋ Tarefa": o achado (da análise ou da revisão da IA) vira uma tarefa do projeto. false se ela já existia. */
+export async function addFindingTask(projectId, finding) {
+  const fix = String(finding.fix || finding.text || '').trim();
+  if (!fix) return false;
+  const where = finding.file ? finding.file + (finding.line ? ':' + finding.line : '') : '';
+  const text = (where && !fix.includes(finding.file) ? fix + ' (' + where + ')' : fix).slice(0, 500);
+  let added = false;
+  await store.updateProject(
+    projectId,
+    (current) => {
+      if (current.tasks.some((t) => same(t.text, text))) return {};
+      added = true;
+      return { tasks: [...current.tasks, { id: uid('tsk'), text, done: false }] };
+    },
+    'repo-task',
+  );
+  return added;
 }
 
-async function pasteAiAnalysis(projectId) {
-  const text = await promptDialog({ title: '📋 Colar a análise da IA', label: 'Cole a análise inteira (o bloco markdown da resposta)', multiline: true, okLabel: 'Salvar no projeto' });
-  if (text?.trim()) {
-    await saveAiAnalysis(projectId, text, 'colada');
-    toast('Análise da IA salva no projeto.', { type: 'ok' });
+// ---------- 🧪 revisão do código com IA ----------
+
+const reviewKey = (projectId) => 'repo:' + projectId;
+
+/** A revisão em andamento no navegador ao lado, ou null: { provider, name, text (a etapa), canTake }. */
+export function repoReviewJob(projectId) {
+  const job = aiJob(reviewKey(projectId));
+  return job ? { provider: job.providerId, name: job.name, text: jobStatusText(job), canTake: canTakeAnswer(job) } : null;
+}
+
+/** Para de esperar a revisão (a conversa continua no navegador ao lado). */
+export const cancelRepoReview = (projectId) => cancelAiJob(reviewKey(projectId));
+
+/** "✓ Usar a resposta": o que a IA já escreveu na tela vira a revisão agora. */
+export const takeRepoReviewNow = (projectId) => takeAnswerNow(reviewKey(projectId));
+
+async function saveReview(projectId, text, provider) {
+  const parsed = parseReviewAnswer(text) || {};
+  const review = { text: text.trim(), provider, at: Date.now(), score: parsed.score ?? null, summary: parsed.summary || '', dimensions: parsed.dimensions || [], findings: parsed.findings || [] };
+  await store.updateProject(projectId, (current) => ({ repo: { ...current.repo, ai: review } }), 'repo-ai');
+  return review;
+}
+
+const reviewToast = (review, name) =>
+  toast(review.score != null ? '🧪 Revisão do ' + name + ': código ' + review.score + '/100, salva no projeto.' : '🧪 Revisão do ' + name + ' salva no projeto.', { type: 'ok' });
+
+/** A revisão copiada à mão (de preferência com o bloco JSON). Com uma revisão em andamento, ela para de esperar. */
+export async function pasteRepoReview(projectId) {
+  const pending = aiJob(reviewKey(projectId));
+  const text = await promptDialog({ title: '📋 Colar a revisão da IA', label: 'Cole a resposta inteira, com o bloco JSON da nota', multiline: true, okLabel: 'Salvar no projeto' });
+  if (!text?.trim()) return null;
+  if (pending?.answered) {
+    toast('A revisão do ' + pending.name + ' já tinha chegado sozinha: ela está no projeto.');
+    return null;
   }
+  if (pending) cancelRepoReview(projectId);
+  const review = await saveReview(projectId, text, pending?.providerId || 'colada');
+  reviewToast(review, pending?.name || 'texto colado');
+  return review;
 }
 
-/** ✨ Aprofundar com IA: dados frescos do repositório → prompt → resposta lida na aba da IA → salva no projeto. */
+/**
+ * ✨ Revisar o código com IA: lê o repositório de novo, analisa, monta o pedido com os trechos de código e pergunta ao
+ * Claude ou ao ChatGPT no navegador ao lado; a resposta (nota, dimensões, achados e a revisão) fica no projeto.
+ */
 export async function runRepoAiAnalysis(projectId, providerId) {
   const fullName = repoOfProject(store.getProject(projectId));
   if (!fullName) throw new Error('Este projeto não tem repositório do GitHub.');
-  const working = toast(`Lendo ${fullName} no GitHub…`, { timeout: 0 });
+  const provider = providerOf(providerId || store.settings().aiProvider);
+  const working = toast('Lendo o código de ' + fullName + ' no GitHub…', { timeout: 0 });
   let prompt;
   try {
     prompt = await withToken(async (token) => {
       const data = await collectRepo(token, fullName);
       const analysis = analyzeRepo(data);
       await saveAnalysis(data, analysis, projectId);
-      return buildRepoAnalysisPrompt({ data, analysis, outline: treeOutline(data.files), maxChars: store.settings().maxPromptChars });
+      return buildCodeReviewPrompt({ data, analysis, maxChars: store.settings().maxPromptChars });
     });
   } finally {
     working.remove();
   }
-  const job = { cancelled: false };
-  const paste = () => {
-    job.cancelled = true;
-    pasteAiAnalysis(projectId);
-  };
-  let waiting = null;
   try {
-    const provider = await openAi(prompt, providerId);
-    waiting = toast(`🔎 ${fullName} enviado ao ${provider.name}. A análise volta sozinha para o projeto (a aba fecha ao terminar).`, {
-      timeout: 0,
-      action: { label: '📋 Colar a resposta', onClick: paste },
-    });
-    const text = await waitForAiAnswer(provider.tabId, (read) => {
-      const answer = pickSummaryAnswer(read);
-      return answer ? { value: answer, key: answer } : null;
-    }, job);
-    if (text == null || job.cancelled) return;
-    await saveAiAnalysis(projectId, text, provider.name);
-    await closeAiTab(provider.tabId);
-    toast(`✨ Análise do ${provider.name} salva no projeto.`, { type: 'ok' });
+    const text = await askInBrowser({ key: reviewKey(projectId), providerId: provider.id, prompt, pick: pickReviewAnswer, label: '🧪 Revisão de ' + fullName, question: fullName });
+    if (text == null) return null;
+    const review = await saveReview(projectId, text, provider.id);
+    reviewToast(review, provider.name);
+    return review;
   } catch (e) {
-    if (!job.cancelled) toast(`${e.message} Copie a análise da IA e cole aqui.`, { type: 'error', timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
-  } finally {
-    waiting?.remove();
+    toast(e.message + ' Se a revisão estiver no navegador ao lado, copie-a e cole aqui.', {
+      type: 'error',
+      timeout: 0,
+      action: { label: '📋 Colar a resposta', onClick: () => pasteRepoReview(projectId) },
+    });
+    return null;
   }
+}
+
+// ---------- preparo da avaliação técnica ----------
+
+/**
+ * Analisa o código dos projetos escolhidos que ainda não têm a análise atual, um por vez. job.cancelled para no meio;
+ * onProgress(feitos, total, nome). Devolve os que falharam: [{ name, error }]. Sem login no GitHub, não faz nada.
+ */
+export async function analyzeMissing(projectIds, { job = {}, onProgress = () => {} } = {}) {
+  const pending = projectIds.map((id) => store.getProject(id)).filter((p) => p && repoOfProject(p) && !hasCodeAnalysis(p));
+  const failed = [];
+  if (!pending.length || !(await getAuth())) return failed;
+  for (const [index, project] of pending.entries()) {
+    if (job.cancelled) break;
+    onProgress(index, pending.length, project.name);
+    try {
+      await analyzeProjectRepo(project.id);
+    } catch (e) {
+      failed.push({ name: project.name, error: e.message });
+      if (e instanceof GitHubAuthError) break;
+    }
+  }
+  return failed;
+}
+
+/**
+ * Os trechos de código que a análise apontou (hotspots), para a IA ler na avaliação: projectId → [{ file, line, name,
+ * why, code }]. Melhor esforço: sem login ou com erro no GitHub, o projeto fica sem trechos.
+ */
+export async function fetchProjectExcerpts(projectIds, { job = {}, perProject = 2, maxChars = 1600 } = {}) {
+  const out = new Map();
+  if (!(await getAuth().catch(() => null))) return out;
+  for (const id of projectIds) {
+    if (job.cancelled) break;
+    const project = store.getProject(id);
+    const analysis = project?.repo?.analysis;
+    const spots = hasCodeAnalysis(project) ? analysis.hotspots.slice(0, perProject) : [];
+    if (!spots.length) continue;
+    try {
+      const blobs = await withToken((token) => fetchBlobs(token, project.repo.fullName, analysis.ref || 'HEAD', [...new Set(spots.map((s) => s.file))]));
+      const byPath = new Map(blobs.map((b) => [b.path, b.text]));
+      const excerpts = spots
+        .filter((s) => byPath.has(s.file))
+        .map((s) => ({ file: s.file, line: s.line, name: s.name, why: s.why, code: codeExcerpt(byPath.get(s.file), s.line, s.end, { maxChars }) }))
+        .filter((e) => e.code.trim());
+      if (excerpts.length) out.set(id, excerpts);
+    } catch (e) {
+      if (e instanceof GitHubAuthError) break;
+    }
+  }
+  return out;
 }

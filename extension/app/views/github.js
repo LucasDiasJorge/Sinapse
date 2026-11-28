@@ -5,7 +5,7 @@ import { getAuth, saveAuth, clearAuth, startDeviceLogin, waitForDeviceToken, get
 import { importRepo, projectOfRepo } from '../repos.js';
 import { relativeTime, normalizeText } from '../../lib/util.js';
 
-const PRIVACY = 'O token fica só neste navegador, fora dos backups. A Estudoteca só lê os repositórios; o GitHub exige o escopo "repo" para ler os privados.';
+const PRIVACY = 'O token fica só neste navegador, fora dos backups. A Sinapse só lê os repositórios; o GitHub exige o escopo "repo" para ler os privados.';
 
 export function render(view) {
   const state = { auth: null, repos: null, error: '', filter: '', showAll: false, selected: new Set(), login: null, importing: false, progress: [] };
@@ -22,10 +22,10 @@ export function render(view) {
 
   const setupHtml = () => html`
     <section class="panel gh-setup">
-      <h2>1. Crie o acesso da Estudoteca no seu GitHub (uma vez)</h2>
+      <h2>1. Crie o acesso da Sinapse no seu GitHub (uma vez)</h2>
       <ol class="gh-steps">
         <li>Abra <a href="${OAUTH_APP_URL}" target="_blank" rel="noopener noreferrer">New OAuth App</a> no GitHub.</li>
-        <li><b>Application name:</b> Estudoteca · <b>Homepage URL</b> e <b>Authorization callback URL:</b> <code>https://github.com</code> (o login por código não usa a callback).</li>
+        <li><b>Application name:</b> Sinapse · <b>Homepage URL</b> e <b>Authorization callback URL:</b> <code>https://github.com</code> (o login por código não usa a callback).</li>
         <li>Clique em <b>Register application</b>.</li>
         <li>Na página do app, marque <b>Enable Device Flow</b> e clique em <b>Update application</b>.</li>
         <li>Copie o <b>Client ID</b> e cole abaixo. Não precisa gerar <i>client secret</i>.</li>
@@ -77,7 +77,7 @@ export function render(view) {
             <span class="small faint">${[r.language, r.stars ? `★ ${r.stars}` : '', r.pushedAt ? `push ${relativeTime(r.pushedAt)}` : ''].filter(Boolean).join(' · ')}</span>
           </span>
         </label>
-        ${project ? html`<a class="chip" href="#/projeto/${project.id}" title="Já importado: abrir o projeto">🚀 importado${score != null ? ` · ${score}/10` : ''}</a>` : ''}
+        ${project ? html`<a class="chip" href="#/projeto/${project.id}" title="Já importado: abrir o projeto">🚀 importado${score != null ? ` · 🧪 ${score}` : ''}</a>` : ''}
       </div>`;
   };
 
@@ -205,8 +205,8 @@ export function render(view) {
       try {
         const project = await importRepo(entry.fullName);
         const analysis = project.repo.analysis;
-        const open = project.tasks.filter((t) => !t.done).length;
-        Object.assign(entry, { status: 'ok', projectId: project.id, message: `nota ${analysis.score}/10 · ${analysis.improvements.length} ponto(s) a melhorar · ${open} tarefa(s) aberta(s) · ${project.itemIds.length} estudo(s) vinculado(s)` });
+        const code = analysis.score != null ? `código ${analysis.score}/100` : 'código pequeno demais para dar nota';
+        Object.assign(entry, { status: 'ok', projectId: project.id, message: `${code} · ${analysis.findings.length} achado(s) · ${project.itemIds.length} estudo(s) vinculado(s)` });
       } catch (e) {
         Object.assign(entry, { status: 'error', message: e.message });
         if (e instanceof GitHubAuthError) {
@@ -245,7 +245,7 @@ export function render(view) {
       await clearAuth();
       state.auth = null;
       state.repos = null;
-      toast('Sessão encerrada. Para revogar o acesso no GitHub, remova a Estudoteca em Settings → Applications.', {
+      toast('Sessão encerrada. Para revogar o acesso no GitHub, remova a Sinapse em Settings → Applications.', {
         timeout: 10000,
         action: { label: 'Abrir', onClick: () => chrome.tabs.create({ url: AUTHORIZED_APPS_URL }) },
       });
