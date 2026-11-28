@@ -1,4 +1,4 @@
-// Painel lateral da Estudoteca (chrome.sidePanel), à direita, como o Gemini no Chrome. Acompanha a aba ativa da
+// Painel lateral da Sinapse (chrome.sidePanel), à direita, como o Gemini no Chrome. Acompanha a aba ativa da
 // janela e mostra o que dá para fazer com ela: salvar com área e subcategorias, ver e mudar o que já está na
 // biblioteca (com a 🎯 nota da IA chegando ao vivo), TL;DR com IA, salvar as abas da janela e anotar tópicos.
 // Aberto numa aba comum (ex.: nos testes), acompanha a última aba usada da janela.
@@ -10,7 +10,8 @@ import { fetchTranscript, preferredLangs } from '../lib/youtube.js';
 import { hintKeyForItem } from '../lib/classifier.js';
 import { AUTO_SCORE_FAILED_KEY, AUTO_SCORE_PAUSE_MS, aiScore, needsAutoScore, withStatus } from '../lib/insights.js';
 import { providerOf } from '../lib/ai.js';
-import { html, $, applyTheme, copyText, sendMessage, installImageFallback } from '../lib/dom.js';
+import { html, $, applyAppearance, applyTheme, copyText, sendMessage, installImageFallback } from '../lib/dom.js';
+import { watchAccent } from '../lib/accent.js';
 import {
   debounce,
   fileNameOf,
@@ -75,7 +76,7 @@ function setMain(content) {
   main.classList.toggle('pn-enter', state.animate);
   state.animate = false;
   main.innerHTML = String(html`${flashBox()}${content}<div class="pn-tools" id="pn-tools"></div>`);
-  refreshTools().catch((e) => console.warn('Estudoteca: ferramentas do painel', e));
+  refreshTools().catch((e) => console.warn('Sinapse: ferramentas do painel', e));
 }
 
 function showError(error) {
@@ -216,10 +217,10 @@ function renderUnsupported() {
   setMain(html`
     <section class="pn-card pn-empty">
       <div class="pn-empty-icon" aria-hidden="true">${local ? '📄' : '🔒'}</div>
-      <h2>${local ? 'Este arquivo não entra na Estudoteca' : 'Esta página não pode ser salva'}</h2>
-      <p>${local ? 'Do computador, a Estudoteca guarda PDFs, vídeos e áudios.' : 'Páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões.'}</p>
+      <h2>${local ? 'Este arquivo não entra na Sinapse' : 'Esta página não pode ser salva'}</h2>
+      <p>${local ? 'Do computador, a Sinapse guarda PDFs, vídeos e áudios.' : 'Páginas internas do Chrome e da Chrome Web Store não podem ser lidas por extensões.'}</p>
       <p class="small">Abra um artigo, vídeo, curso, documentação ou PDF: o painel acompanha a aba e mostra como salvá-la.</p>
-      <button class="pn-secondary" id="go-app" type="button">📚 Abrir a Estudoteca</button>
+      <button class="pn-secondary" id="go-app" type="button">📚 Abrir a Sinapse</button>
     </section>`);
   $('#go-app').addEventListener('click', () => openApp('#/painel'));
 }
@@ -228,7 +229,7 @@ function renderAppTab() {
   setMain(html`
     <section class="pn-card pn-empty">
       <div class="pn-empty-icon" aria-hidden="true">📚</div>
-      <h2>Você está na Estudoteca</h2>
+      <h2>Você está na Sinapse</h2>
       <p>Abra um artigo, vídeo, curso, documentação ou PDF em outra aba: o painel acompanha a aba e mostra como salvá-la.</p>
     </section>`);
 }
@@ -262,14 +263,14 @@ async function renderLocalFile() {
     ${pageCard({ url, icon, type: { icon, label: isPdf ? 'PDF do computador' : 'Arquivo do computador' }, title: html`<div class="pn-title">${realTitle(state.tab) || name}</div>` })}
     ${allowed
       ? html`
-        <p class="pn-hint">A Estudoteca guarda uma cópia para você ler, destacar e anotar na tela principal${isPdf ? ', gerar TL;DR e flashcards do texto inteiro e mandar ao Gemini Notebook' : ''}.</p>
+        <p class="pn-hint">A Sinapse guarda uma cópia para você ler, destacar e anotar na tela principal${isPdf ? ', gerar TL;DR e flashcards do texto inteiro e mandar ao Gemini Notebook' : ''}.</p>
         <div class="pn-row">${starToggle('file-important', false)}</div>
-        <div class="pn-actions"><button class="pn-primary" id="file-save" type="button">📥 Salvar e abrir na Estudoteca</button></div>`
+        <div class="pn-actions"><button class="pn-primary" id="file-save" type="button">📥 Salvar e abrir na Sinapse</button></div>`
       : html`
         <div class="pn-flash">Para salvar arquivos do computador por aqui, o Chrome precisa de uma permissão: nos <b>detalhes</b> da extensão, ligue <b>Permitir acesso aos URLs de arquivo</b> e volte a esta aba.</div>
         <div class="pn-actions">
           <button class="pn-primary" id="file-details" type="button">Abrir os detalhes da extensão</button>
-          <button class="pn-secondary" id="file-pick" type="button" title="Copia o caminho do arquivo para colar na janela de escolher arquivo">Escolher o arquivo na Estudoteca</button>
+          <button class="pn-secondary" id="file-pick" type="button" title="Copia o caminho do arquivo para colar na janela de escolher arquivo">Escolher o arquivo na Sinapse</button>
         </div>`}`);
   bindToggle('#file-important');
   $('#file-save')?.addEventListener('click', () => openApp(importHash(url, isPressed('#file-important'))));
@@ -284,10 +285,10 @@ function renderWebPdf() {
   const url = state.tab.url;
   setMain(html`
     ${pageCard({ url, icon: '📕', type: { icon: '📕', label: 'PDF da web' }, title: html`<div class="pn-title">${realTitle(state.tab) || fileNameOf(url) || url}</div>` })}
-    <p class="pn-hint">Com o arquivo, a Estudoteca lê offline, destaca por página, gera TL;DR e flashcards do texto inteiro e manda ao Gemini Notebook.</p>
+    <p class="pn-hint">Com o arquivo, a Sinapse lê offline, destaca por página, gera TL;DR e flashcards do texto inteiro e manda ao Gemini Notebook.</p>
     <div class="pn-row">${starToggle('file-important', false)}</div>
     <div class="pn-actions">
-      <button class="pn-primary" id="file-save" type="button">📥 Salvar e abrir na Estudoteca</button>
+      <button class="pn-primary" id="file-save" type="button">📥 Salvar e abrir na Sinapse</button>
       <button class="pn-secondary" id="pdf-link" type="button">Salvar só o link</button>
     </div>`);
   bindToggle('#file-important');
@@ -315,7 +316,7 @@ function scoreBox(it) {
   const ai = it.aiPriority;
   if (ai) {
     const current = aiScore(it, settings) != null;
-    const origin = ai.source === 'roadmap' ? `Importância no ${ai.goal}` : current ? 'Prioridade da IA para o seu objetivo' : 'Dada para outro objetivo: priorize de novo na Estudoteca';
+    const origin = ai.source === 'roadmap' ? `Importância no ${ai.goal}` : current ? 'Prioridade da IA para o seu objetivo' : 'Dada para outro objetivo: priorize de novo na Sinapse';
     return html`
       <div class="pn-score${current ? '' : ' is-stale'}" id="pn-score">
         <span class="pn-score-num" title="Nota de 0 a 10">${String(ai.score)}</span>
@@ -325,7 +326,7 @@ function scoreBox(it) {
   if (!settings.autoScore || !settings.mainGoal.trim() || !needsAutoScore(it)) return '';
   const failure = state.scoreFailure;
   if (failure && Date.now() - failure.at < AUTO_SCORE_PAUSE_MS) {
-    return html`<div class="pn-score is-off" id="pn-score"><span class="pn-score-icon" aria-hidden="true">🎯</span><div class="grow small muted">A nota da IA pausou: ${failure.error}. Use o 🎯 Priorizar com IA na Estudoteca.</div></div>`;
+    return html`<div class="pn-score is-off" id="pn-score"><span class="pn-score-icon" aria-hidden="true">🎯</span><div class="grow small muted">A nota da IA pausou: ${failure.error}. Use o 🎯 Priorizar com IA na Sinapse.</div></div>`;
   }
   return html`
     <div class="pn-score is-pending" id="pn-score">
@@ -358,7 +359,7 @@ function renderExisting() {
       <div class="pn-row">${starToggle('ex-important', it.important)}</div>
     </section>
     <div class="pn-actions">
-      <button class="pn-primary" id="ex-open" type="button">📖 Abrir na Estudoteca</button>
+      <button class="pn-primary" id="ex-open" type="button">📖 Abrir na Sinapse</button>
       ${!it.file && (pdfUrlOf(it.url) || looksLikePdf(state.tab.url))
         ? html`<button class="pn-secondary" id="ex-pdf" type="button" title="Guarda uma cópia do PDF: leitura offline, texto inteiro para TL;DR e flashcards e envio ao Gemini Notebook">📥 Guardar o arquivo do PDF</button>`
         : ''}
@@ -408,7 +409,7 @@ function renderForm() {
   const cat = categoryOf(item.category);
   const settings = state.meta.settings;
   setMain(html`
-    ${state.extraction.error ? html`<div class="pn-flash error">Não consegui ler o conteúdo desta página. Vou salvar o link e o título; o texto pode ser carregado depois na Estudoteca.</div>` : ''}
+    ${state.extraction.error ? html`<div class="pn-flash error">Não consegui ler o conteúdo desta página. Vou salvar o link e o título; o texto pode ser carregado depois na Sinapse.</div>` : ''}
     ${pageCard({
       url: item.url,
       thumbnail: item.thumbnail,
@@ -613,7 +614,7 @@ function recentList(items) {
         const type = typeById(it.type);
         const ai = it.aiPriority;
         return html`
-          <button class="pn-recent-item" type="button" data-open="${it.id}" title="Abrir na Estudoteca">
+          <button class="pn-recent-item" type="button" data-open="${it.id}" title="Abrir na Sinapse">
             <span class="pn-recent-icon">${isHttpUrl(it.url) ? html`<img src="${faviconUrl(it.url, 32)}" alt="" />` : type.icon}</span>
             <span class="pn-recent-text"><b>${it.title}</b><span>${type.icon} ${type.label} · ${relativeTime(it.createdAt)}</span></span>
             ${ai ? html`<span class="badge badge-ai${aiScore(it, settings) != null ? '' : ' is-stale'}" title="Nota de 0 a 10">🎯 ${String(ai.score)}</span>` : ''}
@@ -700,7 +701,7 @@ function watch() {
     if (area !== 'local') return;
     if (changes.meta?.newValue) {
       state.meta = db.normalizeMeta(changes.meta.newValue);
-      applyTheme(state.meta.settings.theme);
+      applyAppearance(state.meta.settings);
     }
     let items = false;
     for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
@@ -728,8 +729,9 @@ function watch() {
 async function init() {
   installImageFallback();
   state.meta = await db.getMeta();
-  applyTheme(state.meta.settings.theme);
+  applyAppearance(state.meta.settings);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme(state.meta.settings.theme));
+  watchAccent();
   state.windowId = (await chrome.windows.getCurrent()).id;
   state.selfTabId = (await chrome.tabs.getCurrent())?.id ?? null;
   state.scoreFailure = (await chrome.storage.session.get(AUTO_SCORE_FAILED_KEY))[AUTO_SCORE_FAILED_KEY] ?? null;
