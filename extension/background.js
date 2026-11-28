@@ -12,6 +12,8 @@ import { commitAnswer } from './lib/contributions.js';
 import { parseVoice } from './lib/tts.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
+// A dúvida do "❓ Não entendi" esperando a tela principal (app/doubt.js).
+const PENDING_DOUBT_KEY = 'pending-doubt';
 const NOTE_URL = chrome.runtime.getURL('note/note.html');
 const NOTE_WINDOW = { width: 480, height: 440 };
 const NOTE_TITLE = 'Nova anotação · Sinapse';
@@ -28,6 +30,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   chrome.contextMenus.create({ id: 'save-link', title: 'Salvar link na Sinapse', contexts: ['link'] });
   chrome.contextMenus.create({ id: 'save-selection', title: 'Salvar seleção como destaque na Sinapse', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'save-topic', title: 'Anotar "%s" como tópico para estudar', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'explain-selection', title: '❓ Não entendi: explicar com a IA', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'open-app', title: 'Abrir a Sinapse', contexts: ['action'] });
   chrome.contextMenus.create({ id: 'quick-note', title: 'Nova anotação por voz', contexts: ['action'] });
   await installNetworkRules();
@@ -426,6 +429,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       await openQuickNote();
       return;
     }
+    if (info.menuItemId === 'explain-selection') {
+      await explainSelection(info, tab);
+      return;
+    }
     const meta = await db.getMeta();
     if (info.menuItemId === 'save-topic') {
       const seenAt = inApp ? { title: '', url: info.frameUrl } : tab && canCapture(tab.url) ? { title: tab.title || '', url: tab.url } : null;
@@ -476,6 +483,22 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (tab?.url?.startsWith(APP_URL)) tellApp(tab.id, { error: String(e?.message || e) });
   }
 });
+
+/**
+ * "❓ Não entendi": o trecho selecionado vira uma dúvida para a tela principal (app/doubt.js), que a guarda em
+ * Anotações e pede à IA, no navegador ao lado, que explique. Vai pelo chrome.storage.session, para valer também com a
+ * Sinapse ainda fechada (ela é aberta em Anotações). Selecionado na própria Sinapse, o estudo aberto é a fonte.
+ */
+async function explainSelection(info, tab) {
+  const text = String(info.selectionText || '').trim();
+  if (!text) return;
+  const onApp = !!tab?.url?.startsWith(APP_URL);
+  const inFrame = onApp && info.frameId > 0;
+  const source = onApp ? (inFrame ? { title: '', url: info.frameUrl || '' } : null) : { title: tab?.title || '', url: tab?.url || '' };
+  await chrome.storage.session.set({ [PENDING_DOUBT_KEY]: { text: text.slice(0, 2000), source, at: Date.now() } });
+  if (!onApp) await openApp('#/anotacoes');
+  else await flashBadge(tab.id, '?', '#4f46e5');
+}
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === 'open-app') await openApp('#/painel');

@@ -8,6 +8,7 @@ import { DEFAULT_TTS_VOICE, normalizeVoice } from './tts.js';
 import { deleteFiles, clearFiles, fileIdsOfItem } from './files.js';
 import { newerPriority } from './insights.js';
 import { normalizeNote } from './notes.js';
+import { mergeWeeklyReviews } from './weekly.js';
 
 export { normalizeNote };
 
@@ -197,6 +198,7 @@ export function normalizeMeta(raw = {}) {
   meta.studyLog = meta.studyLog && typeof meta.studyLog === 'object' ? meta.studyLog : {};
   // 📈 As avaliações técnicas e os ids das excluídas (para elas não voltarem pela sincronização de outra máquina).
   meta.ratingsDeleted = uniqueStrings(meta.ratingsDeleted).slice(-2000);
+  meta.weeklyReviews = mergeWeeklyReviews(meta.weeklyReviews);
   meta.ratings = mergeRatings((Array.isArray(meta.ratings) ? meta.ratings : []).map(normalizeRating).filter(Boolean), [], meta.ratingsDeleted);
   return meta;
 }
@@ -583,7 +585,7 @@ export async function exportData({ includeContent = true } = {}) {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog, ratings: meta.ratings, ratingsDeleted: meta.ratingsDeleted },
+    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog, ratings: meta.ratings, ratingsDeleted: meta.ratingsDeleted, weeklyReviews: meta.weeklyReviews },
     items,
     projects,
     notes,
@@ -722,6 +724,7 @@ function mergeMeta(local, incoming = {}) {
   meta.ratingsDeleted = uniqueStrings([...meta.ratingsDeleted, ...(Array.isArray(incoming.ratingsDeleted) ? incoming.ratingsDeleted : [])]);
   const incomingRatings = (Array.isArray(incoming.ratings) ? incoming.ratings : []).map(normalizeRating).filter(Boolean);
   meta.ratings = mergeRatings(meta.ratings, incomingRatings, meta.ratingsDeleted);
+  meta.weeklyReviews = mergeWeeklyReviews(meta.weeklyReviews, incoming.weeklyReviews);
   return meta;
 }
 

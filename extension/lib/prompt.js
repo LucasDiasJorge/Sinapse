@@ -431,3 +431,9 @@ export const priorityAnswerReader = (refs) => (read) => {
   const scores = parsePriorityAnswer([...read.blocks, read.answer].join('\n'), refs);
   return scores.size ? { value: scores, key: [...scores].map(([id, s]) => `${id}:${s.score}`).join() } : null;
 };
+
+/** O pick do askInBrowser (navegador ao lado): o texto lido na tela, assim que ele tem notas; '' enquanto não tem. */
+export const pickPriorityAnswer = (refs) => (read) => {
+  const text = [...(read.blocks || []), read.answer || ''].join('\n');
+  return parsePriorityAnswer(text, refs).size ? text : '';
+};

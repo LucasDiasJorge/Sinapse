@@ -16,6 +16,7 @@ import { reviewMarkdown } from '../../lib/code-review.js';
 import { GitHubAuthError } from '../../lib/github.js';
 import { call } from '../sync.js';
 import { mountRatingPanel } from '../rating-panel.js';
+import { openOrganizer } from '../organize.js';
 import {
   UPDATE_STATUSES,
   describeUpdate,
@@ -318,6 +319,7 @@ export function renderList(view) {
           <p class="muted">Estudar sem praticar some da memória. Junte estudos em um projeto, planeje com IA, acompanhe as tarefas, gere o README para o GitHub e clone, atualize e abra no VS Code o repositório de cada projeto.</p>
         </div>
         <div class="row row-wrap">
+          <button class="btn btn-ghost" type="button" id="p-organize" title="Liga cada projeto aos estudos do mesmo assunto (e arruma descrições e subcategorias), com prévia antes de aplicar">🪄 Ligar aos estudos</button>
           <a class="btn" href="#/github" title="Traz os seus repositórios como projetos, com análise de cada um">🐙 Importar do GitHub</a>
           <button class="btn btn-primary" type="button" id="p-new">＋ Novo projeto</button>
         </div>
@@ -485,6 +487,10 @@ export function renderList(view) {
     const scopeButton = e.target.closest('[data-scope]');
     if (scopeButton) {
       setScope(scopeButton.dataset.scope);
+      return;
+    }
+    if (e.target.closest('#p-organize')) {
+      await openOrganizer();
       return;
     }
     if (e.target.closest('#p-read-all')) {

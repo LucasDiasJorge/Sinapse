@@ -1,8 +1,9 @@
 import * as store from './store.js';
 import { toast, openDialog, promptDialog } from './ui.js';
 import { html, sendMessage, copyText } from '../lib/dom.js';
-import { providerOf, isAiChatUrl, waitForAiAnswer } from '../lib/ai.js';
-import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer, priorityAnswerReader } from '../lib/prompt.js';
+import { providerOf, isAiChatUrl } from '../lib/ai.js';
+import { buildTldrPrompt, buildSelectionPrompt, buildProjectPrompt, buildTopicPrompt, buildFlashcardsPrompt, buildTiredSummaryPrompt, buildPriorityPrompt, parsePriorityAnswer, pickPriorityAnswer } from '../lib/prompt.js';
+import { askInBrowser, cancelAiJob } from './ai-browser.js';
 import { typeById, statusById } from '../lib/taxonomy.js';
 import { fetchArticle } from '../lib/reader.js';
 import { enrichYouTubeItem, buildFromLink, buildTopic, buildFromFile, buildFromMarkdown, markdownArticle, MARKDOWN_SITE, canCapture, fetchLinkMetadata, linkMetadataPatch, readChatFromTab } from '../lib/capture.js';
@@ -257,6 +258,7 @@ export async function closeAiTab(tabId) {
 // ---------- 🎯 priorizar com IA ----------
 
 let prioritizing = null;
+const PRIORITY_KEY = 'prioritize';
 
 async function applyPriorities(scores, goal, total) {
   const at = Date.now();
@@ -280,7 +282,7 @@ async function pastePriorities(refs, goal, total) {
   await applyPriorities(scores, goal, total);
 }
 
-/** Envia a lista de conteúdos (menos descartáveis) para a IA dar nota de 0 a 10 segundo o objetivo principal e lê a resposta na aba dela. */
+/** Envia a lista de conteúdos (menos descartáveis) para a IA do navegador ao lado dar nota de 0 a 10 segundo o objetivo principal e lê a resposta lá. */
 export async function runAiPrioritization(providerId) {
   const answer = await promptDialog({
     title: '🎯 Priorizar com IA',
@@ -289,7 +291,7 @@ export async function runAiPrioritization(providerId) {
     placeholder: 'Ex.: ser dev back-end .NET pleno em 6 meses, com foco em APIs, mensageria e testes',
     multiline: true,
     okLabel: 'Enviar para a IA',
-    hint: 'A IA recebe título, tipo, área, status e um trecho da descrição de cada conteúdo (sem arquivos nem textos salvos) e dá uma nota de 0 a 10. A Sinapse lê a resposta sozinha na aba da IA.',
+    hint: 'A IA recebe título, tipo, área, status e um trecho da descrição de cada conteúdo (sem arquivos nem textos salvos) e dá uma nota de 0 a 10. A pergunta vai para a IA no navegador ao lado, e a Sinapse lê a resposta sozinha.',
   });
   if (answer == null) return;
   const goal = answer.trim();
@@ -315,14 +317,22 @@ export async function runAiPrioritization(providerId) {
   prioritizing = job;
   const paste = () => {
     job.cancelled = true;
+    cancelAiJob(PRIORITY_KEY);
     pastePriorities(refs, goal, items.length);
   };
-  let waiting = null;
+  const provider = providerOf(providerId || store.settings().aiProvider);
+  const waiting = toast(`🎯 ${items.length} conteúdos enviados ao ${provider.name} no navegador ao lado. Aguardando a resposta…`, {
+    timeout: 0,
+    actions: [
+      { label: '📋 Colar a resposta', onClick: paste },
+      { label: 'Cancelar', onClick: () => ((job.cancelled = true), cancelAiJob(PRIORITY_KEY)) },
+    ],
+  });
   try {
-    const provider = await openAi(prompt, providerId);
-    waiting = toast(`🎯 ${items.length} conteúdos enviados ao ${provider.name}. Aguardando a resposta…`, { timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
-    const scores = await waitForAiAnswer(provider.tabId, priorityAnswerReader(refs), job);
-    if (scores && !job.cancelled) await applyPriorities(scores, goal, items.length);
+    // No navegador ao lado, como as outras perguntas à IA: abre uma conversa nova, envia e lê a resposta na tela.
+    const text = await askInBrowser({ key: PRIORITY_KEY, providerId: provider.id, prompt, pick: pickPriorityAnswer(refs), label: `Priorizar ${items.length} conteúdos` });
+    const scores = text == null || job.cancelled ? null : parsePriorityAnswer(text, refs);
+    if (scores?.size) await applyPriorities(scores, goal, items.length);
   } catch (e) {
     if (!job.cancelled) toast(`${e.message} Copie a resposta da IA e cole aqui.`, { type: 'error', timeout: 0, action: { label: '📋 Colar a resposta', onClick: paste } });
   } finally {

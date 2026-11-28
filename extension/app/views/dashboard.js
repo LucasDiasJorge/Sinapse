@@ -5,6 +5,7 @@ import { sortByPriority, isReviewDue, tiredMaterials, isForgotten, stalledDays, 
 import { dueCards, reviewMinutes, SESSION_SIZE } from '../../lib/flashcards.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { formatMinutes, hostOf, DAY_MS } from '../../lib/util.js';
+import { currentPriorities, reviewDue, weekLabel } from '../../lib/weekly.js';
 import { toast } from '../ui.js';
 import { openAddDialog } from '../add.js';
 import { runAiPrioritization } from '../actions.js';
@@ -182,6 +183,21 @@ function template() {
   const maxTotal = Math.max(1, ...catStats.map((x) => x.total));
   const focusNames = settings.focusCategories.filter((id) => categories.some((c) => c.id === id)).map((id) => store.category(id).name);
   const prioritySummary = [settings.mainGoal ? `Objetivo: ${settings.mainGoal}` : 'Sem objetivo definido', focusNames.length ? `Foco: ${focusNames.join(', ')}` : ''].filter(Boolean).join(' · ');
+  // A revisão semanal: o lembrete (de sexta a segunda, enquanto a semana não foi revisada) e as prioridades em vigor.
+  const weekly = store.state.meta.weeklyReviews || [];
+  const weekDue = reviewDue(weekly);
+  const inForce = currentPriorities(weekly);
+  const weekPriorities = inForce ? inForce.priorities.map(store.getItem).filter(Boolean) : [];
+  const weekHtml =
+    weekDue || weekPriorities.length
+      ? html`<section class="panel dash-week">
+          <header class="panel-head"><h2>📅 Semana</h2><a class="small" href="#/semana">revisão semanal</a></header>
+          ${weekDue ? html`<a class="dash-week-due" href="#/semana?semana=${weekDue}"><b>Feche a semana de ${weekLabel(weekDue)}</b><span class="small muted">5 minutos: o que foi bem, o que travou e as 3 prioridades da próxima.</span></a>` : ''}
+          ${weekPriorities.length
+            ? html`<p class="small muted">Prioridades desta semana</p><ol class="dash-week-list">${weekPriorities.map((it) => html`<li class="${it.status === 'done' ? 'is-done' : ''}"><a href="#/item/${it.id}">${it.title}</a></li>`)}</ol>`
+            : ''}
+        </section>`
+      : '';
 
   return html`
     <div class="page dash">
@@ -219,6 +235,8 @@ function template() {
       ${pending.length
         ? html`<nav class="pending" aria-label="Pendências">${pending.map((p) => html`<a class="pending-item${p.warn ? ' is-warn' : ''}" href="${p.href}" title="${p.title || ''}">${p.text}</a>`)}</nav>`
         : ''}
+
+      ${weekHtml}
 
       ${collapsible(
         'priorities',

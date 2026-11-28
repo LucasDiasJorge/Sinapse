@@ -175,6 +175,24 @@ Num estudo com texto salvo (artigo, .md, texto do PDF ou transcrição), **🔊 
 - O player continua ao trocar de tela; abrir outro estudo troca a leitura.
 - Usa a voz neural escolhida em **Configurações → Voz da resposta** (se lá estiver uma do Windows, a primeira neural baixada). Sem nenhuma baixada, ou sem o host local, avisa onde baixar.
 
+### 🎧 Som de fundo
+
+**Som de fundo**, no pé da barra lateral (também no ícone de nota musical da barra da aba Estudar e na busca rápida), abre um menu com cinco sons para estudar: **🔥 Fogueira**, **🌊 Mar**, **🌿 Natureza**, **🌧 Chuva** e **🎵 Lofi**.
+
+- Os sons são gerados no próprio app (Web Audio), sem arquivos e sem internet, e não se repetem em laço: a chuva tem gotas soltas, o mar sobe e desce em ondas com espuma, a fogueira estala, a natureza tem vento e pássaros, e o lofi é uma batida calma de 72 BPM com acordes, baixo e chiado de vinil.
+- Volume próprio, com os cinco sons equilibrados no mesmo nível. **🔇 Desligado** para o som.
+- **Só durante o foco**: liga sozinho quando um foco começa e para quando ele termina ou pausa.
+- O som escolhido, o volume e a opção ficam lembrados neste computador.
+
+### ❓ Não entendi: explicar com a IA
+
+Selecione um trecho que você não entendeu, em qualquer página do Chrome ou dentro da Sinapse (no leitor da aba Estudar, por exemplo), clique com o botão direito e escolha **❓ Não entendi: explicar com a IA**:
+
+- o trecho vira uma anotação em **Anotações** ("❓ Não entendi:", o trecho citado e de onde veio, com o título e o link; dentro da Sinapse, o estudo aberto);
+- a IA escolhida em Configurações explica no [navegador ao lado](#-navegador-ao-lado-pesquisar-e-usar-ias), de forma simples e com um exemplo, e a resposta fica guardada embaixo da anotação, como em [✨ Perguntar à IA](#-anotações-por-voz).
+
+Com a Sinapse fechada, ela abre na aba Anotações e trata a dúvida.
+
 ### 🌐 Navegador ao lado (pesquisar e usar IAs)
 
 Um navegador à direita da tela principal, em qualquer tela: abre pelo **🌐 Navegador** da barra lateral, pelo 🌐 da barra da leitura (ou <kbd>B</kbd>) e pela busca rápida (<kbd>Ctrl</kbd>+<kbd>K</kbd> → **Abrir ou fechar o navegador ao lado**). É um só para o app: ao trocar de tela, ele continua aberto na mesma página, e a tela se refaz na área que sobra.
@@ -215,6 +233,13 @@ Ela reserva o espaço como a barra de tarefas do Windows: janelas maximizadas fi
 - **Status.** A estudar, Estudando, Estudado ou Descartável, mais a marca **★ Importante**. Clicar de novo em **✓ Estudado** volta para A estudar; no topo do estudo, **Marcar como descartável** e **Tirar dos descartáveis** ficam no menu **⋯**. Descartáveis somem das listas, mas continuam salvos.
 - **↺ Reiniciar progresso.** No menu **⋯** do topo do item (aparece quando há progresso) ou em lote na Biblioteca. Zera a posição do vídeo ou áudio, a página do PDF, a rolagem da leitura, o percentual e as aulas marcadas, volta o status para A estudar e cancela as revisões. Notas, destaques, resumos, materiais e flashcards continuam. O aviso tem **Desfazer**.
 - **Biblioteca.** Busca em títulos, notas, destaques, resumos, subcategorias, autores e nomes de arquivo (atalho <kbd>/</kbd>) e status em botões com a contagem de cada um (Ativos, A estudar, Estudando, Estudados, Descartáveis, Todos). **⚙ Filtros** abre tipo, área, subcategoria e os filtros especiais (importantes, revisões, dias cansados, rápidos, com materiais, arquivos locais e esquecidos); cada filtro ativo vira um chip com ×, e **Limpar tudo** volta ao começo. Ordenação por prioridade ou por nota da IA e ações em lote (inclusive **⚡ Dias cansados** e **↺ Reiniciar progresso**).
+- **🪄 Organizar** (na Biblioteca; em Projetos, **🪄 Ligar aos estudos**; e na busca rápida). Arruma o que já está salvo, com uma prévia de tudo antes de aplicar (cada mudança tem uma caixa para desmarcar):
+  - **Descrições**: tira propaganda e patrocínio (comuns em vídeos do YouTube), textos genéricos do site e descrições iguais ao título; quando falta descrição, usa a sua nota, o resumo ou o começo do texto salvo.
+  - **Subcategorias**: completa as de quem não tem nenhuma do assunto, pelas palavras do título e do texto (até 3).
+  - **Área**: só tira de **Outros** os que têm uma área clara. A área que você escolheu à mão nunca muda.
+  - **Projetos ↔ estudos**: liga cada projeto do GitHub aos estudos do mesmo assunto (as linguagens e a stack da análise do código, o nome e a descrição do repositório), até 5 novos por projeto. Os estudos ligados aparecem no projeto e no Grafo.
+  - O que as regras não resolvem pode ir para a IA (**✨ Aplicar e revisar com IA**): em lotes de 20, ela sugere área, subcategorias e uma descrição curta, e as sugestões passam por outra prévia antes de valer.
+  - Rodar de novo não refaz nada: quando está tudo em ordem, ela avisa.
 - **Barra de título.** No jeito da do VS Code, de ponta a ponta no topo da tela principal:
   - à esquerda, o ícone e os menus **Arquivo** (adicionar, anotação por voz, sincronizar, backup, configurações), **Exibir** (barra lateral, navegador ao lado, barra de estudo, tema, fonte para dislexia e fundo translúcido), **Ir** (voltar, avançar e as telas) e **Ajuda** (atalhos do teclado). Um clique abre um menu; com ele aberto, passar o mouse sobre outro troca. Pelo teclado, <kbd>↑</kbd>/<kbd>↓</kbd> escolhem, <kbd>←</kbd>/<kbd>→</kbd> trocam de menu, <kbd>Enter</kbd> escolhe e <kbd>Esc</kbd> fecha;
   - no meio, voltar, avançar e a busca, que abre a **Busca rápida** logo abaixo dela, como a central de comandos do VS Code;
@@ -222,8 +247,8 @@ Ela reserva o espaço como a barra de tarefas do Windows: janelas maximizadas fi
 
   Na leitura da aba Estudar, ela some. Numa janela estreita, os menus saem: tudo continua na busca.
 - **Barra lateral.** Como a do Notion:
-  - Navegação principal: Painel, Estudar, Biblioteca, Anotações, Dias cansados, Grafo, Roadmap e Projetos, com os contadores.
-  - No rodapé, fixos: o foco em andamento, a **Barra de estudo**, **🔄 Sincronizar** e as **Configurações**.
+  - Navegação principal: Painel, Estudar, Biblioteca, Anotações, Dias cansados, Grafo, Roadmap, Semana e Projetos, com os contadores (na **Semana**, um ponto enquanto a [revisão semanal](#-revisão-semanal) está para fazer).
+  - No rodapé, fixos: o foco em andamento, o [**Som de fundo**](#-som-de-fundo), o **Navegador**, a **Barra de estudo**, **🔄 Sincronizar** e as **Configurações**.
   - Arrastar a borda muda a largura (duplo clique volta ao padrão).
   - O botão dela na barra de título, **Exibir → Barra lateral** ou <kbd>Ctrl</kbd>+<kbd>\</kbd> recolhe a barra. Recolhida, ela aparece por cima ao encostar o mouse na borda esquerda.
   - Importantes, estudando, revisões, tópicos e áreas ficam nos filtros da **Biblioteca**.
@@ -276,8 +301,8 @@ Quando o **Resumo IA** tem texto (o TL;DR que a IA mandou ou o que você colou),
 O botão **🎯 Priorizar com IA** (no Painel e na Biblioteca) envia a lista de todos os conteúdos, exceto os descartáveis, para o Claude ou o ChatGPT. A IA dá a cada um uma nota de **0 a 10** segundo o seu **objetivo principal**, com um motivo curto.
 
 1. Escreva ou confirme o objetivo (fica salvo e também pode ser editado em **Configurações → IA**).
-2. A IA abre numa nova aba com a lista: título, tipo, duração, área, subcategorias, status e um trecho da descrição de cada conteúdo. Notas completas, textos salvos e arquivos não são enviados. Cada conteúdo vai como um número (1, 2, 3…), e o id interno não sai da extensão.
-3. A Sinapse lê a resposta sozinha na aba da IA e aplica as notas quando a IA termina de escrever. Se a leitura falhar (site mudou, aba fechada, mais de 10 minutos), use **📋 Colar a resposta** no aviso e cole o bloco JSON.
+2. A IA escolhida abre no [navegador ao lado](#-navegador-ao-lado-pesquisar-e-usar-ias), numa conversa nova, e recebe a lista: título, tipo, duração, área, subcategorias, status e um trecho da descrição de cada conteúdo. Notas completas, textos salvos e arquivos não são enviados. Cada conteúdo vai como um número (1, 2, 3…), e o id interno não sai da extensão.
+3. A Sinapse lê a resposta sozinha no navegador ao lado e aplica as notas quando a IA termina de escrever (se a IA pedir para entrar na conta, entre lá e a Sinapse continua). Se a leitura falhar (site mudou, navegador fechado, tempo esgotado), use **📋 Colar a resposta** no aviso e cole o bloco JSON.
 
 A nota aparece como **🎯 8** nos cartões e no topo do estudo (passe o mouse para ver o motivo), na aba **Detalhes** e na ordenação **🎯 Nota da IA** da Biblioteca. Ela também pesa na prioridade de **Próximos passos**: 5 é neutro, 10 soma tanto quanto um estudo em andamento e 0 tira o mesmo tanto. Ao mudar o objetivo, as notas antigas ficam apagadas e deixam de pesar até você priorizar de novo. No backup, cada item fica com a nota mais recente.
 
@@ -323,6 +348,18 @@ Para associar algo: ⚡ nos cartões da biblioteca, no topo de um estudo, na aç
   Abaixo vem **Para hoje**: até 5 itens numa lista só (revisões vencidas, o que já está em andamento, com aviso dos parados há 7 dias, e as melhores sugestões); a linha inteira abre o estudo. Depois, uma linha de pendências leva à tela que resolve cada uma (revisões, estudos demais em paralelo, flashcards, tópicos e esquecidos). **🎯 Prioridades** (objetivo principal, **🎯 Priorizar com IA** e Foco do momento, em que até 3 áreas sobem na prioridade) e **📊 Mapa por área** ficam recolhidos, com um resumo no título, e lembram se você os abriu.
 - **⏱ Foco**: sessões de 25 min (configurável) com pausa; o tempo focado vai para o item e para o histórico da semana.
 - **Revisões espaçadas**: ao marcar como estudado, a revisão é agendada para 3, 7, 21 e 60 dias (configurável).
+
+### 📅 Revisão semanal
+
+**Semana**, na barra lateral (ou **Revisão da semana** na busca rápida), fecha a semana em 5 minutos. As semanas vão de segunda a domingo; **‹** e **›** navegam entre elas.
+
+- **Os números**: o tempo de foco (e quanto a mais ou a menos que a semana anterior), os dias com foco, os estudos concluídos e salvos, as anotações, os cartões revisados e os commits (do [quadro do GitHub](#painel-foco-e-revisões), sem ir à internet).
+- **Foco por dia**: uma barra por dia, com um ponto verde nos dias com commit; abaixo, os estudos concluídos e os projetos que andaram.
+- **Reflexão**: *O que foi bem?*, *O que travou?* e *O que muda na próxima semana?*. O texto se salva sozinho.
+- **🎯 Prioridades da próxima semana**: até 3 estudos (menos prioridades, mais foco).
+- **✓ Concluir a revisão** marca a semana. As prioridades passam a aparecer no Painel, no cartão **📅 Semana**, durante a semana seguinte (riscadas quando estudadas).
+- **O lembrete**: de sexta a segunda, enquanto a semana não foi revisada, o Painel mostra **Feche a semana de…** e a **Semana** da barra lateral ganha um ponto.
+- **Revisões anteriores** ficam numa lista no pé da tela. As revisões vão junto na sincronização com o workspace e no backup.
 
 ### Grafo e projetos
 
@@ -624,6 +661,10 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `desktop/` | `install.ps1` / `uninstall.ps1` do app na área de trabalho (atalhos que abrem a tela principal com `--app`, ligados à janela do app pelo AppUserModelID, e o ícone gerado dos PNGs) e a barra de estudo (`barra/`: o programa WPF em C# e o script que o compila e abre) |
 | `extension/styles/base.css`, `extension/fonts/opendyslexic/` | Tema (neutros do macOS, cores de sistema, controles) e a fonte OpenDyslexic com a licença |
 | `extension/lib/accent.js`, `theme-boot.js`, `backdrop.js` | Cor de destaque (a do Windows ou a escolhida) → variáveis CSS de cada tema, com contraste garantido; o fundo translúcido (papel de parede reduzido, desfocado e alinhado com a tela); e o script que aplica o último tema, fonte, fundo e cor antes do primeiro desenho |
+| `extension/lib/organize.js`, `extension/app/organize.js` | 🪄 Organizar: as regras sem DOM (limpar descrições, completar subcategorias, tirar de Outros, ligar projetos e estudos, o pedido e a leitura da resposta da IA) e a prévia que aplica |
+| `extension/app/ambient.js` | 🎧 Som de fundo: os cinco sons gerados no Web Audio, o volume, o "só durante o foco" e o menu |
+| `extension/app/doubt.js` | ❓ Não entendi: recebe o trecho do menu do botão direito (pelo `chrome.storage.session`), cria a anotação e pede a explicação à IA |
+| `extension/lib/weekly.js`, `extension/app/views/weekly.js` | 📅 Revisão semanal: as semanas, os números, a mesclagem das revisões e o lembrete (funções puras) e a tela |
 | `extension/lib/performance.js` | Os perfis de desempenho (forte, mediano e fraco), a escolha automática pelo hardware e o perfil marcado no `<html>` (data-perf) para o CSS |
 | `extension/lib/read-aloud.js`, `extension/app/read-aloud.js` | Ouvir um estudo: o texto em trechos curtos e os saltos no tempo (funções puras) e o player (pausar, continuar e ±10 s, pela Web Audio) |
 | `extension/lib/tts.js` | A voz das respostas faladas: as vozes do Piper oferecidas, a padrão e a leitura da configuração (neural pelo host ou do Windows) |

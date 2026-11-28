@@ -26,6 +26,7 @@ import { renderDiagrams } from '../diagrams.js';
 import { closeFigureZoom, zoomFigureOnClick } from '../figure-zoom.js';
 import { isListenable, readAloud } from '../read-aloud.js';
 import { perfProfile } from '../../lib/performance.js';
+import { ambientState, onAmbientChange, toggleAmbientMenu } from '../ambient.js';
 
 const PREFS_KEY = 'estudoteca:study';
 const WIDTHS = ['narrow', 'medium', 'wide', 'full'];
@@ -51,6 +52,7 @@ const ICONS = {
   web: svgIcon('<circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5z" />'),
   timer: svgIcon('<circle cx="12" cy="13.5" r="7" /><path d="M12 10v3.5l2.3 1.4M9.5 3h5" />'),
   check: svgIcon('<path d="m5 12.5 4.5 4.5L19 7.5" />'),
+  sound: svgIcon('<path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" />'),
   listen: svgIcon('<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />'),
   more: svgIcon('<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6" />'),
 };
@@ -641,6 +643,7 @@ function renderReader(view, id) {
       <span class="st-bar-title ellipsis">${state.doc?.title || it?.title || openedFile?.article.title || ''}</span>
       <span class="spacer"></span>
       ${focus}
+      <button class="icon-btn${ambientState().playing ? ' is-on' : ''}" type="button" data-st="sound" data-ambient-open title="Som de fundo: fogueira, mar, natureza, chuva ou lofi" aria-label="Som de fundo">${ICONS.sound}</button>
       ${it && isListenable(it) ? html`<button class="icon-btn" type="button" data-st="listen" title="Ouvir com a voz neural: um player com pausar, continuar e ±10 s" aria-label="Ouvir">${ICONS.listen}</button>` : ''}
       ${state.headings.length >= 2 ? html`<button class="icon-btn${tocOn ? ' is-on' : ''}" type="button" data-st="toc" title="Sumário (T)" aria-label="Sumário" aria-pressed="${String(tocOn)}">${ICONS.toc}</button>` : ''}
       ${it ? html`<button class="icon-btn${notesOn ? ' is-on' : ''}" type="button" data-st="notes" title="Notas ao lado (N)" aria-label="Notas" aria-pressed="${String(notesOn)}">${ICONS.notes}</button>` : ''}
@@ -977,6 +980,8 @@ function renderReader(view, id) {
       if (action === 'layout') toast(state.columns ? 'Livro: duas páginas lado a lado. Vire com →, espaço ou a roda do mouse.' : 'Rolagem de cima para baixo.', { timeout: 2600 });
     } else if (action === 'web') {
       web.toggle();
+    } else if (action === 'sound') {
+      toggleAmbientMenu(button);
     } else if (action === 'listen' && it) {
       readAloud(id);
     } else if (action === 'pdf' || action === 'pdf-pages' || action === 'pdf-text') {
@@ -1119,6 +1124,10 @@ function renderReader(view, id) {
   document.addEventListener('mousemove', onMouse);
   const ticker = setInterval(updateFocusTime, 1000);
   const offFocus = onFocusChange(() => state.alive && drawBar());
+  const offAmbient = onAmbientChange(() => {
+    if (!state.alive) return;
+    bar.querySelector('[data-st="sound"]')?.classList.toggle('is-on', ambientState().playing);
+  });
   const unsubscribe = store.subscribe((change) => {
     if (!state.alive || !state.doc) return;
     if (change.meta) applyLayout();
@@ -1202,6 +1211,7 @@ function renderReader(view, id) {
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('mousemove', onMouse);
     offFocus();
+    offAmbient();
     unsubscribe();
   };
 }

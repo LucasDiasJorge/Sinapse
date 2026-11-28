@@ -20,6 +20,9 @@ import { initWakeButton, setWakePaused, wakeEnabled, wakeStatus } from './wake.j
 import { askRating } from './rating-ai.js';
 import { askCommitToday } from './commit-check.js';
 import { saveFullBackup } from './full-backup.js';
+import { openOrganizer } from './organize.js';
+import { initAmbient, toggleAmbientMenu } from './ambient.js';
+import { initDoubts } from './doubt.js';
 import * as dashboard from './views/dashboard.js';
 import * as study from './views/study.js';
 import * as library from './views/library.js';
@@ -33,6 +36,8 @@ import * as flashcards from './views/flashcards.js';
 import * as importView from './views/import.js';
 import * as github from './views/github.js';
 import * as notes from './views/notes.js';
+import * as weekly from './views/weekly.js';
+import { reviewDue } from '../lib/weekly.js';
 
 const ROUTES = {
   painel: { render: dashboard.render, title: 'Painel' },
@@ -45,6 +50,7 @@ const ROUTES = {
   flashcards: { render: flashcards.render, title: 'Flashcards', nav: 'cansado' },
   grafo: { render: graph.render, title: 'Grafo' },
   roadmap: { render: roadmap.render, title: 'Roadmap' },
+  semana: { render: weekly.render, title: 'Revisão semanal' },
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
   github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
@@ -102,6 +108,8 @@ function renderSidebar() {
   setCount('nav-count-notes', store.allNotes().length);
   setCount('nav-count-projects', store.allProjects().length);
   setCount('nav-count-tired', dueCards(items, { tiredOnly: true }).length);
+  // Um ponto na "Semana" enquanto a revisão da semana está para fazer (de sexta a segunda).
+  setCount('nav-week-due', reviewDue(store.state.meta.weeklyReviews || []) ? '•' : '');
 }
 
 /** Menus suspensos (<details class="menu">): fecham ao escolher uma opção, ao clicar fora e com Esc. */
@@ -292,12 +300,17 @@ async function init() {
   initDock();
   initSavedFromBrowser();
   initWakeButton();
+  initAmbient();
+  initDoubts();
   registerActions([
     { label: 'Adicionar links, arquivos ou um tópico', icon: '＋', keywords: 'novo salvar importar md pdf video', run: () => openAddDialog() },
     { label: 'Abrir ou fechar o navegador ao lado', icon: '🌐', hint: 'pesquisar e perguntar às IAs', keywords: 'browser web google chatgpt claude gemini pesquisar salvar pagina', run: toggleWeb },
     { label: 'Escuta “oi jorge”: pausar ou retomar', icon: '🎙', hint: 'a frase que abre a anotação por voz', keywords: 'voz ouvir microfone frase ativacao jorge pausar escuta', run: toggleWake },
     { label: 'Abrir a barra de estudo', icon: '⏱', hint: 'no topo da tela', keywords: 'foco timer relogio hora tarefas desktop', run: () => openStudyBar() },
     { label: 'Nova anotação por voz', icon: '🎙', keywords: 'ditado microfone nota falar', run: quickNote },
+    { label: 'Som de fundo: fogueira, mar, natureza, chuva ou lofi', icon: '🎧', hint: 'para estudar', keywords: 'som musica fundo lofi chuva mar fogueira natureza ruido foco concentrar', run: () => toggleAmbientMenu(document.getElementById('ambient-button')) },
+    { label: 'Revisão da semana', icon: '📅', hint: 'números, reflexão e 3 prioridades', keywords: 'semana semanal revisao retrospectiva prioridades reflexao balanco', run: () => (location.hash = '#/semana') },
+    { label: 'Organizar a biblioteca e ligar os projetos', icon: '🪄', hint: 'descrições, subcategorias e projetos', keywords: 'organizar arrumar limpar descricao categoria subcategoria propaganda projetos ligar vincular estudos', run: () => openOrganizer() },
     { label: 'Desempenho: perfil do computador', icon: '⚡', hint: 'PC forte, mediano ou fraco', keywords: 'desempenho performance lento leve fraco rapido pc perfil', run: () => openSettings('desempenho') },
     { label: 'Backup geral (salvar tudo)', icon: '💾', hint: 'um .zip com todos os dados', keywords: 'backup exportar salvar tudo copia seguranca zip', run: () => saveFullBackup() },
     { label: 'Fiz commit hoje?', icon: '🟩', hint: 'as contribuições de hoje no GitHub', keywords: 'commit github contribuicao sequencia streak hoje push', run: () => askCommitToday() },

@@ -7,6 +7,7 @@ import { normalizeText, debounce, uniqueStrings } from '../../lib/util.js';
 import { confirmDialog, promptDialog, toast } from '../ui.js';
 import { createProjectFromItems, resetProgressWithFeedback, runAiPrioritization } from '../actions.js';
 import { openAddDialog } from '../add.js';
+import { openOrganizer } from '../organize.js';
 
 const PAGE = 120;
 const EXTRAS = [
@@ -152,6 +153,7 @@ export function render(view, route) {
       <header class="page-head">
         <div class="row"><h1>📚 Biblioteca</h1><span class="muted" id="lib-count"></span></div>
         <div class="row">
+          <button class="btn btn-ghost" type="button" id="lib-organize" title="Descrições sem propaganda, subcategorias completas e os projetos ligados aos estudos, com prévia antes de aplicar">🪄 Organizar</button>
           <button class="btn btn-ghost" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
           <button class="btn" type="button" id="lib-select" title="Selecionar vários para mudar status, área, criar projeto…">☑ Selecionar</button>
           <button class="btn" type="button" id="lib-layout" title="Alternar grade/lista">${f.layout === 'grid' ? '☰ Lista' : '⊞ Grade'}</button>
@@ -333,6 +335,7 @@ export function render(view, route) {
   });
   view.querySelector('#lib-add').addEventListener('click', () => openAddDialog(f.type === 'topic' ? 'topic' : 'links'));
   view.querySelector('#lib-ai').addEventListener('click', () => runAiPrioritization());
+  view.querySelector('#lib-organize').addEventListener('click', () => openOrganizer());
   moreBtn.addEventListener('click', () => {
     limit += PAGE;
     drawResults();
