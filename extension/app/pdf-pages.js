@@ -4,12 +4,7 @@
 // de --pdf-w e --pdf-h, que o leitor ajusta): virar o livro, mudar a largura ou abrir o navegador ao lado só pedem um
 // redesenho mais nítido, sem refazer o texto.
 import { openPdf, pdfOutline, TextLayer } from '../lib/pdf.js';
-
-// Páginas desenhadas antes de aparecer (de cada lado da vista) e até onde as já desenhadas ficam guardadas.
-const AHEAD = 2;
-const KEEP = 6;
-// Teto de pixels de um canvas: numa tela larga, uma página enorme pesaria demais na memória.
-const MAX_PIXELS = 12e6;
+import { perfProfile } from '../lib/performance.js';
 
 // ---------- seleção ----------
 // No Chrome, passar o mouse pelo espaço vazio entre as linhas faz a seleção pular até o fim da página. Como no leitor do
@@ -145,6 +140,11 @@ export async function openPdfPages(blob) {
  */
 function createPdfPages({ body, pdf, size, onText = () => {} }) {
   const { doc } = pdf;
+  // Do perfil de desempenho: as páginas desenhadas antes de aparecer (de cada lado da vista), até onde as já desenhadas
+  // ficam guardadas, o teto de pixels de um canvas (numa tela larga, uma página enorme pesaria na memória) e a
+  // resolução máxima (num monitor 4K, o "PC fraco" desenha em 1x).
+  const { ahead: AHEAD, keep: KEEP, maxPixels: MAX_PIXELS, dpr: maxDpr } = perfProfile().pdf;
+  const dpr = () => Math.min(maxDpr, devicePixelRatio || 1);
   body.style.setProperty('--pw', String(size.width));
   body.style.setProperty('--ph', String(size.height));
   const cells = [...body.querySelectorAll('.st-pdfpage')];
@@ -155,7 +155,7 @@ function createPdfPages({ body, pdf, size, onText = () => {} }) {
   let outline = null;
 
   const near = (n, margin) => n >= range[0] - margin && n <= range[1] + margin;
-  const wantedWidth = (entry) => Math.round(entry.paper.clientWidth * (devicePixelRatio || 1));
+  const wantedWidth = (entry) => Math.round(entry.paper.clientWidth * dpr());
   const stale = (entry) => !entry.canvas || Math.abs(entry.target - wantedWidth(entry)) > 2;
 
   const dropCanvas = (canvas) => {
@@ -231,7 +231,7 @@ function createPdfPages({ body, pdf, size, onText = () => {} }) {
     entry.paper.prepend(canvas);
     entry.canvas = canvas;
     entry.target = target;
-    if (!entry.text) await addText(entry, page, page.getViewport({ scale: target / (devicePixelRatio || 1) / base.width }));
+    if (!entry.text) await addText(entry, page, page.getViewport({ scale: target / dpr() / base.width }));
   }
 
   // Primeiro as páginas da vista, depois as vizinhas, da mais perto para a mais longe.

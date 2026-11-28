@@ -4,11 +4,11 @@ import { html } from '../lib/dom.js';
 import { call } from './sync.js';
 import { openDialog, toast } from './ui.js';
 import { repoOfProject } from './repos.js';
+import { perfProfile } from '../lib/performance.js';
 
 const FOLDER_KEY = 'estudoteca:clone-folder';
 const NEW_FOLDER = '__nova__';
 const EVENT = 'estudoteca:repos';
-const PARALLEL_UPDATES = 4;
 // Do que pede atenção ao que está em dia, como no resumo da skill.
 export const UPDATE_STATUSES = ['Falha', 'Divergente', 'Ignorado', 'À frente', 'Atualizado', 'Em dia'];
 const TONES = { Falha: 'bad', Divergente: 'bad', Ignorado: 'warn', 'À frente': 'warn', Atualizado: 'ok', 'Em dia': 'ok' };
@@ -189,7 +189,7 @@ export async function updateMany(paths, onProgress = () => {}, job = { cancelled
       onProgress(++done, total);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_UPDATES, total) }, worker));
+  await Promise.all(Array.from({ length: Math.min(perfProfile().parallelUpdates, total) }, worker));
   return { counts, done, total };
 }
 

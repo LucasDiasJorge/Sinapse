@@ -1,6 +1,6 @@
 // 🔊 O player da leitura em voz alta: lê o estudo com a voz neural do Piper (pelo host local) num player simples, no pé
 // da tela, com pausar, continuar, voltar 10 s e avançar 10 s. O texto vira trechos curtos (lib/read-aloud.js); o host
-// gera o áudio de cada um (ttsSynth), sempre uns 45 s à frente do que está tocando, e o player toca pela Web Audio.
+// gera o áudio de cada um (ttsSynth), à frente do que está tocando (45 s no "PC forte", menos nos outros perfis), e o player toca pela Web Audio.
 // Pausar congela o relógio do áudio; os saltos de 10 s atravessam os trechos. O player fica aberto ao trocar de tela.
 import { html, raw } from '../lib/dom.js';
 import { parseVoice } from '../lib/tts.js';
@@ -8,8 +8,8 @@ import { FIRST_CHUNK, clock, halve, locate, speechChunks } from '../lib/read-alo
 import * as store from './store.js';
 import { call } from './sync.js';
 import { toast } from './ui.js';
+import { perfProfile } from '../lib/performance.js';
 
-const AHEAD_SECONDS = 45;
 const STEP = 10;
 const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,dt,dd,figcaption';
 const svg = (body) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -94,12 +94,12 @@ function ensure(s, index) {
   });
 }
 
-/** Gera os trechos seguintes enquanto há menos de 45 s prontos à frente (ou alguém esperando um trecho). */
+/** Gera os trechos seguintes enquanto há pouco áudio pronto à frente (o tanto do perfil) ou alguém esperando um trecho. */
 async function synthesize(s) {
   if (s.busy) return;
   s.busy = true;
   try {
-    while (!s.closed && s.ready < s.chunks.length && (s.waiters.size || sum(s.durations, s.index, s.ready) - (position(s) - sum(s.durations, 0, s.index)) < AHEAD_SECONDS)) {
+    while (!s.closed && s.ready < s.chunks.length && (s.waiters.size || sum(s.durations, s.index, s.ready) - (position(s) - sum(s.durations, 0, s.index)) < perfProfile().readAheadSeconds)) {
       const index = s.ready;
       try {
         const { wav } = await call('ttsSynth', { voice: s.voice, text: s.chunks[index].text });

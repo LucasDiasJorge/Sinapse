@@ -11,9 +11,10 @@ const EXTRA_ENTRY = 'sinapse-extra.json';
 // Do chrome.storage: as exclusões (para a sincronização não trazer de volta o que foi apagado) e a escuta da voz. Fora
 // ficam a sessão do GitHub (o token), os caches (contribuições, roadmap) e o estado da sincronização desta máquina.
 const EXTRA_STORAGE = ['tombstones', 'wake'];
-// Do localStorage: as preferências das telas (painéis, grafo, barra lateral, filtros); fora as deste monitor e janela.
+// Do localStorage: as preferências das telas (painéis, grafo, barra lateral, filtros); fora as deste monitor e janela
+// e o perfil de desempenho (cada computador tem o seu).
 const EXTRA_LOCAL = /^estudoteca[.:]/;
-const LOCAL_SKIP = /wallpaper|accent|frame-/;
+const LOCAL_SKIP = /wallpaper|accent|frame-|performance/;
 export const MATERIALS_PACK = 'materials';
 
 function collectExtra() {

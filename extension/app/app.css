@@ -580,6 +580,40 @@ body {
   margin: 2px 0 0;
 }
 
+/* Perfis de desempenho (Configurações → Desempenho): uma opção por linha, a escolhida com a borda da cor de destaque. */
+.perf-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.perf-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.perf-option:hover {
+  background: var(--bg-hover);
+}
+.perf-option.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.perf-option input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.perf-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 /* Cor de destaque (Configurações → Aparência): bolinhas como as do macOS, a escolhida com um anel. */
 .accent-pick {
   display: flex;
@@ -7314,4 +7348,42 @@ input.input-sm {
 }
 :root.is-window-inactive .wc:not(:hover) {
   color: var(--text-faint);
+}
+
+/* ---------- perfis de desempenho (lib/performance.js, data-perf no <html>) ---------- */
+/* "PC forte" não muda nada. "PC mediano" tira o desfoque das barras fixas (refeito a cada quadro de rolagem, o mais
+   caro) e as deixa quase opacas, e desenha as listas longas (cartões de estudos, projetos e anotações) só quando chegam
+   perto da vista. "PC fraco" também tira todo desfoque (menus, avisos e diálogos ficam opacos), o fundo translúcido (em
+   lib/dom.js) e as animações; o indicador de carregando continua girando. */
+:root[data-perf='medio'] :is(.toolbar, .study-head, .reader-bar, .graph-toolbar, .roadmap-legend, .rt-tabs, .side-bottom, .st-bar, .web-bar, .web-banner, .st-notes),
+:root[data-perf='medio'] .layout:is(.is-collapsed, .is-immersive) .sidebar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-perf='medio'][data-backdrop='mica'] :is(.toolbar, .study-head, .reader-bar, .graph-toolbar, .roadmap-legend, .rt-tabs, .st-bar, .web-bar) {
+  background: var(--glass);
+}
+:root:is([data-perf='medio'], [data-perf='leve']) :is(.project-card, .card, .note) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+:root[data-perf='leve'] *,
+:root[data-perf='leve'] *::before,
+:root[data-perf='leve'] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}
+:root[data-perf='leve'] :not(.spinner),
+:root[data-perf='leve'] ::before,
+:root[data-perf='leve'] ::after {
+  /* Quase zero, e não zero: quem espera o fim de uma animação (transitionend, animationend) continua sendo avisado. */
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+:root[data-perf='leve'] :is(.menu-list, .toast, .palette-box, .ra, .selection-bar, .graph-tip, .graph-info, .graph-controls, .graph-legend, .dialog) {
+  background-color: var(--bg-elev);
 }

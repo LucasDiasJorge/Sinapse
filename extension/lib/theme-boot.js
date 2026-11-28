@@ -7,8 +7,11 @@
   var script = document.currentScript;
   var font = 'opendyslexic';
   try {
+    // O perfil de desempenho deste computador (lib/performance.js): no "PC fraco", sem o fundo translúcido.
+    var perf = JSON.parse(localStorage.getItem('estudoteca:performance') || 'null');
+    if (perf && perf.resolved) root.dataset.perf = perf.resolved;
     if (localStorage.getItem('estudoteca:font') === 'system') font = 'system';
-    if (script && script.hasAttribute('data-backdrop') && localStorage.getItem('estudoteca:backdrop') !== 'solid') {
+    if (script && script.hasAttribute('data-backdrop') && localStorage.getItem('estudoteca:backdrop') !== 'solid' && root.dataset.perf !== 'leve') {
       root.dataset.backdrop = 'mica';
       var wall = JSON.parse(localStorage.getItem('estudoteca:wallpaper') || 'null');
       var css = wall && wall.url ? 'url("' + wall.url + '")' : wall && wall.color ? 'linear-gradient(' + wall.color + ', ' + wall.color + ')' : '';

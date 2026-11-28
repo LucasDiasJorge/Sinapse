@@ -330,6 +330,9 @@ async function autoScore() {
   const { autoScore: enabled, mainGoal, aiProvider } = meta.settings;
   const goal = String(mainGoal || '').trim();
   if (!enabled || !goal) return;
+  // No perfil de desempenho "PC fraco" (lib/performance.js), sem abrir a aba da IA em segundo plano.
+  const { performance: perf } = await chrome.storage.local.get('performance');
+  if (perf?.autoScore === false) return;
   const { [AUTO_SCORE_FAILED_KEY]: failed } = await chrome.storage.session.get(AUTO_SCORE_FAILED_KEY);
   if (failed && Date.now() - failed.at < AUTO_SCORE_PAUSE_MS) return;
   const now = Date.now();

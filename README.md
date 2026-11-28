@@ -436,6 +436,24 @@ Títulos ficam em negrito; o resto, não. Nada fica em caixa-alta, porque palavr
 - **Tema:** escuro, claro ou o do sistema, em **Configurações → Aparência e abas**. O último tema, a última fonte, o último fundo e a última cor ficam guardados para a tela abrir já com eles, sem piscar.
 - **Ícone:** um S que liga dois pontos, como uma sinapse liga dois neurônios, em degradê néon (do ciano ao rosa) sobre um quadrado arredondado escuro. O desenho fica em `extension/icons/icon.svg`, com uma versão simplificada para 16 e 32 px em `icon-small.svg` (sem o brilho, com o traço mais grosso). Os PNGs da extensão e o `.ico` do app de desktop saem deles. Na barra de tarefas, o ícone e o nome vêm do atalho do app (veja [App na área de trabalho](#app-na-área-de-trabalho)).
 
+### ⚡ Desempenho: PC forte, mediano ou fraco
+
+Em **Configurações → ⚡ Desempenho** (também no menu **Exibir** e na busca rápida), um perfil para a Sinapse rodar bem em qualquer computador. Ele é deste computador: não vai na sincronização nem no backup. **Automático**, o padrão, escolhe pelo hardware que o Chrome informa: até 4 núcleos ou 4 GB de memória, **PC fraco**; menos de 8 núcleos ou de 8 GB, **PC mediano**; senão, **PC forte**. A troca vale na hora, em todas as janelas abertas.
+
+| | PC forte | PC mediano | PC fraco |
+| --- | --- | --- | --- |
+| Desfoque (vidro) | em tudo | só em menus, avisos e diálogos; as barras fixas ficam quase opacas | nenhum |
+| Fundo translúcido (papel de parede) | sim | sim | não: sempre sólido, sem pedir o papel de parede ao host |
+| Animações e transições | sim | sim | não (o indicador de carregando continua) |
+| Listas longas (estudos, projetos, anotações) | desenhadas de uma vez | só o que está perto da vista | só o que está perto da vista |
+| Grafo | até 2x de resolução, 10 passos por quadro, 250 rótulos | 1,5x, 6 passos, 150 rótulos, assenta mais rápido | 1x, 3 passos, 80 rótulos, assenta bem mais rápido |
+| PDF em páginas | 2 páginas à frente, 6 guardadas, resolução da tela | 1 e 4, até 1,5x | 1 e 2, 1x |
+| Ouvir um estudo | 45 s de voz gerados à frente | 30 s | 15 s |
+| Ler o código / atualizar clonados | 2 e 4 por vez | 2 e 3 | 1 e 2 |
+| Nota automática da IA ao salvar | sim | sim | não (abre uma aba da IA em segundo plano; o **Priorizar com IA** continua) |
+
+O que mais pesa, medido com a CPU 4x mais lenta (simulando um PC fraco), 400 projetos e 400 estudos: abrir **Projetos** caiu de uns 290 ms (forte) para 175 ms (mediano) e 157 ms (fraco), e a CPU do **Grafo** nos primeiros 4 s, de 1.255 ms para 855 ms e 590 ms. O desfoque das barras fixas pesa na placa de vídeo a cada quadro de rolagem e não entra nessa medição. A escuta do "oi jorge" e a voz neural (uns 200 MB enquanto você ouve um estudo) continuam opcionais em qualquer perfil: num PC fraco, ligue só se precisar.
+
 ### App na área de trabalho
 
 No PowerShell, na raiz do workspace: `powershell -ExecutionPolicy Bypass -File tools\estudoteca\desktop\install.ps1`. O script cria o atalho **Sinapse** na Área de Trabalho e no Menu Iniciar, com o ícone da extensão (e apaga os atalhos com o nome antigo, **Estudoteca**). O atalho abre a tela principal numa janela própria do Chrome (`--app`), sem abas nem barra de endereço, no perfil em que a extensão está carregada. O script calcula o ID da extensão pela pasta e acha o perfil sozinho; se ela foi carregada de outro lugar, rode com `-ExtensionId` (e, se preciso, `-ChromeProfile`). Para fixar na barra de tarefas, abra o app e clique com o botão direito no ícone dele na barra → **Fixar**. Se mover a pasta da extensão, rode de novo; `desktop\uninstall.ps1` remove os atalhos.
@@ -606,6 +624,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `desktop/` | `install.ps1` / `uninstall.ps1` do app na área de trabalho (atalhos que abrem a tela principal com `--app`, ligados à janela do app pelo AppUserModelID, e o ícone gerado dos PNGs) e a barra de estudo (`barra/`: o programa WPF em C# e o script que o compila e abre) |
 | `extension/styles/base.css`, `extension/fonts/opendyslexic/` | Tema (neutros do macOS, cores de sistema, controles) e a fonte OpenDyslexic com a licença |
 | `extension/lib/accent.js`, `theme-boot.js`, `backdrop.js` | Cor de destaque (a do Windows ou a escolhida) → variáveis CSS de cada tema, com contraste garantido; o fundo translúcido (papel de parede reduzido, desfocado e alinhado com a tela); e o script que aplica o último tema, fonte, fundo e cor antes do primeiro desenho |
+| `extension/lib/performance.js` | Os perfis de desempenho (forte, mediano e fraco), a escolha automática pelo hardware e o perfil marcado no `<html>` (data-perf) para o CSS |
 | `extension/lib/read-aloud.js`, `extension/app/read-aloud.js` | Ouvir um estudo: o texto em trechos curtos e os saltos no tempo (funções puras) e o player (pausar, continuar e ±10 s, pela Web Audio) |
 | `extension/lib/tts.js` | A voz das respostas faladas: as vozes do Piper oferecidas, a padrão e a leitura da configuração (neural pelo host ou do Windows) |
 | `scripts/`, `test/`, `package.json` | Gerador do `.md` do roadmap (`build-roadmap-md.mjs`), catálogo dos livros (`build-books.mjs`), o cálculo do ID da extensão para os instaladores (`extension-id.ps1`) e testes (`node --test`); não fazem parte da extensão carregada no Chrome |

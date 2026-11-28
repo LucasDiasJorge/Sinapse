@@ -2,6 +2,7 @@
 // Física: repulsão aproximada por Barnes–Hut (quadtree), com a colisão no mesmo percurso, molas e gravidade.
 // A simulação roda com orçamento de tempo por quadro e para sozinha. O desenho troca o estado do canvas uma vez
 // por grupo de estilo, só desenha o que está na tela, e os rótulos que se sobreporiam ficam de fora.
+import { perfProfile } from '../lib/performance.js';
 const KIND_WEIGHT = { category: 4, project: 3, subcategory: 2, item: 1 };
 const KIND_RANK = { category: 0, subcategory: 1, item: 2, project: 3 };
 const LINK_KINDS = ['taxonomy', 'project', 'related'];
@@ -16,7 +17,6 @@ const LABEL_PRIORITY = ['category', 'project', 'subcategory', 'item'];
 const LABEL_LAYERS = ['item', 'subcategory', 'project', 'category'];
 
 const ALPHA_MIN = 0.004;
-const ALPHA_DECAY = 0.0228;
 const VELOCITY_KEEP = 0.6;
 const GRAVITY = 0.012;
 const REPULSION = 90;
@@ -25,14 +25,12 @@ const MAX_FORCE_DIST2 = 900 * 900;
 const THETA2 = 0.81;
 const COLLIDE_PAD = 4;
 const MAX_DEPTH = 18;
-const FRAME_BUDGET_MS = 10;
-const MAX_TICKS_PER_FRAME = 10;
+// O orçamento por quadro, os passos da simulação, o resfriamento, a resolução e os rótulos vêm do perfil de desempenho
+// (o "PC forte" usa 10 ms, 10 passos, 0,0228, até 2x de resolução e 250 rótulos).
 const DRAG_TICKS_PER_FRAME = 2;
-const MAX_DPR = 2;
 const LABEL_MAX = 42;
 const LABEL_CELL = 96;
 // Rótulos por quadro (fora o do hover e o selecionado): além disso, quase todos se sobreporiam.
-const MAX_LABELS = 250;
 // Enquanto o layout ainda se espalha (alpha alto), os títulos dos estudos só pesariam: ficam para depois.
 const ITEM_LABEL_ALPHA = 0.3;
 const ZOOM_MIN = 0.1;
@@ -133,7 +131,7 @@ export class ForceGraph {
 
   resize() {
     const rect = this.canvas.parentElement.getBoundingClientRect();
-    this.dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    this.dpr = Math.min(perfProfile().graph.dpr, window.devicePixelRatio || 1);
     this.width = Math.max(200, rect.width);
     this.height = Math.max(200, rect.height);
     this.canvas.width = Math.round(this.width * this.dpr);
@@ -338,10 +336,11 @@ export class ForceGraph {
     let again = false;
     if (this.alpha > ALPHA_MIN) {
       const start = performance.now();
-      const max = this.pointer?.node ? DRAG_TICKS_PER_FRAME : MAX_TICKS_PER_FRAME;
+      const { ticksPerFrame, frameBudgetMs } = perfProfile().graph;
+      const max = this.pointer?.node ? Math.min(DRAG_TICKS_PER_FRAME, ticksPerFrame) : ticksPerFrame;
       let ticks = 0;
       do this.tick();
-      while (++ticks < max && this.alpha > ALPHA_MIN && performance.now() - start < FRAME_BUDGET_MS);
+      while (++ticks < max && this.alpha > ALPHA_MIN && performance.now() - start < frameBudgetMs);
       this.dirty = true;
       if (this.alpha > ALPHA_MIN) again = true;
       else this.alpha = 0;
@@ -456,7 +455,8 @@ export class ForceGraph {
       node.x += node.vx;
       node.y += node.vy;
     }
-    this.alpha *= 1 - ALPHA_DECAY;
+    // O resfriamento da simulação vem do perfil: no "PC fraco" ela assenta em menos passos (leiaute um pouco menos fino).
+    this.alpha *= 1 - perfProfile().graph.alphaDecay;
   }
 
   /** Quadtree dos nós; as células vêm de um pool reaproveitado a cada tique, sem lixo para o GC. */
@@ -947,6 +947,7 @@ export class ForceGraph {
     const layers = { category: [], project: [], subcategory: [], item: [] };
     const forced = [];
     let placed = 0;
+    const MAX_LABELS = perfProfile().graph.labels;
     const place = (n, force) => {
       if (n.labelFrame === frame || !n.labelText) return;
       if (!force && (placed >= MAX_LABELS || (n.kind === 'item' && !itemLabels))) return;

@@ -25,6 +25,7 @@ import { windowControlsHtml } from '../window-frame.js';
 import { renderDiagrams } from '../diagrams.js';
 import { closeFigureZoom, zoomFigureOnClick } from '../figure-zoom.js';
 import { isListenable, readAloud } from '../read-aloud.js';
+import { perfProfile } from '../../lib/performance.js';
 
 const PREFS_KEY = 'estudoteca:study';
 const WIDTHS = ['narrow', 'medium', 'wide', 'full'];
@@ -328,7 +329,7 @@ function renderReader(view, id) {
     cancelAnimationFrame(tween);
     const from = docEl.scrollLeft;
     const distance = left - from;
-    if (Math.abs(distance) < 1 || Math.abs(distance) > 2 * pitch() + 1 || reducedMotion.matches) {
+    if (Math.abs(distance) < 1 || Math.abs(distance) > 2 * pitch() + 1 || reducedMotion.matches || !perfProfile().motion) {
       state.animating = false;
       docEl.scrollLeft = left;
       return;

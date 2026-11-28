@@ -14,6 +14,7 @@ import { describeWake, onWakeChange, requestMic, restartWake, setWakeEnabled, se
 import { VOICE_LANGS, installLocal, localStatus } from '../../lib/speech.js';
 import { exportBackup, readBackup, importBackup, importMaterialsPack, MATERIALS_PACK } from '../../lib/backup.js';
 import { windowsAccent } from '../../lib/accent.js';
+import { PROFILES, detectProfile, hardware, performanceMode, perfProfile, setPerformanceMode } from '../../lib/performance.js';
 import { PIPER_VOICES, TTS_SAMPLE, parseVoice } from '../../lib/tts.js';
 import { call } from '../sync.js';
 import { saveFullBackup } from '../full-backup.js';
@@ -262,6 +263,20 @@ export function render(view, route) {
         <label class="check"><input type="checkbox" data-set="skipPinnedTabs" /> Ignorar abas fixadas ao salvar todas</label>
       </section>
 
+      <section class="panel" data-secao="desempenho">
+        <h2>⚡ Desempenho</h2>
+        <p class="small muted">Deixe a Sinapse leve num computador mais simples. Vale só para este computador (não vai na sincronização nem no backup).</p>
+        <div class="perf-options" role="radiogroup" aria-label="Perfil de desempenho" id="perf-options">
+          ${['auto', 'forte', 'medio', 'leve'].map(
+            (mode) => html`<label class="perf-option" data-perf-option="${mode}">
+              <input type="radio" name="perf-mode" value="${mode}" />
+              <span class="perf-option-text"><b>${mode === 'auto' ? 'Automático' : PROFILES[mode].label}</b><span class="small muted" data-perf-hint="${mode}">${mode === 'auto' ? '' : PROFILES[mode].hint}</span></span>
+            </label>`,
+          )}
+        </div>
+        <p class="small faint" id="perf-note" aria-live="polite"></p>
+      </section>
+
       <section class="panel" data-secao="atalhos">
         <h2>⌨️ Atalhos do teclado</h2>
         <ul class="plain-list" id="shortcuts"></ul>
@@ -285,6 +300,7 @@ export function render(view, route) {
     clear.disabled = !hints;
     drawAccent();
     drawTts();
+    drawPerformance();
   };
 
   // As vozes neurais (Piper): o que o host local já instalou ({ python, runtime, voices }) ou o erro dele.
@@ -377,6 +393,18 @@ export function render(view, route) {
     } finally {
       button.disabled = !!ttsBusy;
     }
+  };
+
+  const drawPerformance = () => {
+    const mode = performanceMode();
+    const hw = hardware();
+    const detected = PROFILES[detectProfile(hw)];
+    const facts = [hw.cores ? `${hw.cores} núcleos` : '', hw.memory ? `${hw.memory >= 8 ? '8 GB ou mais' : `${hw.memory} GB`} de memória` : ''].filter(Boolean).join(', ');
+    view.querySelector('[data-perf-hint="auto"]').textContent = `Escolhe pelo hardware deste computador: ${detected.label}${facts ? ` (${facts})` : ''}.`;
+    for (const input of view.querySelectorAll('input[name="perf-mode"]')) input.checked = input.value === mode;
+    for (const option of view.querySelectorAll('[data-perf-option]')) option.classList.toggle('is-on', option.dataset.perfOption === mode);
+    const profile = perfProfile();
+    view.querySelector('#perf-note').textContent = `Em uso: ${profile.label}.${profile.wallpaper ? '' : ' O fundo fica sólido, qualquer que seja a escolha em Aparência.'}${profile.autoScore ? '' : ' A nota automática da IA ao salvar fica desligada (o "Priorizar com IA" continua).'}`;
   };
 
   const drawAccent = () => {
@@ -604,6 +632,13 @@ export function render(view, route) {
 
   const onChange = async (e) => {
     const el = e.target;
+    if (el.name === 'perf-mode') {
+      const profile = setPerformanceMode(el.value);
+      applyAppearance(store.settings(), { backdrop: true });
+      drawPerformance();
+      toast(`Desempenho: ${el.value === 'auto' ? `automático (${profile.label})` : profile.label}.`, { type: 'ok', timeout: 2500 });
+      return;
+    }
     if (el.id === 's-accent') {
       await setAccent(el.value.toLowerCase());
       return;

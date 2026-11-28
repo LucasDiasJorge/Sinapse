@@ -12,6 +12,7 @@ import { classify } from '../lib/classifier.js';
 import { createProject } from '../lib/db.js';
 import { providerOf } from '../lib/ai.js';
 import { uid, uniqueStrings } from '../lib/util.js';
+import { perfProfile } from '../lib/performance.js';
 import { aiJob, askInBrowser, canTakeAnswer, cancelAiJob, jobStatusText, takeAnswerNow } from './ai-browser.js';
 
 const MAX_LINKED_STUDIES = 12;
@@ -211,10 +212,8 @@ export async function runRepoAiAnalysis(projectId, providerId) {
 
 // ---------- ler o código de vários projetos ----------
 
-const PARALLEL_READS = 2;
-
 /**
- * Lê (analisa) o código dos projetos, dois por vez: baixa a amostra do GitHub e grava a análise em cada um. job.cancelled
+ * Lê (analisa) o código dos projetos, dois por vez (um no perfil "PC fraco"): baixa a amostra do GitHub e grava a análise em cada um. job.cancelled
  * para no próximo; onProgress(feitos, total, nome). Devolve { total, done, failed: [{ name, error }], scores: [{ name,
  * before, after }] }. Sem login no GitHub, lança GitHubAuthError; um 401 no meio também para tudo.
  */
@@ -239,7 +238,7 @@ export async function analyzeMany(projectIds, { job = {}, onProgress = () => {} 
       result.done++;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_READS, total) }, worker));
+  await Promise.all(Array.from({ length: Math.min(perfProfile().parallelReads, total) }, worker));
   return result;
 }
 

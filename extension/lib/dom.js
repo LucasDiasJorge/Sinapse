@@ -1,5 +1,6 @@
 import { escapeHtml } from './util.js';
 import { applyAccent, setAccentColor } from './accent.js';
+import { PERF_KEY, applyPerformance, perfProfile } from './performance.js';
 import { watchBackdrop } from './backdrop.js';
 
 export class SafeHtml {
@@ -56,8 +57,23 @@ export function applyFont(font) {
   }
 }
 
-/** O tema, a cor de destaque e a fonte das configurações; backdrop: esta janela pode ter o fundo translúcido. */
+let lastAppearance = null;
+
+/**
+ * O perfil de desempenho deste computador, o tema, a cor de destaque e a fonte das configurações; backdrop: esta janela
+ * pode ter o fundo translúcido (que o perfil "PC fraco" desliga).
+ */
 export function applyAppearance(settings, { backdrop = false } = {}) {
+  if (!lastAppearance) {
+    // O perfil trocado em outra janela (Configurações) vale aqui também, sem recarregar.
+    addEventListener('storage', (event) => {
+      if (event.key !== PERF_KEY || !lastAppearance) return;
+      applyPerformance();
+      if (lastAppearance.backdrop) applyBackdrop(lastAppearance.settings.backdrop);
+    });
+  }
+  lastAppearance = { settings, backdrop };
+  applyPerformance();
   setAccentColor(settings.accentColor);
   applyTheme(settings.theme);
   applyFont(settings.font);
@@ -66,9 +82,12 @@ export function applyAppearance(settings, { backdrop = false } = {}) {
 
 let watchingBackdrop = false;
 
-/** Fundo translúcido ('mica', o padrão: o papel de parede atrás da interface) ou sólido; lembrado para o theme-boot.js. */
+/**
+ * Fundo translúcido ('mica', o padrão: o papel de parede atrás da interface) ou sólido; lembrado para o theme-boot.js.
+ * No perfil "PC fraco", sempre sólido (nem pede o papel de parede ao host).
+ */
 export function applyBackdrop(backdrop) {
-  const value = backdrop === 'solid' ? 'solid' : 'mica';
+  const value = backdrop === 'solid' || !perfProfile().wallpaper ? 'solid' : 'mica';
   try {
     localStorage.setItem('estudoteca:backdrop', value);
   } catch {

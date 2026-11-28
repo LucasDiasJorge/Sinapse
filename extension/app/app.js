@@ -246,6 +246,8 @@ const titleBarMenus = () => [
       '-',
       switchItem('Fonte para dislexia (OpenDyslexic)', 'font', 'opendyslexic', 'system'),
       switchItem('Fundo translúcido', 'backdrop', 'mica', 'solid'),
+      '-',
+      { label: 'Desempenho (PC forte, mediano ou fraco)…', run: () => openSettings('desempenho') },
     ],
   },
   {
@@ -296,6 +298,7 @@ async function init() {
     { label: 'Escuta “oi jorge”: pausar ou retomar', icon: '🎙', hint: 'a frase que abre a anotação por voz', keywords: 'voz ouvir microfone frase ativacao jorge pausar escuta', run: toggleWake },
     { label: 'Abrir a barra de estudo', icon: '⏱', hint: 'no topo da tela', keywords: 'foco timer relogio hora tarefas desktop', run: () => openStudyBar() },
     { label: 'Nova anotação por voz', icon: '🎙', keywords: 'ditado microfone nota falar', run: quickNote },
+    { label: 'Desempenho: perfil do computador', icon: '⚡', hint: 'PC forte, mediano ou fraco', keywords: 'desempenho performance lento leve fraco rapido pc perfil', run: () => openSettings('desempenho') },
     { label: 'Backup geral (salvar tudo)', icon: '💾', hint: 'um .zip com todos os dados', keywords: 'backup exportar salvar tudo copia seguranca zip', run: () => saveFullBackup() },
     { label: 'Fiz commit hoje?', icon: '🟩', hint: 'as contribuições de hoje no GitHub', keywords: 'commit github contribuicao sequencia streak hoje push', run: () => askCommitToday() },
     {
