@@ -5,9 +5,9 @@ import { PROJECT_STATUSES, createProject } from '../../lib/db.js';
 import { renderMarkdown } from '../../lib/markdown.js';
 import { slugify, truncate, downloadText, debounce, uid, uniqueStrings, isHttpUrl, formatDate, relativeTime, normalizeText } from '../../lib/util.js';
 import { typeById } from '../../lib/taxonomy.js';
-import { toast, promptDialog, confirmDialog, pickItems } from '../ui.js';
+import { toast, promptDialog, confirmDialog, openDialog, pickItems } from '../ui.js';
 import { runProjectPlan } from '../actions.js';
-import { addFindingTask, analyzeProjectRepo, cancelRepoReview, pasteRepoReview, repoOfProject, repoReviewJob, runRepoAiAnalysis, takeRepoReviewNow } from '../repos.js';
+import { addFindingTask, analyzeMany, analyzeProjectRepo, cancelRepoReview, hasCodeAnalysis, pasteRepoReview, repoOfProject, repoReviewJob, runRepoAiAnalysis, takeRepoReviewNow } from '../repos.js';
 import { onAiJobs } from '../ai-browser.js';
 import { sparkline } from '../charts.js';
 import { AI_PROVIDERS, providerOf } from '../../lib/ai.js';
@@ -308,6 +308,8 @@ function projectCard(p) {
 export function renderList(view) {
   let query = '';
   let scope = 'all';
+  // Lendo o código de todos os projetos (o botão fica desligado).
+  let reading = false;
   view.innerHTML = String(html`
     <div class="page">
       <header class="page-head">
@@ -329,6 +331,7 @@ export function renderList(view) {
           </label>
           <div class="pills" id="p-scope"></div>
           <span class="p-count" id="p-count" role="status"></span>
+          <button class="btn btn-sm p-read" type="button" id="p-read-all" title="Lê o código de todos os projetos da lista no GitHub e mede cada um (organização, funções, erros, segurança…)">🔎 Ler todos</button>
           <button class="btn btn-sm p-update" type="button" id="p-update-all" title="git fetch e avanço da main/master só por fast-forward, em todos os projetos clonados da lista">Atualizar clonados</button>
         </div>
         <div class="p-local" id="p-local-line"></div>
@@ -357,6 +360,11 @@ export function renderList(view) {
     view.querySelector('#p-scope').innerHTML = String(html`${pills.map(([id, label]) => html`<button class="pill${id === scope ? ' is-on' : ''}" type="button" data-scope="${id}">${label} <em>${String(counts[id])}</em></button>`)}`);
     view.querySelector('#p-count').textContent = query ? `${projects.filter(matches).length} de ${counts[scope]}` : '';
     view.querySelector('#p-update-all').hidden = !scan || !counts.cloned;
+    const readable = projects.filter(matches).filter((p) => repoOfProject(p));
+    const readAll = view.querySelector('#p-read-all');
+    readAll.hidden = !readable.length;
+    readAll.disabled = reading;
+    readAll.textContent = reading ? '🔎 Lendo…' : `🔎 Ler todos (${readable.length})`;
     view.querySelector('#p-local-line').innerHTML = String(
       error
         ? html`<span class="p-local-text">${hostHint(error)}</span>`
@@ -392,6 +400,48 @@ export function renderList(view) {
   drawGrid();
   let scanned = !!reposState().scan;
   scanRepos({ fresh: true });
+
+  /** Lê o código de todos os projetos da lista com repositório: só os que faltam ou todos, a escolha é de quem clica. */
+  const readAll = async () => {
+    const list = all().filter(matches).filter((p) => repoOfProject(p));
+    if (!list.length || reading) return;
+    const missing = list.filter((p) => !hasCodeAnalysis(p));
+    const choice = await openDialog({
+      title: 'Ler o código dos projetos',
+      body: html`<p class="dialog-text">A Sinapse baixa uma amostra do código de cada projeto no GitHub e mede tudo (organização, funções, complexidade, duplicação, erros, segurança, legibilidade e testes). Leva uns segundos por projeto; dá para parar no meio, e o que já foi lido fica salvo.</p>
+        <p class="dialog-text"><b>${String(list.length)}</b> projeto(s) na lista, <b>${String(missing.length)}</b> ainda sem a leitura atual.</p>`,
+      actions: [
+        { label: 'Cancelar', value: null },
+        ...(missing.length && missing.length < list.length ? [{ label: `Só os ${missing.length} sem leitura`, value: 'missing' }] : []),
+        { label: missing.length === list.length ? `Ler os ${list.length}` : `Reler os ${list.length}`, value: 'all', primary: true },
+      ],
+    });
+    if (!choice) return;
+    const ids = (choice === 'missing' ? missing : list).map((p) => p.id);
+    const job = { cancelled: false };
+    const working = toast(`Lendo 0 de ${ids.length}…`, { timeout: 0, action: { label: 'Parar', onClick: () => (job.cancelled = true) } });
+    reading = true;
+    drawToolbar();
+    try {
+      const result = await analyzeMany(ids, {
+        job,
+        onProgress: (count, of, name) => (working.querySelector('.grow').textContent = `Lendo ${count} de ${of}: ${name}…`),
+      });
+      const scored = result.scores.filter((s) => s.after != null);
+      const mean = scored.length ? Math.round(scored.reduce((sum, s) => sum + s.after, 0) / scored.length) : null;
+      const failedText = result.failed.length ? ` ${result.failed.length} falhou(aram): ${result.failed.slice(0, 3).map((f) => `${f.name} (${f.error})`).join('; ')}${result.failed.length > 3 ? '…' : ''}.` : '';
+      toast(`${job.cancelled ? `Parado em ${result.done} de ${result.total}.` : `${result.total - result.failed.length} de ${result.total} projeto(s) lido(s).`}${mean != null ? ` Nota média do código: ${mean}.` : ''}${failedText}`, {
+        type: result.failed.length ? 'error' : 'ok',
+        timeout: result.failed.length ? 0 : 9000,
+      });
+    } catch (error) {
+      toast(error.message, { type: 'error', timeout: 9000 });
+    } finally {
+      working.remove();
+      reading = false;
+      drawToolbar();
+    }
+  };
 
   const updateAll = async (button) => {
     const paths = uniqueStrings(all().filter(matches).map((p) => localRepo(p)?.local?.path).filter((where) => where && where !== '.'));
@@ -435,6 +485,10 @@ export function renderList(view) {
     const scopeButton = e.target.closest('[data-scope]');
     if (scopeButton) {
       setScope(scopeButton.dataset.scope);
+      return;
+    }
+    if (e.target.closest('#p-read-all')) {
+      await readAll();
       return;
     }
     const updateButtonEl = e.target.closest('#p-update-all');

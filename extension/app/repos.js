@@ -209,6 +209,40 @@ export async function runRepoAiAnalysis(projectId, providerId) {
   }
 }
 
+// ---------- ler o código de vários projetos ----------
+
+const PARALLEL_READS = 2;
+
+/**
+ * Lê (analisa) o código dos projetos, dois por vez: baixa a amostra do GitHub e grava a análise em cada um. job.cancelled
+ * para no próximo; onProgress(feitos, total, nome). Devolve { total, done, failed: [{ name, error }], scores: [{ name,
+ * before, after }] }. Sem login no GitHub, lança GitHubAuthError; um 401 no meio também para tudo.
+ */
+export async function analyzeMany(projectIds, { job = {}, onProgress = () => {} } = {}) {
+  const queue = projectIds.map((id) => store.getProject(id)).filter((p) => p && repoOfProject(p));
+  const total = queue.length;
+  if (total && !(await getAuth())) throw new GitHubAuthError('Entre com o GitHub em Projetos → 🐙 Importar do GitHub.');
+  const result = { total, done: 0, failed: [], scores: [] };
+  let stop = false;
+  const worker = async () => {
+    while (queue.length && !job.cancelled && !stop) {
+      const project = queue.shift();
+      onProgress(result.done, total, project.name);
+      const before = project.repo?.analysis?.score ?? null;
+      try {
+        const saved = await analyzeProjectRepo(project.id);
+        result.scores.push({ name: project.name, before, after: saved?.repo?.analysis?.score ?? null });
+      } catch (e) {
+        result.failed.push({ name: project.name, error: e.message });
+        if (e instanceof GitHubAuthError) stop = true;
+      }
+      result.done++;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_READS, total) }, worker));
+  return result;
+}
+
 // ---------- preparo da avaliação técnica ----------
 
 /**

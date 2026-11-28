@@ -364,6 +364,11 @@ ${lines.join('\n')}`;
 
 /** Objetos JSON completos dentro de um texto qualquer (ignora chaves dentro de strings). */
 export function jsonObjects(text) {
+  return jsonSpans(text).map((span) => span.value);
+}
+
+/** Os objetos JSON do texto, com onde cada um começa e termina: [{ start, end (exclusivo), value }]. */
+export function jsonSpans(text) {
   const out = [];
   for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
     let depth = 0;
@@ -379,7 +384,7 @@ export function jsonObjects(text) {
       else if (ch === '{') depth++;
       else if (ch === '}' && --depth === 0) {
         try {
-          out.push(JSON.parse(text.slice(start, i + 1)));
+          out.push({ start, end: i + 1, value: JSON.parse(text.slice(start, i + 1)) });
           start = i;
         } catch {
           // não é JSON: tenta a partir da próxima chave
@@ -389,6 +394,21 @@ export function jsonObjects(text) {
     }
   }
   return out;
+}
+
+/**
+ * O texto sem os blocos JSON que accept aprova (o JSON vira dados, não texto para ler), com as cercas ```json em volta
+ * e o rótulo "json" solto que a leitura da página da IA deixa quando o bloco de código chega sem as cercas.
+ */
+export function stripJsonBlocks(text, accept = () => true) {
+  let out = String(text || '');
+  const spans = jsonSpans(out).filter((span) => accept(out.slice(span.start, span.end)));
+  for (const { start, end } of spans.reverse()) {
+    const before = out.slice(0, start).replace(/(?:`{3,}[ \t]*(?:json)?|(?:^|\n)[ \t]*json)[ \t]*\n?\s*$/i, '');
+    const after = out.slice(end).replace(/^\s*`{3,}[ \t]*/, '');
+    out = `${before.trimEnd()}\n\n${after.trimStart()}`;
+  }
+  return out.trim();
 }
 
 /** Lê as notas da resposta da IA. Devolve Map id do item → { score, reason }; vazio se não achou um JSON válido. */

@@ -3339,8 +3339,13 @@ a.roadmap-row:hover {
 .p-count:empty {
   display: none;
 }
+/* Ler todos e Atualizar clonados ficam juntos, à direita da barra. */
+.p-read,
 .p-update {
   margin-left: auto;
+}
+.p-read:not([hidden]) + .p-update {
+  margin-left: 0;
 }
 .p-local {
   display: flex;
@@ -3378,6 +3383,7 @@ a.roadmap-row:hover {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  .p-read,
   .p-update {
     margin-left: 0;
   }

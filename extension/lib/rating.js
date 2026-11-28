@@ -6,7 +6,8 @@
 import { AI_PROVIDERS } from './ai.js';
 import { fenceOf } from './code-analysis.js';
 import { ANALYSIS_VERSION } from './repo-analysis.js';
-import { fillTemplate, jsonObjects, oneLine } from './prompt.js';
+import { fillTemplate, jsonObjects, oneLine, stripJsonBlocks } from './prompt.js';
+import { parseReviewAnswer } from './code-review.js';
 import { formatDate, normalizeText, truncate } from './util.js';
 
 export const DEFAULT_RATING_QUESTION = 'Como eu me saio de 0 a 100 como dev backend?';
@@ -271,7 +272,7 @@ const hasCode = (p) => p.repo?.analysis?.version === ANALYSIS_VERSION;
 const evidence = (p) => (hasCode(p) ? 4 : p.repo?.analysis ? 1 : 0) + (p.repo?.ai?.text ? 2 : 0) + (p.repo?.fullName || p.repoUrl ? 1 : 0);
 
 /** A revisão da IA guardada no projeto: o resumo do JSON ou, nas antigas, o texto sem o bloco JSON. */
-const reviewText = (ai) => ai.summary || ai.text.replace(/```(?:json)?\s*\{[\s\S]*?\}\s*```/, '');
+const reviewText = (ai) => ai.summary || stripJsonBlocks(ai.text, (json) => !!parseReviewAnswer(json));
 
 /** Um achado numa linha: [gravidade] o problema (arquivo:linha). */
 function findingText(f) {

@@ -3,7 +3,7 @@
 // revisão em Markdown). A IA avalia o código em si, não a vitrine do repositório. Funções puras.
 import { CODE_DIMENSIONS, codeExcerpt, fenceOf, isTestPath, languageOf } from './code-analysis.js';
 import { treeOutline } from './repo-analysis.js';
-import { DIRECT_ANSWER, jsonObjects, oneLine, pickNoteReply } from './prompt.js';
+import { DIRECT_ANSWER, jsonObjects, oneLine, pickNoteReply, stripJsonBlocks } from './prompt.js';
 import { clamp } from './util.js';
 
 // As dimensões no JSON da resposta (em português, sem acento) → as da análise automática.
@@ -122,8 +122,8 @@ export function pickReviewAnswer(read = {}) {
   return parseReviewAnswer(reply) ? reply : '';
 }
 
-/** A revisão para mostrar: a resposta sem o bloco JSON (que vira a nota, as dimensões e os achados). */
-export const reviewMarkdown = (text) =>
-  String(text || '')
-    .replace(/```(?:json)?\s*\{[\s\S]*?\}\s*```/, '')
-    .trim();
+/**
+ * A revisão para mostrar: a resposta sem o bloco JSON (que vira a nota, as dimensões e os achados), com ou sem as
+ * cercas ```json (a leitura da página da IA pode trazer o bloco sem elas, só com o rótulo "json").
+ */
+export const reviewMarkdown = (text) => stripJsonBlocks(text, (json) => !!parseReviewAnswer(json));

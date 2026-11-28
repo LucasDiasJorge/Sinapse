@@ -75,3 +75,23 @@ test('a resposta da revisão vira a nota, as dimensões (com os nomes da anális
   assert.equal(pickReviewAnswer({ answer: '## Visão geral do código\nAinda escrevendo…' }), '');
   assert.equal(pickReviewAnswer({ answer: ANSWER }), ANSWER);
 });
+
+test('a revisão para mostrar não leva o JSON, com ou sem as cercas (a página da IA pode trazer o bloco sem elas, com o rótulo "json")', () => {
+  const json = JSON.stringify({ nota: 52, resumo: 'Script de 13 linhas.', dimensoes: [{ id: 'organizacao', nota: 45, comentario: 'Sem guarda `if __name__ == "__main__"`, então importar já dispara.' }], achados: [{ arquivo: 'src/a.py', linha: 4, gravidade: 'media', problema: 'Caminho fixo', sugestao: 'Usar argumento' }] }, null, 2);
+  const explanation = '## Visão geral\nTexto da revisão, com um {objeto} que não é JSON.';
+  const outputs = [
+    `Segue:\n\n\`\`\`json\n${json}\n\`\`\`\n\n${explanation}`,
+    `Segue:\n\njson\n${json}\n\n${explanation}`,
+    `json\n${json}\n${explanation}`,
+    `\`\`\`\n${json}\n\`\`\`\n${explanation}`,
+  ];
+  for (const text of outputs) {
+    assert.ok(parseReviewAnswer(text), 'a nota ainda é lida');
+    const shown = reviewMarkdown(text);
+    assert.ok(!shown.includes('"nota"') && !shown.includes('organizacao') && !/^json$/m.test(shown) && !shown.includes('```'), shown);
+    assert.ok(shown.endsWith(explanation), shown);
+  }
+  // Um JSON que não é a revisão (ou um texto sem JSON) fica como está.
+  assert.equal(reviewMarkdown('Veja {"a": 1} no texto.'), 'Veja {"a": 1} no texto.');
+  assert.equal(reviewMarkdown(''), '');
+});
