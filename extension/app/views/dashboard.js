@@ -9,6 +9,7 @@ import { toast } from '../ui.js';
 import { openAddDialog } from '../add.js';
 import { runAiPrioritization } from '../actions.js';
 import { startFocus } from '../focus.js';
+import { mountGithubBoard } from '../github-board.js';
 
 const MAX_FOCUS = 3;
 // O painel mostra pouco de propósito: o destaque, até 5 itens para hoje e uma linha de pendências.
@@ -51,7 +52,7 @@ function greeting() {
 function welcome() {
   return html`
     <div class="page welcome">
-      <h1>Bem-vindo à Estudoteca 📚</h1>
+      <h1>Bem-vindo à Sinapse 📚</h1>
       <p class="lead">Vídeos, cursos, artigos e documentação de computação num lugar só, organizados por área, para estudar sem se perder.</p>
       <div class="welcome-grid">
         <div class="step"><b>1. Salve</b><span>Clique no ícone da extensão em qualquer página: o painel abre à direita, com o que dá para salvar. Ou use <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> ou o botão direito → <em>Salvar página</em>. Muitas abas abertas? No painel, <em>Salvar todas</em> (e feche as abas). PDFs de livros, vídeos e tópicos para pesquisar depois entram pelo <em>＋ Adicionar</em>.</span></div>
@@ -193,6 +194,10 @@ function template() {
 
       ${heroHtml}
 
+      <section id="dash-github"></section>
+
+      <div class="dash-cols">
+      <div class="dash-main">
       ${rows.length
         ? html`<section class="panel today">
             <header class="panel-head"><h2>Para hoje</h2><a class="small" href="#/biblioteca?sort=priority">ver tudo</a></header>
@@ -208,6 +213,8 @@ function template() {
                 <button class="btn" type="button" data-dash="add-topic">💡 Anotar um tópico</button>
               </div>
             </section>`}
+      </div>
+      <div class="dash-aside">
 
       ${pending.length
         ? html`<nav class="pending" aria-label="Pendências">${pending.map((p) => html`<a class="pending-item${p.warn ? ' is-warn' : ''}" href="${p.href}" title="${p.title || ''}">${p.text}</a>`)}</nav>`
@@ -254,12 +261,18 @@ function template() {
             )}
           </div>`,
       )}
+      </div>
+      </div>
     </div>`;
 }
 
 export function render(view) {
+  // O quadro do GitHub é montado uma vez e volta para o lugar a cada redesenho do Painel (não lê tudo de novo).
+  const board = document.createElement('section');
+  const unmountBoard = mountGithubBoard(board);
   const draw = () => {
     view.innerHTML = String(template());
+    view.querySelector('#dash-github')?.replaceWith(board);
   };
   draw();
   const unbind = bindItemActions(view);
@@ -296,6 +309,7 @@ export function render(view) {
   const unsubscribe = store.subscribe(draw);
   return () => {
     unbind();
+    unmountBoard();
     view.removeEventListener('click', onClick);
     view.removeEventListener('toggle', onToggle, true);
     unsubscribe();

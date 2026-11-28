@@ -1,7 +1,15 @@
-// Login no GitHub pelo Device Flow (sem segredo na extensão) e leitura dos repositórios pela API REST.
+// Login no GitHub pelo Device Flow (sem segredo na extensão) e leitura dos repositórios pela API REST, com o código dos
+// arquivos pela API GraphQL (uma consulta traz vários arquivos).
+import { pickSourceFiles } from './code-analysis.js';
+import { parseContributionsHtml } from './contributions.js';
+
 const API = 'https://api.github.com';
+const GRAPHQL = 'https://api.github.com/graphql';
 const AUTH_KEY = 'github:auth';
-// repo: ler repositórios privados (o GitHub não tem escopo só de leitura para OAuth Apps). A Estudoteca só faz GET.
+// Quantos arquivos cada consulta GraphQL traz, e quantos a API REST lê se a GraphQL falhar.
+const BLOBS_PER_QUERY = 25;
+const REST_FALLBACK_FILES = 20;
+// repo: ler repositórios privados (o GitHub não tem escopo só de leitura para OAuth Apps). A Sinapse só faz GET.
 export const GITHUB_SCOPES = 'repo read:user';
 export const OAUTH_APP_URL = 'https://github.com/settings/applications/new';
 export const AUTHORIZED_APPS_URL = 'https://github.com/settings/applications';
@@ -149,11 +157,71 @@ export function parseRepoUrl(url) {
 const MANIFEST = /(^|\/)(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|composer\.json|Gemfile|pubspec\.yaml|pom\.xml|build\.gradle(\.kts)?|[^/]+\.csproj)$/;
 const MAX_MANIFESTS = 6;
 
-/** Tudo o que a análise usa: metadados, linguagens, árvore de arquivos, README, commits recentes e manifestos de dependências. */
+/** Uma consulta à API GraphQL (só leitura). Erros de um campo (arquivo que não existe) vêm como null nos dados. */
+async function graphql(token, query, variables) {
+  let res;
+  try {
+    res = await fetch(GRAPHQL, {
+      method: 'POST',
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables }),
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error('Sem conexão com a API do GitHub.');
+  }
+  if (res.status === 401) throw new GitHubAuthError('A sessão do GitHub expirou ou foi revogada. Entre de novo.');
+  if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} na consulta do código.`);
+  const body = await res.json().catch(() => ({}));
+  if (!body.data) throw new Error(body.errors?.[0]?.message || 'O GitHub não devolveu o código.');
+  return body.data;
+}
+
+/**
+ * O texto destes arquivos no ref (branch), em consultas GraphQL de BLOBS_PER_QUERY arquivos (binários ficam de fora).
+ * Se a GraphQL falhar, os que faltarem são lidos pela API REST, um por um, até REST_FALLBACK_FILES.
+ */
+export async function fetchBlobs(token, fullName, ref, paths) {
+  const [owner, name] = fullName.split('/');
+  const out = [];
+  try {
+    for (let start = 0; start < paths.length; start += BLOBS_PER_QUERY) {
+      const chunk = paths.slice(start, start + BLOBS_PER_QUERY);
+      const variables = { owner, name };
+      const declared = ['$owner: String!', '$name: String!'];
+      const fields = chunk.map((path, k) => {
+        variables[`e${k}`] = `${ref || 'HEAD'}:${path}`;
+        declared.push(`$e${k}: String!`);
+        return `f${k}: object(expression: $e${k}) { ... on Blob { text isBinary } }`;
+      });
+      const data = await graphql(token, `query(${declared.join(', ')}) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`, variables);
+      chunk.forEach((path, k) => {
+        const blob = data.repository?.[`f${k}`];
+        if (blob && !blob.isBinary && typeof blob.text === 'string') out.push({ path, text: blob.text });
+      });
+    }
+    return out;
+  } catch (error) {
+    if (error instanceof GitHubAuthError) throw error;
+    const done = new Set(out.map((file) => file.path));
+    for (const path of paths.filter((p) => !done.has(p)).slice(0, REST_FALLBACK_FILES)) {
+      const encoded = path.split('/').map(encodeURIComponent).join('/');
+      const res = await request(token, `/repos/${fullName}/contents/${encoded}?ref=${encodeURIComponent(ref || 'HEAD')}`, { raw: true, optional: true }).catch(() => null);
+      if (res?.body != null) out.push({ path, text: String(res.body) });
+    }
+    return out;
+  }
+}
+
+/**
+ * Tudo o que a análise usa: metadados, linguagens, árvore de arquivos, README, commits recentes, manifestos de
+ * dependências e o código de uma amostra dos arquivos (code-analysis.pickSourceFiles), com o ref (a branch padrão).
+ */
 export async function collectRepo(token, fullName) {
   const base = `/repos/${fullName}`;
   const { body: repo } = await request(token, base);
-  const branch = encodeURIComponent(repo.default_branch || 'main');
+  const ref = repo.default_branch || 'HEAD';
+  const branch = encodeURIComponent(ref);
   const [languages, tree, readme, commits] = await Promise.all([
     request(token, `${base}/languages`).then((r) => r.body),
     request(token, `${base}/git/trees/${branch}?recursive=1`, { optional: true }).then((r) => r?.body || { tree: [], truncated: false }),
@@ -174,6 +242,7 @@ export async function collectRepo(token, fullName) {
       return { path, text: String(res?.body || '').slice(0, 20000) };
     }),
   );
+  const sources = files.length ? await fetchBlobs(token, fullName, ref, pickSourceFiles(files)) : [];
   return {
     repo: { ...repoSummary(repo), topics: repo.topics || [], license: repo.license?.spdx_id || repo.license?.name || '', homepage: repo.homepage || '', openIssues: repo.open_issues_count || 0, forks: repo.forks_count || 0, defaultBranch: repo.default_branch || '', createdAt: Date.parse(repo.created_at) || 0, sizeKb: repo.size || 0 },
     languages,
@@ -182,5 +251,58 @@ export async function collectRepo(token, fullName) {
     readme: String(readme).slice(0, 60000),
     commits: (Array.isArray(commits) ? commits : []).map((c) => ({ at: Date.parse(c.commit?.author?.date) || 0, author: c.author?.login || c.commit?.author?.name || '', message: String(c.commit?.message || '').split('\n')[0].slice(0, 120) })),
     manifests: manifests.filter((m) => m.text),
+    sources,
   };
+}
+
+// ---------- contribuições do perfil ----------
+
+/**
+ * As contribuições de cada dia dos anos pedidos, numa consulta GraphQL (um contributionsCollection por ano, o limite da
+ * API). Com o token da própria pessoa, entram as contribuições privadas, como no perfil dela. { createdAt, days }.
+ */
+export async function fetchContributionCalendar(token, login, years) {
+  const variables = { login };
+  const declared = ['$login: String!'];
+  const fields = years.map((year) => {
+    variables[`f${year}`] = `${year}-01-01T00:00:00Z`;
+    variables[`t${year}`] = `${year}-12-31T23:59:59Z`;
+    declared.push(`$f${year}: DateTime!`, `$t${year}: DateTime!`);
+    return `y${year}: contributionsCollection(from: $f${year}, to: $t${year}) { contributionCalendar { weeks { contributionDays { date contributionCount } } } }`;
+  });
+  const data = await graphql(token, `query(${declared.join(', ')}) { user(login: $login) { createdAt ${fields.join(' ')} } }`, variables);
+  if (!data.user) throw new Error(`Não achei o usuário ${login} no GitHub.`);
+  const days = {};
+  for (const year of years) {
+    for (const week of data.user[`y${year}`]?.contributionCalendar?.weeks || []) {
+      for (const day of week.contributionDays || []) if (day.date.startsWith(String(year))) days[day.date] = day.contributionCount;
+    }
+  }
+  return { createdAt: Date.parse(data.user.createdAt) || 0, days };
+}
+
+/** Sem login: o dia em que a conta foi criada, pela API pública (sem token). */
+export async function fetchPublicCreatedAt(login) {
+  let res;
+  try {
+    res = await fetch(`${API}/users/${encodeURIComponent(login)}`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  } catch {
+    throw new Error('Sem conexão com o GitHub.');
+  }
+  if (res.status === 404) throw new Error(`Não achei o usuário ${login} no GitHub.`);
+  if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} ao ler o perfil de ${login}.`);
+  return Date.parse((await res.json()).created_at) || 0;
+}
+
+/** Sem login: as contribuições de um ano na página pública do perfil (só as públicas, se o perfil esconde as privadas). */
+export async function fetchPublicContributions(login, year) {
+  let res;
+  try {
+    res = await fetch(`https://github.com/users/${encodeURIComponent(login)}/contributions?from=${year}-01-01&to=${year}-12-31`, { cache: 'no-store', credentials: 'omit' });
+  } catch {
+    throw new Error('Sem conexão com o GitHub.');
+  }
+  if (res.status === 404) throw new Error(`Não achei o usuário ${login} no GitHub.`);
+  if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} ao ler as contribuições de ${login}.`);
+  return Object.fromEntries(Object.entries(parseContributionsHtml(await res.text())).filter(([date]) => date.startsWith(String(year))));
 }
