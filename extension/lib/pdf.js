@@ -4,6 +4,13 @@ import { titleFromFilename } from './util.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('lib/vendor/pdfjs/pdf.worker.min.mjs');
 
+export const { TextLayer } = pdfjs;
+
+const asset = (path) => chrome.runtime.getURL(`lib/vendor/pdfjs/${path}`);
+// Decodificadores de imagem (JPEG 2000 e JBIG2, comuns em PDFs escaneados), o perfil de cor CMYK e as fontes padrão que o
+// PDF não embute: sem eles, figuras não aparecem e o texto sai em outra fonte.
+const DOCUMENT_OPTIONS = { isEvalSupported: false, verbosity: 0, wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'), standardFontDataUrl: asset('standard_fonts/') };
+
 const JUNK_TITLE = /^(untitled|sem t[ií]tulo|documento?|title|pdf|slide)\s*\d*$|\.(docx?|pptx?|tex|dvi|pdf|indd|qxd|odt)$|^microsoft (word|powerpoint) - /i;
 
 export function cleanPdfTitle(value) {
@@ -33,12 +40,52 @@ const pageText = (content) =>
   content.items.map((i) => (i.str ?? '') + (i.hasEOL ? '\n' : '')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
 
 async function withDocument(blob, fn) {
-  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, verbosity: 0 });
+  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...DOCUMENT_OPTIONS });
   try {
     return await fn(await task.promise);
   } finally {
     task.destroy();
   }
+}
+
+/** Abre o PDF para desenhar as páginas: { doc, close }. Quem abre chama close() quando não precisar mais. */
+export async function openPdf(blob) {
+  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), ...DOCUMENT_OPTIONS });
+  try {
+    return { doc: await task.promise, close: () => task.destroy() };
+  } catch (error) {
+    task.destroy();
+    throw error;
+  }
+}
+
+/** A página (1, 2, …) de um destino do PDF: nomeado ("chapter-3") ou explícito ([referência da página, …]). */
+async function destinationPage(doc, dest) {
+  try {
+    const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+    const ref = Array.isArray(explicit) ? explicit[0] : null;
+    if (ref == null) return 0;
+    return (Number.isInteger(ref) ? ref : await doc.getPageIndex(ref)) + 1;
+  } catch {
+    return 0;
+  }
+}
+
+/** O sumário que vem no PDF (os marcadores), até o 3º nível: [{ title, level, page }]. Sem marcadores, []. */
+export async function pdfOutline(doc, { maxLevel = 3, limit = 1500 } = {}) {
+  const outline = await doc.getOutline().catch(() => null);
+  const entries = [];
+  const visit = async (items, level) => {
+    for (const entry of items || []) {
+      if (entries.length >= limit) return;
+      const title = String(entry.title || '').replace(/\s+/g, ' ').trim();
+      const page = entry.dest ? await destinationPage(doc, entry.dest) : 0;
+      if (title && page) entries.push({ title, level, page });
+      if (level < maxLevel) await visit(entry.items, level + 1);
+    }
+  };
+  await visit(outline, 1);
+  return entries;
 }
 
 /** Metadados e amostra das primeiras páginas, para criar e classificar o item rapidamente. */
