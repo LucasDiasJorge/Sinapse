@@ -3,6 +3,7 @@ import { copyText, html } from '../lib/dom.js';
 import { relativeTime } from '../lib/util.js';
 import { toast } from './ui.js';
 import { call, describeSync, installCommand, isSyncing, sync, syncState } from './sync.js';
+import { scanRepos } from './local-repos.js';
 
 const MODES = {
   both: { pull: true, push: true },
@@ -82,6 +83,7 @@ function panelHtml(config, status, state) {
     <div class="field-grid">
       <div class="field"><label for="ws-data">Pasta de dados</label><input id="ws-data" type="text" data-ws-opt="dataDir" value="${config.dataDir}" /></div>
       <div class="field"><label for="ws-books">Pasta dos livros (PDF)</label><input id="ws-books" type="text" data-ws-opt="booksDir" value="${config.booksDir}" /></div>
+      <div class="field"><label for="ws-repos" title="Onde os projetos são clonados (em Projetos, cada um em uma pasta de categoria). Os clones já existentes são achados em qualquer pasta do workspace.">Pasta dos repositórios</label><input id="ws-repos" type="text" data-ws-opt="reposDir" value="${config.reposDir}" /></div>
       <div class="field"><label for="ws-branch" title="Se preenchida, a sincronização só roda quando o workspace está nesta branch">Branch (vazio: a atual)</label><input id="ws-branch" type="text" data-ws-opt="branch" value="${config.branch}" placeholder="main" /></div>
       <div class="field"><label for="ws-message">Mensagem do commit</label><input id="ws-message" type="text" data-ws-opt="commitMessage" value="${config.commitMessage}" /></div>
     </div>
@@ -115,6 +117,7 @@ export function mountWorkspacePanel(section) {
       try {
         await call('configure', { options });
         toast('Opções do workspace salvas.', { type: 'ok' });
+        scanRepos({ fresh: true });
       } catch (error) {
         toast(error.message, { type: 'error', timeout: 9000 });
       }

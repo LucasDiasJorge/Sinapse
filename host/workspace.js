@@ -13,7 +13,7 @@ export class HostError extends Error {
 }
 
 export const VERSION = 1;
-const DEFAULTS = { dataDir: 'docs/estudoteca', booksDir: 'books', branch: '', commitMessage: 'estudoteca: sincroniza estudos', includeTexts: true };
+const DEFAULTS = { dataDir: 'docs/estudoteca', booksDir: 'books', reposDir: 'Projetos', branch: '', commitMessage: 'estudoteca: sincroniza estudos', includeTexts: true };
 const LIBRARY = 'library/';
 const LIST_PAGE = 3000;
 // As respostas precisam caber em 1 MB já em JSON: os limites abaixo deixam folga para o escape.
@@ -26,7 +26,7 @@ const posix = (value) => String(value ?? '').replace(/\\/g, '/').replace(/^\/+|\
 const unix = (text) => text.replace(/\r\n/g, '\n');
 
 /** Caminho relativo dentro de base, já absoluto. Recusa caminho absoluto e saída da pasta (..). */
-function inside(base, relative) {
+export function inside(base, relative) {
   const clean = posix(relative);
   const target = path.resolve(base, clean);
   if (!clean || path.isAbsolute(clean) || /^[a-z]:/i.test(clean) || (target !== base && !target.startsWith(base + path.sep))) {
@@ -43,6 +43,7 @@ export function normalizeConfig(raw) {
     workspace,
     dataDir: posix(raw.dataDir) || DEFAULTS.dataDir,
     booksDir: posix(raw.booksDir) || DEFAULTS.booksDir,
+    reposDir: posix(raw.reposDir) || DEFAULTS.reposDir,
     branch: String(raw.branch ?? DEFAULTS.branch).trim(),
     commitMessage: String(raw.commitMessage || DEFAULTS.commitMessage).trim().slice(0, 200),
     includeTexts: raw.includeTexts !== false,
@@ -50,24 +51,28 @@ export function normalizeConfig(raw) {
   };
   inside(workspace, config.dataDir);
   inside(workspace, config.booksDir);
+  inside(workspace, config.reposDir);
   return config;
+}
+
+/** Roda o Git em cwd e resolve com { code, stdout, stderr }. Rejeita se o comando falhar, a não ser com allowFail. */
+export function runGit(config, cwd, args, { allowFail = false, timeout = 180_000, env = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const options = { cwd, windowsHide: true, timeout, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...env } };
+    execFile(config.gitExe, ['-c', 'core.quotepath=false', ...args], options, (error, stdout, stderr) => {
+      const result = { code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout.trim(), stderr: stderr.trim() };
+      if (error?.code === 'ENOENT') reject(new HostError('Não achei o Git: rode o install.ps1 de novo.', 'CONFIG'));
+      else if (result.code && !allowFail) reject(new HostError(`git ${args[0]} falhou: ${result.stderr || result.stdout || error.message}`, 'GIT'));
+      else resolve(result);
+    });
+  });
 }
 
 export function createWorkspace(config, { saveConfig = () => {} } = {}) {
   const dataRoot = inside(config.workspace, config.dataDir);
   const booksRoot = inside(config.workspace, config.booksDir);
 
-  function git(args, { allowFail = false } = {}) {
-    return new Promise((resolve, reject) => {
-      const options = { cwd: config.workspace, windowsHide: true, timeout: 180_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } };
-      execFile(config.gitExe, ['-c', 'core.quotepath=false', ...args], options, (error, stdout, stderr) => {
-        const result = { code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout.trim(), stderr: stderr.trim() };
-        if (error?.code === 'ENOENT') reject(new HostError('Não achei o Git: rode o install.ps1 de novo.', 'CONFIG'));
-        else if (result.code && !allowFail) reject(new HostError(`git ${args[0]} falhou: ${result.stderr || result.stdout || error.message}`, 'GIT'));
-        else resolve(result);
-      });
-    });
-  }
+  const git = (args, options) => runGit(config, config.workspace, args, options);
   const gitText = async (args) => (await git(args, { allowFail: true })).stdout;
 
   async function repoState() {

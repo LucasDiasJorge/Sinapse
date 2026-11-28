@@ -19,10 +19,17 @@ const inLibrary = (path) => path.startsWith(`${LIBRARY_DIR}/`);
 let port = null;
 let nextId = 1;
 const waiting = new Map();
+const hostListeners = new Set();
+
+/** Mensagens que o host manda sem pedido, com { event }: os cliques na barra de estudo. */
+export function onHostEvent(listener) {
+  hostListeners.add(listener);
+  return () => hostListeners.delete(listener);
+}
 
 function hostError(reason) {
   const text = String(reason || '');
-  if (/not found/i.test(text)) return Object.assign(new Error('O host local da Estudoteca não está instalado nesta máquina.'), { code: 'NOT_INSTALLED' });
+  if (/not found/i.test(text)) return Object.assign(new Error('O host local da Sinapse não está instalado nesta máquina.'), { code: 'NOT_INSTALLED' });
   if (/forbidden/i.test(text)) return Object.assign(new Error('O host local está instalado, mas não aceita esta extensão.'), { code: 'FORBIDDEN' });
   return Object.assign(new Error(text || 'O host local parou de responder.'), { code: 'HOST' });
 }
@@ -31,6 +38,10 @@ function connect() {
   if (port) return port;
   port = chrome.runtime.connectNative(HOST);
   port.onMessage.addListener((message) => {
+    if (message.event) {
+      for (const listener of hostListeners) listener(message);
+      return;
+    }
     const waiter = waiting.get(message.id);
     if (!waiter) return;
     waiting.delete(message.id);
@@ -152,12 +163,14 @@ async function importFolder(listing, state, result) {
   }
   const incoming = filesToLibrary(await readFiles([...wanted]));
   const graves = await db.getTombstones();
-  const [localItems, localProjects] = await Promise.all([db.listItems(), db.listProjects()]);
+  const [localItems, localProjects, localNotes] = await Promise.all([db.listItems(), db.listProjects(), db.listNotes()]);
   const updatedAt = (list) => new Map(list.map((entry) => [entry.id, entry.updatedAt]));
   const items = reconcile(incoming.items.map(db.normalizeItem), incoming.tombstones.items, updatedAt(localItems), graves.items);
   const projects = reconcile(incoming.projects.map(db.normalizeProject), incoming.tombstones.projects, updatedAt(localProjects), graves.projects);
+  const notes = reconcile(incoming.notes.map(db.normalizeNote), incoming.tombstones.notes, updatedAt(localNotes), graves.notes);
   if (items.remove.length) await db.deleteItems(items.remove);
   for (const id of projects.remove) await db.deleteProject(id);
+  for (const id of notes.remove) await db.deleteNote(id);
 
   const accepted = new Set(items.accept.map((item) => item.id));
   const summary = await db.importData(
@@ -167,13 +180,18 @@ async function importFolder(listing, state, result) {
       meta: incoming.meta ?? {},
       items: items.accept,
       projects: projects.accept,
+      notes: notes.accept,
       contents: Object.fromEntries(Object.entries(incoming.contents).filter(([id]) => accepted.has(id))),
     },
     { mode: 'merge' },
   );
 
-  const [nowItems, nowProjects] = await Promise.all([db.listItems(), db.listProjects()]);
-  const live = { items: new Set(nowItems.map((item) => item.id)), projects: new Set(nowProjects.map((project) => project.id)) };
+  const [nowItems, nowProjects, nowNotes] = await Promise.all([db.listItems(), db.listProjects(), db.listNotes()]);
+  const live = {
+    items: new Set(nowItems.map((item) => item.id)),
+    projects: new Set(nowProjects.map((project) => project.id)),
+    notes: new Set(nowNotes.map((note) => note.id)),
+  };
   const merged = mergeTombstones(graves, incoming.tombstones);
   // Item que entrou em outro id (mesma URL ou mesmo PDF de um que já existia): o id de fora vira lápide,
   // para todas as máquinas ficarem com um id só.
@@ -181,8 +199,8 @@ async function importFolder(listing, state, result) {
   for (const kind of Object.keys(merged)) for (const id of Object.keys(merged[kind])) if (live[kind].has(id)) delete merged[kind][id];
   await db.saveTombstones(merged);
 
-  result.received = summary.added + summary.updated + summary.projectsAdded + summary.projectsUpdated;
-  result.deleted = items.remove.length + projects.remove.length;
+  result.received = summary.added + summary.updated + summary.projectsAdded + summary.projectsUpdated + summary.notesAdded + summary.notesUpdated;
+  result.deleted = items.remove.length + projects.remove.length + notes.remove.length;
   result.unreadable = incoming.unreadable;
 }
 

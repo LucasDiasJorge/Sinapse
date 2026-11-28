@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Instala o host local da Estudoteca só para o usuário atual (sem admin) e confere se o navegador vai achá-lo.
+  Instala o host local da Sinapse só para o usuário atual (sem admin) e confere se o navegador vai achá-lo.
 .DESCRIPTION
   O host é o que deixa a extensão ler e gravar a pasta de dados do workspace, abrir os livros e rodar git pull,
   commit e push pelo botão Sincronizar. Este script grava config.json, run-host.bat e o manifest do host nesta
@@ -51,14 +51,8 @@ if (-not $node) { throw 'Não achei o Node.js. Instale a versão LTS (por exempl
 $git = Find-File 'git.exe' @((Join-Path $env:ProgramFiles 'Git\cmd\git.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe'))
 if (-not $git) { throw 'Não achei o Git. Instale o Git for Windows e rode de novo.' }
 
-# ID de extensão sem compactação: SHA-256 do caminho da pasta em UTF-16 (letra da unidade maiúscula),
-# 32 primeiros dígitos hex trocados por a-p. É assim que o Chrome calcula.
-function Get-UnpackedExtensionId([string]$Path) {
-  $full = (Resolve-Path -LiteralPath $Path).Path.TrimEnd('\')
-  $full = $full.Substring(0, 1).ToUpper() + $full.Substring(1)
-  $hash = [System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::Unicode.GetBytes($full))
-  return -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
-}
+# ID de extensão sem compactação (calculado do caminho da pasta, como o Chrome faz).
+. (Join-Path $toolDir 'scripts\extension-id.ps1')
 $ids = @(Get-UnpackedExtensionId $extensionDir) + @($ExtensionId | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($id in $ids) { if ($id -notmatch '^[a-p]{32}$') { throw "ID de extensão inválido: $id (são 32 letras de a a p; copie de chrome://extensions)." } }
 $ids = @($ids | Select-Object -Unique)
@@ -68,7 +62,7 @@ function Write-Utf8([string]$Path, [string]$Text) { [System.IO.File]::WriteAllTe
 
 # Mantém o que já foi configurado (pela extensão ou por uma instalação anterior).
 $configFile = Join-Path $hostDir 'config.json'
-$config = [ordered]@{ dataDir = 'docs/estudoteca'; booksDir = 'books'; branch = ''; commitMessage = 'estudoteca: sincroniza estudos'; includeTexts = $true }
+$config = [ordered]@{ dataDir = 'docs/estudoteca'; booksDir = 'books'; reposDir = 'Projetos'; branch = ''; commitMessage = 'estudoteca: sincroniza estudos'; includeTexts = $true }
 if (Test-Path -LiteralPath $configFile) {
   try {
     $previous = [System.IO.File]::ReadAllText($configFile) | ConvertFrom-Json
@@ -79,7 +73,7 @@ if (Test-Path -LiteralPath $configFile) {
 }
 if ($DataDir) { $config.dataDir = $DataDir.Replace('\', '/').Trim('/') }
 if ($BooksDir) { $config.booksDir = $BooksDir.Replace('\', '/').Trim('/') }
-foreach ($relative in $config.dataDir, $config.booksDir) {
+foreach ($relative in $config.dataDir, $config.booksDir, $config.reposDir) {
   if ([System.IO.Path]::IsPathRooted($relative) -or $relative -match '(^|/)\.\.(/|$)') { throw "Use uma pasta dentro do workspace, com caminho relativo: $relative" }
 }
 $config.workspace = $Workspace
@@ -93,7 +87,7 @@ Write-Utf8 $bat "@echo off`r`n`"$node`" `"%~dp0host.js`" %*`r`n"
 $hostManifest = Join-Path $hostDir "$hostName.json"
 Write-Utf8 $hostManifest ([ordered]@{
     name            = $hostName
-    description     = 'Estudoteca: dados no workspace, livros e Git (pull, commit e push)'
+    description     = 'Sinapse: dados no workspace, livros, Git (pull, commit e push) e os repositórios dos projetos'
     path            = $bat
     type            = 'stdio'
     allowed_origins = @($ids | ForEach-Object { "chrome-extension://$_/" })
@@ -109,6 +103,7 @@ Write-Host "  Extensão:  $($ids -join ', ')"
 Write-Host "  Workspace: $Workspace"
 Write-Host "  Dados:     $($config.dataDir)"
 Write-Host "  Livros:    $($config.booksDir)$(if (-not (Test-Path -LiteralPath (Join-Path $Workspace $config.booksDir))) { ' (pasta ainda não existe)' })"
+Write-Host "  Projetos:  $($config.reposDir) (clones dos repositórios)"
 Write-Host "  Node:      $node"
 Write-Host "  Git:       $git"
 if ((New-Object System.Security.Principal.WindowsPrincipal $account).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -182,5 +177,5 @@ if ($problems) {
   exit 1
 }
 Write-Host 'Verificação OK: o host responde como no navegador e enxerga o repositório.' -ForegroundColor Green
-Write-Host 'Recarregue a extensão em chrome://extensions e abra Configurações → Workspace e Git na Estudoteca.'
-Write-Host "Se a Estudoteca disser que o host recusou a extensão, rode de novo com -ExtensionId <ID mostrado em chrome://extensions>."
+Write-Host 'Recarregue a extensão em chrome://extensions e abra Configurações → Workspace e Git na Sinapse.'
+Write-Host "Se a Sinapse disser que o host recusou a extensão, rode de novo com -ExtensionId <ID mostrado em chrome://extensions>."

@@ -1,11 +1,11 @@
-// Biblioteca ↔ arquivos da pasta de dados do workspace: um JSON por estudo, projeto e texto capturado, para o Git
-// mostrar diffs pequenos e mesclar por arquivo. Funções puras: quem lê e grava é o host local (app/sync.js).
+// Biblioteca ↔ arquivos da pasta de dados do workspace: um JSON por estudo, projeto, anotação e texto capturado, para
+// o Git mostrar diffs pequenos e mesclar por arquivo. Funções puras: quem lê e grava é o host local (app/sync.js).
 // Um item excluído não some da pasta: o arquivo dele vira uma lápide ({ id, deleted, updatedAt }), que leva a
 // exclusão para as outras máquinas.
 
 export const LIBRARY_DIR = 'library';
 export const META_FILE = `${LIBRARY_DIR}/meta.json`;
-const DIRS = { items: `${LIBRARY_DIR}/items`, projects: `${LIBRARY_DIR}/projects`, contents: `${LIBRARY_DIR}/contents` };
+const DIRS = { items: `${LIBRARY_DIR}/items`, projects: `${LIBRARY_DIR}/projects`, notes: `${LIBRARY_DIR}/notes`, contents: `${LIBRARY_DIR}/contents` };
 
 /** Nome de arquivo para um id: minúsculas, números, "-" e "_" ficam; o resto vira ~hex (o Windows não diferencia maiúsculas). */
 export const fileNameOf = (id) => String(id).replace(/[^a-z0-9_-]/g, (char) => `~${char.codePointAt(0).toString(16)}`) || '~';
@@ -23,7 +23,7 @@ const sortKeys = (value) => {
 /** JSON estável (chaves em ordem alfabética, 2 espaços): o mesmo dado gera sempre o mesmo arquivo. */
 export const stableJson = (value) => `${JSON.stringify(sortKeys(value), null, 2)}\n`;
 
-const emptyTombstones = () => ({ items: {}, projects: {} });
+const emptyTombstones = () => ({ items: {}, projects: {}, notes: {} });
 
 /** Une duas listas de lápides; para o mesmo id, vale a exclusão mais recente. */
 export function mergeTombstones(a = emptyTombstones(), b = emptyTombstones()) {
@@ -38,7 +38,7 @@ export function mergeTombstones(a = emptyTombstones(), b = emptyTombstones()) {
  * Arquivos da biblioteca: { caminho: texto }. data é o resultado de db.exportData. Lápide de id que existe é
  * ignorada: o item foi recriado.
  */
-export function libraryToFiles({ meta, items, projects = [], contents = {} }, tombstones = emptyTombstones()) {
+export function libraryToFiles({ meta, items, projects = [], notes = [], contents = {} }, tombstones = emptyTombstones()) {
   const files = { [META_FILE]: stableJson(meta) };
   const write = (dir, list, graves) => {
     const live = new Set(list.map((entry) => entry.id));
@@ -48,13 +48,14 @@ export function libraryToFiles({ meta, items, projects = [], contents = {} }, to
   };
   const live = write(DIRS.items, items, tombstones.items);
   write(DIRS.projects, projects, tombstones.projects);
+  write(DIRS.notes, notes, tombstones.notes);
   for (const [id, content] of Object.entries(contents)) if (live.has(id)) files[`${DIRS.contents}/${fileNameOf(id)}.json`] = stableJson({ id, content });
   return files;
 }
 
 /** O inverso: arquivos lidos da pasta → dados para db.importData, lápides e os arquivos que não deu para ler. */
 export function filesToLibrary(files) {
-  const out = { meta: null, items: [], projects: [], contents: {}, tombstones: emptyTombstones(), unreadable: [] };
+  const out = { meta: null, items: [], projects: [], notes: [], contents: {}, tombstones: emptyTombstones(), unreadable: [] };
   for (const [path, text] of Object.entries(files)) {
     if (!path.startsWith(`${LIBRARY_DIR}/`) || !path.endsWith('.json')) continue;
     let value;

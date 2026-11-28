@@ -4,14 +4,15 @@ import { fileNameOf, filesToLibrary, libraryToFiles, mergeTombstones, reconcile,
 
 const item = (id, updatedAt, extra = {}) => ({ id, title: `Estudo ${id}`, updatedAt, ...extra });
 
-test('a biblioteca vira um arquivo por estudo, projeto e texto, e volta igual; item excluído vira lápide', () => {
+test('a biblioteca vira um arquivo por estudo, projeto, anotação e texto, e volta igual; item excluído vira lápide', () => {
   const data = {
     meta: { settings: { theme: 'dark' }, categories: [] },
     items: [item('itm_b', 20), item('itm_a', 10)],
     projects: [{ id: 'prj_1', name: 'Projeto', updatedAt: 5 }],
+    notes: [{ id: 'nte_1', text: 'Estudar MVCC', category: 'dados', updatedAt: 8 }],
     contents: { itm_a: { article: { text: 'Texto' } }, itm_sumiu: { article: { text: 'órfão' } } },
   };
-  const graves = { items: { itm_velho: 99, itm_a: 1 }, projects: { prj_velho: 7 } };
+  const graves = { items: { itm_velho: 99, itm_a: 1 }, projects: { prj_velho: 7 }, notes: { nte_apagada: 3 } };
   const files = libraryToFiles(data, graves);
   assert.deepEqual(Object.keys(files).sort(), [
     'library/contents/itm_a.json',
@@ -19,6 +20,8 @@ test('a biblioteca vira um arquivo por estudo, projeto e texto, e volta igual; i
     'library/items/itm_b.json',
     'library/items/itm_velho.json',
     'library/meta.json',
+    'library/notes/nte_1.json',
+    'library/notes/nte_apagada.json',
     'library/projects/prj_1.json',
     'library/projects/prj_velho.json',
   ]);
@@ -30,8 +33,9 @@ test('a biblioteca vira um arquivo por estudo, projeto e texto, e volta igual; i
   assert.deepEqual(back.meta, data.meta);
   assert.deepEqual(back.items.map((entry) => entry.id).sort(), ['itm_a', 'itm_b']);
   assert.deepEqual(back.projects, data.projects);
+  assert.deepEqual(back.notes, data.notes);
   assert.deepEqual(back.contents, { itm_a: { article: { text: 'Texto' } } });
-  assert.deepEqual(back.tombstones, { items: { itm_velho: 99 }, projects: { prj_velho: 7 } });
+  assert.deepEqual(back.tombstones, { items: { itm_velho: 99 }, projects: { prj_velho: 7 }, notes: { nte_apagada: 3 } });
   assert.deepEqual(back.unreadable, ['library/items/quebrado.json', 'library/items/sem-id.json']);
 });
 
@@ -50,5 +54,5 @@ test('exclusão e edição em máquinas diferentes: vale a mais recente', () => 
   assert.deepEqual(result.accept.map((entry) => entry.id), ['novo', 'voltou']);
   // "sai" foi apagado lá depois da última edição daqui; "editado-depois" foi editado aqui depois da exclusão de lá.
   assert.deepEqual(result.remove, ['sai']);
-  assert.deepEqual(mergeTombstones({ items: { a: 1, b: 9 }, projects: {} }, { items: { a: 5, c: 2 }, projects: { p: 3 } }), { items: { a: 5, b: 9, c: 2 }, projects: { p: 3 } });
+  assert.deepEqual(mergeTombstones({ items: { a: 1, b: 9 }, projects: {} }, { items: { a: 5, c: 2 }, projects: { p: 3 }, notes: { n: 4 } }), { items: { a: 5, b: 9, c: 2 }, projects: { p: 3 }, notes: { n: 4 } });
 });

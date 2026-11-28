@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createWorkspace, normalizeConfig } from '../host/workspace.js';
+import { raiseWindow, stretchWindow, frameWindow } from '../host/window.js';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'estudoteca-host-'));
 after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -147,4 +148,57 @@ test('livros: o PDF de books/ chega inteiro, em blocos, e só de dentro da pasta
   await assert.rejects(hostA.bookChunk({ file: '../README.md' }), { code: 'INVALID' });
   await assert.rejects(hostA.bookChunk({ file: 'outro.pdf' }), { code: 'NOT_FOUND' });
   assert.throws(() => normalizeConfig({ workspace: a, dataDir: '../fora' }), { code: 'INVALID' });
+});
+
+test('trazer janela para a frente: só janelas da Sinapse, com o título passado como argumento (sem montar comando)', async () => {
+  const calls = [];
+  const run = (file, args, options, done) => {
+    calls.push({ file, args });
+    done(null, 'raised (on top)\n');
+  };
+  const result = await raiseWindow({ title: 'Nova anotação · Sinapse' }, { run, platform: 'win32' });
+  assert.deepEqual(result, { raised: true, detail: 'raised (on top)' });
+  assert.match(calls[0].file, /powershell\.exe$/i);
+  assert.deepEqual(calls[0].args.slice(-2), ['-Title', 'Nova anotação · Sinapse']);
+  for (const title of ['Gerenciador de Tarefas', 'x · Sinapse & calc.exe', '', 'Nova anotação · Sinapse\n']) {
+    assert.throws(() => raiseWindow({ title }, { run, platform: 'win32' }), /janelas da Sinapse/, JSON.stringify(title));
+  }
+  assert.equal(calls.length, 1);
+});
+
+test('esticar a janela do app: só janelas da Sinapse, só um pouco, com o título em base64 (aspas viram argumento seguro)', async () => {
+  const calls = [];
+  const run = (file, args, options, done) => {
+    calls.push({ file, args });
+    done(null, 'stretched 1870\n');
+  };
+  const title = 'Livro "Clean Code" & cia · Sinapse';
+  const result = await stretchWindow({ title, width: 2908, height: 1820, to: 1870 }, { run, platform: 'win32' });
+  assert.deepEqual(result, { stretched: true, detail: 'stretched 1870' });
+  const args = calls[0].args;
+  assert.deepEqual(args.slice(args.indexOf('-Action')), ['-Action', 'Stretch', '-Width', '2908', '-Height', '1820', '-To', '1870', '-TitleBase64', Buffer.from(title).toString('base64')]);
+  assert.throws(() => stretchWindow({ title: 'Gerenciador de Tarefas', width: 2908, height: 1820, to: 1870 }, { run, platform: 'win32' }), /janelas da Sinapse/);
+  for (const size of [{ width: 2908, height: 1820, to: 1820 }, { width: 2908, height: 1820, to: 3000 }, { width: 0, height: 1820, to: 1870 }, { width: 2908, height: 18.5, to: 60 }]) {
+    assert.throws(() => stretchWindow({ title, ...size }, { run, platform: 'win32' }), /Tamanho de janela inválido/, JSON.stringify(size));
+  }
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await stretchWindow({ title, width: 2908, height: 1820, to: 1870 }, { run, platform: 'linux' }), { stretched: false, detail: 'só no Windows' });
+});
+
+test('moldura da janela do app: encaixada ou solta, só janelas da Sinapse', async () => {
+  const calls = [];
+  const run = (file, args, options, done) => {
+    calls.push(args);
+    done(null, 'framed\n');
+  };
+  const title = 'Painel · Sinapse';
+  assert.deepEqual(await frameWindow({ title, width: 2576, height: 1119, docked: true }, { run, platform: 'win32' }), { framed: true, detail: 'framed' });
+  await frameWindow({ title, width: 2576, height: 1119, docked: false }, { run, platform: 'win32' });
+  assert.deepEqual(calls.map((args) => args.slice(args.indexOf('-Action'), -2)), [
+    ['-Action', 'Frame', '-Width', '2576', '-Height', '1119', '-Docked', '1'],
+    ['-Action', 'Frame', '-Width', '2576', '-Height', '1119', '-Docked', '0'],
+  ]);
+  assert.throws(() => frameWindow({ title: 'Explorador de Arquivos', width: 2576, height: 1119, docked: true }, { run, platform: 'win32' }), /janelas da Sinapse/);
+  assert.throws(() => frameWindow({ title, width: 2576, height: 1119, docked: 'sim' }, { run, platform: 'win32' }), /encaixada/);
+  assert.equal(calls.length, 2);
 });
