@@ -3,37 +3,69 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Estudoteca</title>
-    <link rel="icon" href="../icons/icon32.png" />
+    <meta name="theme-color" content="#252527" />
+    <title>Sinapse</title>
+    <!-- ?v=: o Chrome guarda o ícone da janela pelo endereço; um endereço novo faz ele ler o desenho atual. -->
+    <link rel="icon" type="image/png" sizes="16x16" href="../icons/icon16.png?v=2" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon32.png?v=2" />
+    <link rel="icon" type="image/png" sizes="48x48" href="../icons/icon48.png?v=2" />
+    <link rel="icon" type="image/png" sizes="128x128" href="../icons/icon128.png?v=2" />
     <link rel="stylesheet" href="../styles/base.css" />
     <link rel="stylesheet" href="app.css" />
+    <script src="../lib/theme-boot.js" data-preload="Regular Bold" data-backdrop></script>
   </head>
   <body>
-    <div class="layout">
-      <aside class="sidebar">
-        <a class="brand" href="#/painel"><img src="../icons/icon48.png" width="28" height="28" alt="" /><span>Estudoteca</span></a>
-        <button class="btn btn-primary quick-add" id="quick-add" type="button" title="Links, PDFs, vídeos, áudios, documentos .md ou um tópico para pesquisar"><span aria-hidden="true">＋</span><span class="quick-add-label">Adicionar</span></button>
+    <div class="layout" id="layout">
+      <header class="titlebar" id="titlebar">
+        <div class="tb-left">
+          <img class="tb-icon" src="../icons/icon32.png?v=2" width="16" height="16" alt="" />
+          <div class="menubar" id="menubar" role="menubar" aria-label="Menus"></div>
+        </div>
+        <div class="tb-center">
+          <button class="tb-btn" id="nav-back" type="button" title="Voltar (Alt+←)" aria-label="Voltar"><span class="fi" aria-hidden="true">&#xE72B;</span></button>
+          <button class="tb-btn" id="nav-forward" type="button" title="Avançar (Alt+→)" aria-label="Avançar"><span class="fi" aria-hidden="true">&#xE72A;</span></button>
+          <button class="command-center" id="open-palette" type="button" title="Buscar estudos, projetos, telas e ações (Ctrl+K)"><span class="fi" aria-hidden="true">&#xE721;</span><span class="cc-label">Sinapse</span></button>
+        </div>
+        <div class="tb-right">
+          <button class="tb-btn tb-layout" id="toggle-sidebar" type="button" title="Mostrar ou esconder a barra lateral (Ctrl+\)" aria-label="Barra lateral" aria-pressed="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path class="tb-fill" d="M3 3h3.5v10H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M6.5 3v10" /></svg>
+          </button>
+          <button class="tb-btn tb-layout" id="toggle-web" type="button" title="Mostrar ou esconder o navegador ao lado" aria-label="Navegador ao lado" aria-pressed="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path class="tb-fill" d="M9.5 3H13a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9.5z" /><path d="M9.5 3v10" /></svg>
+          </button>
+        </div>
+      </header>
+      <aside class="sidebar" id="sidebar">
+        <button class="quick-add" id="quick-add" type="button" title="Links, PDFs, vídeos, áudios, documentos .md ou um tópico para pesquisar"><span class="fi" aria-hidden="true">&#xE710;</span><span class="quick-add-label">Adicionar</span></button>
         <nav class="nav" id="nav">
-          <a href="#/painel" data-route="painel" title="Painel"><span class="nav-icon">🏠</span><span class="nav-label">Painel</span></a>
-          <a href="#/biblioteca" data-route="biblioteca" title="Biblioteca"><span class="nav-icon">📚</span><span class="nav-label">Biblioteca</span><em id="nav-count-all"></em></a>
-          <a href="#/cansado" data-route="cansado" title="Dias cansados: o que dá para fazer em até 15 minutos"><span class="nav-icon">⚡</span><span class="nav-label">Dias cansados</span><em id="nav-count-tired"></em></a>
-          <a href="#/grafo" data-route="grafo" title="Grafo"><span class="nav-icon">🕸️</span><span class="nav-label">Grafo</span></a>
-          <a href="#/roadmap" data-route="roadmap" title="Roadmap Dev Sênior: o que estudar, em que ordem e com que importância"><span class="nav-icon">🧭</span><span class="nav-label">Roadmap</span></a>
-          <a href="#/projetos" data-route="projetos" title="Projetos"><span class="nav-icon">🚀</span><span class="nav-label">Projetos</span><em id="nav-count-projects"></em></a>
+          <a href="#/painel" data-route="painel" title="Painel"><span class="nav-icon" aria-hidden="true">&#xE80F;</span><span class="nav-label">Painel</span></a>
+          <a href="#/estudar" data-route="estudar" title="Estudar: leitura sem distrações, boa para documentos .md"><span class="nav-icon" aria-hidden="true">&#xE736;</span><span class="nav-label">Estudar</span></a>
+          <a href="#/biblioteca" data-route="biblioteca" title="Biblioteca"><span class="nav-icon" aria-hidden="true">&#xE8F1;</span><span class="nav-label">Biblioteca</span><em id="nav-count-all"></em></a>
+          <a href="#/anotacoes" data-route="anotacoes" title="Anotações: o que você ditou pelo atalho de voz, separado por área"><span class="nav-icon" aria-hidden="true">&#xE70B;</span><span class="nav-label">Anotações</span><em id="nav-count-notes"></em></a>
+          <a href="#/cansado" data-route="cansado" title="Dias cansados: o que dá para fazer em até 15 minutos"><span class="nav-icon" aria-hidden="true">&#xE945;</span><span class="nav-label">Dias cansados</span><em id="nav-count-tired"></em></a>
+          <a href="#/grafo" data-route="grafo" title="Grafo"><span class="nav-icon" aria-hidden="true">&#xF22C;</span><span class="nav-label">Grafo</span></a>
+          <a href="#/roadmap" data-route="roadmap" title="Roadmap Dev Sênior: o que estudar, em que ordem e com que importância"><span class="nav-icon" aria-hidden="true">&#xE800;</span><span class="nav-label">Roadmap</span></a>
+          <a href="#/projetos" data-route="projetos" title="Projetos"><span class="nav-icon" aria-hidden="true">&#xE8B7;</span><span class="nav-label">Projetos</span><em id="nav-count-projects"></em></a>
         </nav>
         <div class="side-bottom">
           <div id="focus-widget" class="focus-widget" hidden></div>
           <nav class="nav nav-bottom">
-            <button class="nav-button" id="sync-button" type="button" title="Sincronizar com o workspace: git pull, mesclar, commit e push"><span class="nav-icon">🔄</span><span class="nav-label">Sincronizar</span></button>
-            <a href="#/config" data-route="config" title="Configurações"><span class="nav-icon">⚙️</span><span class="nav-label">Configurações</span></a>
+            <button class="nav-button" id="wake-button" type="button" hidden><span class="nav-icon" aria-hidden="true">&#xE720;</span><span class="nav-label" id="wake-label">Ouvindo</span><span class="wake-dot" aria-hidden="true"></span></button>
+            <button class="nav-button" id="web-dock-button" type="button" title="Navegador ao lado: pesquisar, perguntar às IAs e salvar páginas sem sair da Sinapse"><span class="nav-icon" aria-hidden="true">&#xE774;</span><span class="nav-label">Navegador</span></button>
+            <button class="nav-button" id="study-bar-button" type="button" title="Barra de estudo: uma faixa fina no topo da tela, como uma barra de tarefas, com os tópicos, o foco e a hora"><span class="nav-icon" aria-hidden="true">&#xE737;</span><span class="nav-label">Barra de estudo</span></button>
+            <button class="nav-button" id="sync-button" type="button" title="Sincronizar com o workspace: git pull, mesclar, commit e push"><span class="nav-icon" aria-hidden="true">&#xE895;</span><span class="nav-label">Sincronizar</span></button>
+            <a href="#/config" data-route="config" title="Configurações"><span class="nav-icon" aria-hidden="true">&#xE713;</span><span class="nav-label">Configurações</span></a>
           </nav>
         </div>
       </aside>
+      <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-orientation="vertical" title="Arraste para mudar a largura; duplo clique volta ao padrão"></div>
       <main id="view" class="view" tabindex="-1"></main>
+      <div class="web-split" id="web-split" role="separator" aria-orientation="vertical" title="Arraste para mudar a largura do navegador; duplo clique volta ao padrão"></div>
+      <aside class="web-dock" id="web-dock" aria-label="Navegador"></aside>
     </div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
     <div id="selection-bar" class="selection-bar" hidden></div>
-    <div id="drop-overlay" class="drop-overlay" hidden><div>📄 Solte para adicionar PDFs, vídeos, áudios e documentos .md à Estudoteca</div></div>
+    <div id="drop-overlay" class="drop-overlay" hidden><div>Solte para adicionar PDFs, vídeos, áudios e documentos .md à Sinapse</div></div>
     <dialog id="dialog" class="dialog"></dialog>
     <script src="../lib/vendor/readability/Readability.js"></script>
     <script type="module" src="app.js"></script>

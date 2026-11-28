@@ -1,47 +1,179 @@
+/* OpenDyslexic (SIL Open Font License 1.1, ver fonts/opendyslexic/OFL.txt): fonte feita para leitura com dislexia,
+   a padrão da interface (Configurações → Aparência troca pela do Windows). Só Regular e Bold: pesos até 500 usam a
+   Regular, 600 em diante a Bold. */
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('../fonts/opendyslexic/OpenDyslexic-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('../fonts/opendyslexic/OpenDyslexic-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('../fonts/opendyslexic/OpenDyslexic-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: 'OpenDyslexic';
+  src: url('../fonts/opendyslexic/OpenDyslexic-BoldItalic.woff2') format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: block;
+}
+
+/* Tema no espírito do macOS: neutros sem matiz, uma cor só de destaque (a do Windows, aplicada por lib/accent.js
+   como variáveis inline; os valores abaixo são o azul padrão, até a primeira leitura) e as cores de sistema da Apple. */
 :root {
   color-scheme: dark;
-  --bg: #0e1016;
-  --bg-elev: #151923;
-  --bg-elev-2: #1c2130;
-  --bg-hover: #232a3b;
-  --border: #2a3144;
-  --border-strong: #3a4360;
-  --text: #e7eaf3;
-  --text-dim: #a2abc0;
-  --text-faint: #6f7891;
-  --accent: #7c6cff;
-  --accent-strong: #6a59f5;
-  --accent-soft: rgba(124, 108, 255, 0.16);
-  --accent-2: #22d3ee;
-  --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.15);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.15);
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.14);
-  --star: #fbbf24;
+  --bg: #1c1c1e;
+  --bg-side: #252527;
+  --bg-elev: #262628;
+  --bg-elev-2: #313134;
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #dcdce1;
+  --text-dim: #a1a1a6;
+  --text-faint: #7d7d82;
+  --accent: #0078d4;
+  --accent-strong: #0091f8;
+  --accent-ink: #0091f8;
+  --accent-2: #4cc2ff;
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+  --ok: #30d158;
+  --ok-soft: rgba(48, 209, 88, 0.14);
+  --warn: #ff9f0a;
+  --warn-soft: rgba(255, 159, 10, 0.14);
+  --danger: #ff453a;
+  --danger-soft: rgba(255, 69, 58, 0.14);
+  --star: #ffd60a;
+  --control: rgba(255, 255, 255, 0.09);
+  --control-hover: rgba(255, 255, 255, 0.14);
+  --control-border: rgba(255, 255, 255, 0.05);
+  --control-shadow: none;
+  --chip: rgba(255, 255, 255, 0.07);
+  --field-border: transparent;
+  --scroll-thumb: rgba(255, 255, 255, 0.2);
+  --backdrop: rgba(0, 0, 0, 0.45);
   --radius: 10px;
   --radius-sm: 7px;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 14px 36px rgba(0, 0, 0, 0.45);
+  --shadow-card: none;
+  /* A família do texto; os símbolos vêm da Segoe UI Symbol, monocromáticos e na cor do texto, como ícones. */
+  --font-text: 'OpenDyslexic';
+  --font: var(--font-text), 'Segoe UI Symbol', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Mesma altura-x da fonte do Windows em cada tamanho: a OpenDyslexic é maior (0,56) e os tamanhos do CSS continuam
+     valendo. */
+  --font-size-adjust: 0.5;
+  --mono: ui-monospace, 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+/* Fonte normal: a do Windows 11 (Segoe UI Variable), ou a Segoe UI, no tamanho natural. */
+:root[data-font='system'] {
+  --font-text: 'Segoe UI Variable Text', 'Segoe UI';
+  --font-size-adjust: none;
+}
+
+/* Fundo translúcido (Configurações → Aparência → Fundo), como o Mica do Windows 11: o papel de parede reduzido e
+   desfocado (lib/backdrop.js), no lugar em que ele está na tela, sob uma camada da cor do tema. Sem o papel de parede,
+   um degradê da cor de destaque. As superfícies ficam translúcidas só dentro do body: quem lê as variáveis no :root
+   (o grafo, desenhado em canvas) continua recebendo cores opacas. */
+:root[data-backdrop='mica'] {
+  --wallpaper: radial-gradient(75% 90% at 6% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 72%),
+    radial-gradient(70% 90% at 100% 100%, color-mix(in srgb, var(--accent-2) 40%, transparent), transparent 70%);
+  --mica-base: #23262d;
+  --mica-tint: rgba(30, 30, 33, 0.72);
+  --glass: rgba(42, 42, 46, 0.9);
+}
+:root[data-backdrop='mica'][data-theme='light'] {
+  --mica-base: #dde3ec;
+  --mica-tint: rgba(243, 243, 246, 0.7);
+  --glass: rgba(251, 251, 253, 0.9);
+}
+:root[data-backdrop='mica'] body {
+  background: transparent;
+  --bg: rgba(32, 32, 35, 0.5);
+  --bg-side: transparent;
+  --bg-elev: rgba(255, 255, 255, 0.05);
+  --bg-elev-2: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.08);
+  --layer: rgba(58, 58, 62, 0.3);
+}
+:root[data-backdrop='mica'][data-theme='light'] body {
+  --bg: rgba(247, 247, 249, 0.6);
+  --bg-elev: rgba(255, 255, 255, 0.6);
+  --bg-elev-2: rgba(255, 255, 255, 0.45);
+  --border: rgba(0, 0, 0, 0.07);
+  --control: rgba(255, 255, 255, 0.72);
+  --layer: rgba(255, 255, 255, 0.45);
+}
+:root[data-backdrop='mica'] body::before,
+:root[data-backdrop='mica'] body::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+:root[data-backdrop='mica'] body::before {
+  /* 2px além de cada borda da tela: a posição da janela vem arredondada (em 200%, as bordas do Chrome têm meio DIP) e um
+     erro de 1px descobriria uma linha do fundo de baixo no topo ou na lateral. */
+  left: -2px;
+  top: -2px;
+  width: calc(var(--wall-w, 100vw) + 4px);
+  height: calc(var(--wall-h, 100vh) + 4px);
+  transform: translate(var(--wall-x, 0px), var(--wall-y, 0px));
+  background-color: var(--mica-base);
+  background-image: var(--wallpaper);
+  background-position: center;
+  background-size: cover;
+}
+:root[data-backdrop='mica'] body::after {
+  inset: 0;
+  background: var(--mica-tint);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f5f6fa;
+  --bg: #f5f5f7;
+  --bg-side: #eaeaed;
   --bg-elev: #ffffff;
-  --bg-elev-2: #eef0f6;
-  --bg-hover: #e6e9f2;
-  --border: #dde1ea;
-  --border-strong: #c7cddb;
-  --text: #171a23;
-  --text-dim: #4b5368;
-  --text-faint: #7d8599;
-  --accent: #5b4cf0;
-  --accent-strong: #4a3ae0;
-  --accent-soft: rgba(91, 76, 240, 0.12);
-  --shadow: 0 10px 30px rgba(20, 24, 40, 0.12);
+  --bg-elev-2: #ececef;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text: #1d1d1f;
+  --text-dim: #5e5e63;
+  --text-faint: #848489;
+  --accent-strong: #0067c0;
+  --accent-ink: #0078d4;
+  --accent-2: #003e92;
+  --ok: #248a3d;
+  --ok-soft: rgba(52, 199, 89, 0.14);
+  --warn: #b25000;
+  --warn-soft: rgba(255, 149, 0, 0.14);
+  --danger: #d70015;
+  --danger-soft: rgba(255, 59, 48, 0.12);
+  --star: #e6a700;
+  --control: #ffffff;
+  --control-hover: #f7f7f8;
+  --control-border: rgba(0, 0, 0, 0.13);
+  --control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08);
+  --chip: rgba(0, 0, 0, 0.05);
+  --field-border: rgba(0, 0, 0, 0.1);
+  --scroll-thumb: rgba(0, 0, 0, 0.22);
+  --backdrop: rgba(0, 0, 0, 0.25);
+  --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 14px 36px rgba(0, 0, 0, 0.16);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 *,
@@ -50,16 +182,27 @@
   box-sizing: border-box;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
 html,
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 var(--font);
+  font-size-adjust: var(--font-size-adjust);
+  font-variant-emoji: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: none;
 }
 a:hover {
@@ -68,6 +211,18 @@ a:hover {
 
 [hidden] {
   display: none !important;
+}
+
+/* Ícones de linha no estilo SF Symbols: herdam a cor do texto (ou a de destaque, onde o CSS pedir). */
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 img.is-fallback {
@@ -98,17 +253,18 @@ select,
 textarea {
   width: 100%;
   background: var(--bg-elev-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  padding: 6px 10px;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
+/* Anel de foco do macOS: a cor de destaque, translúcida, em volta do campo. */
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 textarea {
   resize: vertical;
@@ -124,7 +280,8 @@ select optgroup {
   background-color: var(--bg-elev);
   color: var(--text);
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   accent-color: var(--accent);
   width: 15px;
   height: 15px;
@@ -145,46 +302,47 @@ label {
   font-size: 12.5px;
 }
 
+/* Botão do macOS: preenchimento discreto, sem movimento ao clicar; o principal na cor de destaque. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--border);
+  padding: 5px 12px;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
-  background: var(--bg-elev-2);
+  background: var(--control);
+  box-shadow: var(--control-shadow);
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
   text-decoration: none;
-  font-weight: 500;
+  font-weight: 400;
 }
 .btn:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
+  background: var(--control-hover);
   text-decoration: none;
 }
 .btn:active {
-  transform: translateY(1px);
+  filter: brightness(0.92);
 }
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 .btn-primary {
   background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  border-color: transparent;
+  color: var(--on-accent);
 }
 .btn-primary:hover {
   background: var(--accent-strong);
-  border-color: var(--accent-strong);
 }
 .btn-ghost {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
 }
 .btn-ghost:hover {
   background: var(--bg-hover);
@@ -194,36 +352,35 @@ label {
 }
 .btn-danger:hover {
   background: var(--danger-soft);
-  border-color: var(--danger);
 }
 .btn-sm {
-  padding: 4px 9px;
+  padding: 3px 9px;
   font-size: 12.5px;
 }
 .btn.is-on {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  border-color: transparent;
   color: var(--text);
 }
 .btn.is-star.is-on {
-  background: rgba(251, 191, 36, 0.15);
-  border-color: var(--star);
+  background: color-mix(in srgb, var(--star) 16%, transparent);
+  color: var(--star);
 }
 .btn.is-done.is-on {
   background: var(--ok-soft);
-  border-color: var(--ok);
+  color: var(--ok);
 }
 .btn.is-discard.is-on {
   background: var(--danger-soft);
-  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -250,10 +407,10 @@ label {
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  padding: 2px 9px;
+  padding: 1px 9px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-elev-2);
+  border: 1px solid transparent;
+  background: var(--chip);
   color: var(--text-dim);
   font-size: 12px;
   line-height: 1.6;
@@ -261,10 +418,10 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A área continua reconhecível pela cor, só que como um tom de fundo, sem moldura. */
 .chip-cat {
   color: var(--text);
-  border-color: color-mix(in srgb, var(--cat, var(--accent)) 55%, transparent);
-  background: color-mix(in srgb, var(--cat, var(--accent)) 18%, transparent);
+  background: color-mix(in srgb, var(--cat, var(--accent)) 16%, transparent);
 }
 .chip button {
   border: 0;
@@ -286,10 +443,10 @@ label {
   align-items: center;
   gap: 4px;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: 5px;
   font-size: 11.5px;
-  font-weight: 600;
-  background: var(--bg-elev-2);
+  font-weight: 400;
+  background: var(--chip);
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -308,7 +465,7 @@ label {
 /* 🎯 nota de prioridade da IA (ou de importância do roadmap); apagada quando vale para outro objetivo. */
 .badge-ai {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .badge-ai.is-stale {
   opacity: 0.45;
@@ -350,15 +507,15 @@ label {
 }
 
 .progress {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: var(--bg-elev-2);
+  background: var(--chip);
   overflow: hidden;
 }
 .progress > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  background: var(--accent);
   border-radius: inherit;
 }
 
@@ -379,29 +536,12 @@ label {
   }
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 10px;
-  border: 2px solid var(--bg);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 kbd {
   font: 11px var(--mono);
   padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
-  background: var(--bg-elev-2);
+  background: var(--chip);
 }
 
 .field {
@@ -432,32 +572,32 @@ kbd {
   cursor: pointer;
 }
 
+/* Controle segmentado do macOS: trilho discreto e o segmento escolhido em relevo, sem cor de destaque. */
 .segmented {
   display: flex;
-  border: 1px solid var(--border);
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--radius-sm);
-  overflow: hidden;
+  background: var(--chip);
 }
 .segmented button {
   flex: 1;
   border: 0;
-  background: var(--bg-elev-2);
-  padding: 6px 4px;
+  border-radius: 5px;
+  background: transparent;
+  padding: 4px 8px;
   cursor: pointer;
   font-size: 12.5px;
   color: var(--text-dim);
   white-space: nowrap;
 }
-.segmented button + button {
-  border-left: 1px solid var(--border);
-}
 .segmented button:hover {
-  background: var(--bg-hover);
+  color: var(--text);
 }
 .segmented button.is-on {
-  background: var(--accent-soft);
+  background: var(--control-hover);
+  box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.25);
   color: var(--text);
-  font-weight: 600;
 }
 
 .chip-input {
@@ -466,7 +606,7 @@ kbd {
   gap: 5px;
   align-items: center;
   padding: 5px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-sm);
   background: var(--bg-elev-2);
 }
@@ -480,10 +620,10 @@ kbd {
   box-shadow: none !important;
 }
 
-/* Foco visível só para quem navega pelo teclado; os campos já mostram o próprio anel. */
+/* Foco visível só para quem navega pelo teclado, com o anel do macOS; os campos já mostram o próprio anel. */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 input:focus-visible,
 select:focus-visible,
@@ -505,7 +645,6 @@ textarea:focus-visible {
 }
 .menu[open] > summary {
   background: var(--bg-hover);
-  border-color: var(--border-strong);
   color: var(--text);
 }
 .menu-list {
@@ -516,10 +655,10 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   min-width: 210px;
-  padding: 4px;
-  border: 1px solid var(--border-strong);
+  padding: 5px;
   border-radius: var(--radius);
-  background: var(--bg-elev);
+  background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: var(--shadow);
 }
 .menu-right > .menu-list {
@@ -531,9 +670,9 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 5px 9px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 5px;
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -542,17 +681,23 @@ textarea:focus-visible {
   cursor: pointer;
   text-decoration: none;
 }
+/* Como nos menus do macOS: a opção sob o mouse fica na cor de destaque. */
 .menu-item:hover {
-  background: var(--bg-hover);
+  background: var(--accent);
+  color: var(--on-accent);
   text-decoration: none;
 }
 .menu-item.is-danger {
   color: var(--danger);
 }
+.menu-item.is-danger:hover {
+  background: var(--danger);
+  color: #fff;
+}
 .menu-check {
   margin: 0;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  border-radius: 5px;
 }
 .menu-check:hover {
   background: var(--bg-hover);
