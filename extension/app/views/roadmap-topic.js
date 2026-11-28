@@ -157,7 +157,7 @@ export function renderTopic(view, loaded, topic, initialTab) {
         <aside class="rt-notes" id="rt-notes" aria-label="Anotações" hidden></aside>
       </div>
     </div>`);
-  document.title = `${topic.title} · Roadmap · Estudoteca`;
+  document.title = `${topic.title} · Roadmap · Sinapse`;
 
   const page = view.querySelector('#rt-page');
   const state = view.querySelector('#rt-state');

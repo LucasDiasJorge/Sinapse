@@ -99,7 +99,7 @@ export function render(view) {
       failure = error;
     }
     // Os tópicos já na biblioteca recebem a nota do roadmap antes de a tela ler a biblioteca.
-    if (loaded) await seedRoadmapScores(loaded).catch((error) => console.warn('Estudoteca: nota do roadmap', error));
+    if (loaded) await seedRoadmapScores(loaded).catch((error) => console.warn('Sinapse: nota do roadmap', error));
     busy = false;
     if (!alive) return;
     if (!loaded) return renderSetup(view, failure, start);
