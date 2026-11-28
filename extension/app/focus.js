@@ -169,6 +169,7 @@ export function togglePause() {
     flush();
   }
   renderWidget();
+  notifyListeners();
 }
 
 export function initFocusWidget() {
