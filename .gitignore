@@ -2,3 +2,6 @@
 host/config.json
 host/run-host.bat
 host/com.lucasjorge.estudoteca.json
+# Gerados pelo desktop\install.ps1 (o ícone leva no nome um pedaço do hash do desenho).
+desktop/*.ico
+desktop/EstudotecaBarra.json
