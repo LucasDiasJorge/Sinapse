@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Versão para 16 e 32 px de icon.svg: sem o brilho e com o S mais grosso e as pontas maiores, para ficar nítido. -->
+  <defs>
+    <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#30306a" />
+      <stop offset="1" stop-color="#121228" />
+    </linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="720" y1="280" x2="300" y2="760">
+      <stop offset="0" stop-color="#6eeaff" />
+      <stop offset="0.5" stop-color="#a99bff" />
+      <stop offset="1" stop-color="#ff7ccf" />
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)" />
+  <path d="M690 318C622 236 440 214 352 290C264 366 330 474 512 512C694 550 760 658 672 734C584 810 402 788 334 706" fill="none" stroke="url(#ink)" stroke-width="136" stroke-linecap="round" />
+  <circle cx="690" cy="318" r="96" fill="#6eeaff" />
+  <circle cx="334" cy="706" r="96" fill="#ff7ccf" />
+</svg>
