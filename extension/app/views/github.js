@@ -1,11 +1,11 @@
 import { html, copyText } from '../../lib/dom.js';
 import * as store from '../store.js';
 import { toast, confirmDialog } from '../ui.js';
-import { getAuth, saveAuth, clearAuth, startDeviceLogin, waitForDeviceToken, getViewer, listRepos, OAUTH_APP_URL, AUTHORIZED_APPS_URL, GitHubAuthError } from '../../lib/github.js';
+import { getAuth, saveAuth, clearAuth, startDeviceLogin, waitForDeviceToken, getViewer, listRepos, loginWithToken, OAUTH_APP_URL, AUTHORIZED_APPS_URL, PAT_FINE_URL, PAT_CLASSIC_URL, TOKENS_URL, GitHubAuthError } from '../../lib/github.js';
 import { importRepo, projectOfRepo } from '../repos.js';
-import { relativeTime, normalizeText } from '../../lib/util.js';
+import { formatDate, relativeTime, normalizeText } from '../../lib/util.js';
 
-const PRIVACY = 'O token fica só neste navegador, fora dos backups. A Sinapse só lê os repositórios; o GitHub exige o escopo "repo" para ler os privados.';
+const PRIVACY = 'O token fica só neste navegador, fora dos backups. A Sinapse só lê os repositórios.';
 
 export function render(view) {
   const state = { auth: null, repos: null, error: '', filter: '', showAll: false, selected: new Set(), login: null, importing: false, progress: [] };
@@ -22,7 +22,7 @@ export function render(view) {
 
   const setupHtml = () => html`
     <section class="panel gh-setup">
-      <h2>1. Crie o acesso da Sinapse no seu GitHub (uma vez)</h2>
+      <header class="panel-head"><h2>Login pelo navegador: crie o acesso da Sinapse no seu GitHub (uma vez)</h2><button class="btn btn-sm" type="button" data-gh="back-login">← Voltar</button></header>
       <ol class="gh-steps">
         <li>Abra <a href="${OAUTH_APP_URL}" target="_blank" rel="noopener noreferrer">New OAuth App</a> no GitHub.</li>
         <li><b>Application name:</b> Sinapse · <b>Homepage URL</b> e <b>Authorization callback URL:</b> <code>https://github.com</code> (o login por código não usa a callback).</li>
@@ -53,13 +53,34 @@ export function render(view) {
           <p class="small muted"><span class="spinner"></span> Aguardando a autorização…</p>
         </section>`;
     }
+    const clientId = store.settings().githubClientId;
     return html`
       <section class="panel gh-login">
-        <h2>2. Entre com o GitHub</h2>
+        <h2>Entre com o GitHub</h2>
         <p class="muted">${PRIVACY}</p>
-        <div class="row row-wrap">
-          <button class="btn btn-primary" type="button" data-gh="login" ${flow ? 'disabled' : ''}>${flow ? 'Pedindo o código…' : '🐙 Entrar com GitHub'}</button>
-          <button class="btn btn-sm" type="button" data-gh="edit-client">Trocar o Client ID</button>
+        <div class="gh-ways">
+          <form class="gh-way" id="gh-pat-form">
+            <h3>🔑 Token pessoal (PAT)</h3>
+            <p class="small muted">Cole um token criado no seu GitHub. Não precisa de OAuth App.</p>
+            <ol class="gh-steps small">
+              <li><a href="${PAT_FINE_URL}" target="_blank" rel="noopener noreferrer">Criar token fine-grained</a> (recomendado: pode ser só de leitura). Em <b>Repository access</b>, escolha <b>All repositories</b>; em <b>Permissions → Contents</b>, <b>Read-only</b>.</li>
+              <li>Ou <a href="${PAT_CLASSIC_URL}" target="_blank" rel="noopener noreferrer">criar token clássico</a>, com os escopos <code>repo</code> e <code>read:user</code> já marcados.</li>
+            </ol>
+            <div class="row">
+              <input type="password" id="gh-pat" placeholder="github_pat_… ou ghp_…" autocomplete="off" spellcheck="false" aria-label="Token pessoal do GitHub" ${state.checkingToken ? 'disabled' : ''} />
+              <button class="btn btn-primary" type="submit" ${state.checkingToken ? 'disabled' : ''}>${state.checkingToken ? 'Conferindo…' : 'Entrar com o token'}</button>
+            </div>
+          </form>
+          <div class="gh-way">
+            <h3>🐙 Login pelo navegador</h3>
+            <p class="small muted">Autoriza com um código de 8 letras em github.com, pelo seu OAuth App (Device Flow).</p>
+            <div class="row row-wrap">
+              ${clientId
+                ? html`<button class="btn" type="button" data-gh="login" ${flow ? 'disabled' : ''}>${flow ? 'Pedindo o código…' : '🐙 Entrar com GitHub'}</button>
+                    <button class="btn btn-sm" type="button" data-gh="edit-client">Trocar o Client ID</button>`
+                : html`<button class="btn" type="button" data-gh="edit-client">Configurar o OAuth App…</button>`}
+            </div>
+          </div>
         </div>
       </section>`;
   };
@@ -109,7 +130,7 @@ export function render(view) {
     <section class="panel">
       <header class="panel-head gh-user">
         ${state.auth.avatar ? html`<img class="gh-avatar" src="${state.auth.avatar}" alt="" />` : ''}
-        <div class="grow"><b>${state.auth.name || state.auth.login}</b> <span class="muted">@${state.auth.login}</span></div>
+        <div class="grow"><b>${state.auth.name || state.auth.login}</b> <span class="muted">@${state.auth.login}</span>${state.auth.kind === 'pat' ? html` <span class="small faint">· 🔑 token pessoal${state.auth.expiresAt ? `, vale até ${formatDate(state.auth.expiresAt)}` : ''}</span>` : ''}</div>
         <button class="btn btn-sm" type="button" data-gh="reload" title="Recarregar a lista">↻</button>
         <button class="btn btn-sm" type="button" data-gh="logout">Sair</button>
       </header>
@@ -128,8 +149,7 @@ export function render(view) {
 
   const draw = () => {
     if (!alive) return;
-    const clientId = store.settings().githubClientId;
-    const body = !clientId || state.editClient ? setupHtml() : !state.auth ? loginHtml() : reposHtml();
+    const body = state.editClient ? setupHtml() : !state.auth ? loginHtml() : reposHtml();
     view.innerHTML = String(html`
       <div class="page">
         <header class="page-head">
@@ -142,7 +162,7 @@ export function render(view) {
         ${errorBox()}
         ${body}
       </div>`);
-    if (state.auth && clientId && !state.editClient) drawList();
+    if (state.auth && !state.editClient) drawList();
   };
 
   const loadRepos = async () => {
@@ -193,6 +213,27 @@ export function render(view) {
     }
   };
 
+  const loginToken = async (value) => {
+    state.checkingToken = true;
+    state.error = '';
+    draw();
+    try {
+      const auth = await loginWithToken(value);
+      if (!alive) return;
+      await saveAuth({ ...auth, at: Date.now() });
+      state.auth = await getAuth();
+      const scopes = auth.scope.split(/[\s,]+/).filter(Boolean);
+      const limited = auth.classic && !scopes.includes('repo');
+      toast(`Conectado ao GitHub como @${auth.login} pelo token pessoal.${limited ? ' Sem o escopo "repo", os repositórios privados não aparecem.' : ''}`, { type: limited ? 'info' : 'ok', timeout: limited ? 10000 : 4500 });
+      await loadRepos();
+    } catch (e) {
+      state.error = e.message;
+    } finally {
+      state.checkingToken = false;
+      if (!state.auth) draw();
+    }
+  };
+
   const importSelected = async () => {
     const names = [...state.selected];
     state.importing = true;
@@ -239,15 +280,19 @@ export function render(view) {
     } else if (action === 'edit-client') {
       state.editClient = true;
       draw();
+    } else if (action === 'back-login') {
+      state.editClient = false;
+      draw();
     } else if (action === 'reload') loadRepos();
     else if (action === 'logout') {
       if (!(await confirmDialog('Sair do GitHub neste navegador? Os projetos importados continuam aqui.', { okLabel: 'Sair' }))) return;
+      const pat = state.auth?.kind === 'pat';
       await clearAuth();
       state.auth = null;
       state.repos = null;
-      toast('Sessão encerrada. Para revogar o acesso no GitHub, remova a Sinapse em Settings → Applications.', {
+      toast(pat ? 'Sessão encerrada. O token continua valendo no GitHub: para revogá-lo, apague-o em Settings → Personal access tokens.' : 'Sessão encerrada. Para revogar o acesso no GitHub, remova a Sinapse em Settings → Applications.', {
         timeout: 10000,
-        action: { label: 'Abrir', onClick: () => chrome.tabs.create({ url: AUTHORIZED_APPS_URL }) },
+        action: { label: 'Abrir', onClick: () => chrome.tabs.create({ url: pat ? TOKENS_URL : AUTHORIZED_APPS_URL }) },
       });
       draw();
     } else if (action === 'select-visible') {
@@ -275,6 +320,16 @@ export function render(view) {
     drawList();
   };
   const onSubmit = async (e) => {
+    if (e.target.id === 'gh-pat-form') {
+      e.preventDefault();
+      const value = view.querySelector('#gh-pat').value;
+      if (!value.trim()) {
+        toast('Cole o token pessoal do GitHub.', { type: 'error' });
+        return;
+      }
+      loginToken(value);
+      return;
+    }
     if (e.target.id !== 'gh-client-form') return;
     e.preventDefault();
     const clientId = view.querySelector('#gh-client').value.trim();
@@ -299,7 +354,7 @@ export function render(view) {
   draw();
   getAuth().then((auth) => {
     state.auth = auth;
-    if (auth && store.settings().githubClientId) loadRepos();
+    if (auth) loadRepos();
     else draw();
   });
 

@@ -1,4 +1,4 @@
-// Login no GitHub pelo Device Flow (sem segredo na extensão) e leitura dos repositórios pela API REST, com o código dos
+// Login no GitHub pelo Device Flow (sem segredo na extensão) ou por um token pessoal (PAT), e leitura dos repositórios pela API REST, com o código dos
 // arquivos pela API GraphQL (uma consulta traz vários arquivos).
 import { pickSourceFiles } from './code-analysis.js';
 import { parseContributionsHtml } from './contributions.js';
@@ -13,6 +13,10 @@ const REST_FALLBACK_FILES = 20;
 export const GITHUB_SCOPES = 'repo read:user';
 export const OAUTH_APP_URL = 'https://github.com/settings/applications/new';
 export const AUTHORIZED_APPS_URL = 'https://github.com/settings/applications';
+// Token pessoal: o fine-grained pode ser só de leitura (Contents: Read-only); o clássico já vem com os escopos marcados.
+export const PAT_FINE_URL = 'https://github.com/settings/personal-access-tokens/new';
+export const PAT_CLASSIC_URL = 'https://github.com/settings/tokens/new?scopes=repo,read:user&description=Sinapse';
+export const TOKENS_URL = 'https://github.com/settings/tokens';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -88,6 +92,48 @@ export async function waitForDeviceToken(clientId, flow, job) {
   throw new Error(DEVICE_ERRORS.expired_token);
 }
 
+// ---------- token pessoal (PAT) ----------
+
+/** O token colado, sem espaços nem "Bearer"/"token" na frente. */
+export const cleanToken = (raw) => String(raw || '').trim().replace(/^(?:bearer|token)\s+/i, '').trim();
+
+/** "2026-12-29 14:00:00 -0300" ou "… UTC" (o cabeçalho de validade do token) → ms; 0 se não há validade. */
+export function parseTokenExpiration(value) {
+  const m = String(value || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*(UTC|Z|[+-]\d{2}:?\d{2})?/);
+  if (!m) return 0;
+  const zone = !m[3] || /^(UTC|Z)$/.test(m[3]) ? 'Z' : `${m[3].slice(0, 3)}:${m[3].slice(-2)}`;
+  return Date.parse(`${m[1]}T${m[2]}${zone}`) || 0;
+}
+
+/**
+ * Entra com um token pessoal (fine-grained ou clássico): confere o token no GitHub e devolve a sessão
+ * { token, scope, kind: 'pat', expiresAt, login, name, avatar }. Erros chegam com uma mensagem legível.
+ */
+export async function loginWithToken(raw) {
+  const token = cleanToken(raw);
+  if (!/^[A-Za-z0-9_]{20,255}$/.test(token)) throw new Error('Isso não parece um token do GitHub: ele começa com github_pat_ ou ghp_ e não tem espaços.');
+  let res;
+  try {
+    res = await fetch(`${API}/user`, { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' });
+  } catch {
+    throw new Error('Sem conexão com a API do GitHub.');
+  }
+  if (res.status === 401) throw new Error('O GitHub recusou o token: confira se ele foi copiado inteiro e se ainda não expirou.');
+  if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} ao conferir o token.`);
+  const body = await res.json();
+  return {
+    token,
+    kind: 'pat',
+    // Só o clássico informa os escopos; o fine-grained tem as permissões escolhidas na criação dele.
+    scope: res.headers.get('x-oauth-scopes') ?? '',
+    classic: res.headers.has('x-oauth-scopes'),
+    expiresAt: parseTokenExpiration(res.headers.get('github-authentication-token-expiration')),
+    login: body.login,
+    name: body.name || '',
+    avatar: body.avatar_url || '',
+  };
+}
+
 // ---------- API ----------
 
 async function request(token, path, { raw = false, optional = false } = {}) {
@@ -104,7 +150,7 @@ async function request(token, path, { raw = false, optional = false } = {}) {
   } catch {
     throw new Error('Sem conexão com a API do GitHub.');
   }
-  if (res.status === 401) throw new GitHubAuthError('A sessão do GitHub expirou ou foi revogada. Entre de novo.');
+  if (res.status === 401) throw new GitHubAuthError('O acesso ao GitHub (login ou token) expirou ou foi revogado. Entre de novo.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
     const reset = new Date(Number(res.headers.get('x-ratelimit-reset')) * 1000);
     throw new Error(`Limite da API do GitHub atingido. Tente de novo às ${reset.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`);
@@ -170,7 +216,7 @@ async function graphql(token, query, variables) {
   } catch {
     throw new Error('Sem conexão com a API do GitHub.');
   }
-  if (res.status === 401) throw new GitHubAuthError('A sessão do GitHub expirou ou foi revogada. Entre de novo.');
+  if (res.status === 401) throw new GitHubAuthError('O acesso ao GitHub (login ou token) expirou ou foi revogado. Entre de novo.');
   if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} na consulta do código.`);
   const body = await res.json().catch(() => ({}));
   if (!body.data) throw new Error(body.errors?.[0]?.message || 'O GitHub não devolveu o código.');
