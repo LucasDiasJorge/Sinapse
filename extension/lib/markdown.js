@@ -6,6 +6,8 @@ const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const HR_RE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE_RE = /^\s{0,3}>/;
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+// Comentário HTML (<!-- … -->), como as marcas de página dos .md convertidos de PDF: não aparece na leitura.
+const COMMENT_RE = /^\s*<!--/;
 const IMAGE_RE = /!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g;
 
 function safeLink(url, { image = false } = {}) {
@@ -122,7 +124,7 @@ function isTableStart(lines, i) {
 
 function isBlockStart(lines, i) {
   const line = lines[i];
-  return FENCE_RE.test(line) || HEADING_RE.test(line) || HR_RE.test(line) || QUOTE_RE.test(line) || LIST_RE.test(line) || isTableStart(lines, i);
+  return COMMENT_RE.test(line) || FENCE_RE.test(line) || HEADING_RE.test(line) || HR_RE.test(line) || QUOTE_RE.test(line) || LIST_RE.test(line) || isTableStart(lines, i);
 }
 
 function renderTable(lines, start, opts) {
@@ -197,6 +199,11 @@ function renderBlocks(lines, opts) {
       i++;
       continue;
     }
+    if (COMMENT_RE.test(line)) {
+      while (i < lines.length && !lines[i].includes('-->')) i++;
+      i++;
+      continue;
+    }
     let m = line.match(FENCE_RE);
     if (m) {
       const fence = m[1];
@@ -259,6 +266,7 @@ export function renderMarkdown(source, opts = {}) {
 export function markdownToText(source) {
   return String(source || '')
     .replace(/\r\n?/g, '\n')
+    .replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*$/gm, '')
     .replace(/^[ \t]*(`{3,}|~{3,}).*$/gm, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, label) => label || target)

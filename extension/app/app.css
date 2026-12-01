@@ -6632,6 +6632,36 @@ input.input-sm {
   border-left: 3px solid var(--accent);
   color: var(--text-dim);
 }
+/* Foco no parágrafo: o resto do texto apagado, o bloco lido nítido com uma marca na margem; títulos sempre nítidos. */
+.st.is-spotlight .st-unit {
+  transition: opacity 0.25s ease;
+}
+.st.is-spotlight .st-unit:not(.is-current) {
+  opacity: 0.3;
+}
+.st.is-spotlight .st-unit:not(.is-current):hover {
+  opacity: 0.55;
+  cursor: pointer;
+}
+.st.is-spotlight .st-unit.is-current {
+  position: relative;
+}
+.st.is-spotlight .st-unit.is-current::before {
+  content: '';
+  position: absolute;
+  top: 0.35em;
+  bottom: 0.35em;
+  left: -16px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.st.is-spotlight li.st-unit.is-current::before {
+  left: -34px;
+}
+:root[data-perf='leve'] .st.is-spotlight .st-unit {
+  transition: none;
+}
 .st-page-label {
   margin: 1.6em 0 0.8em;
   padding-top: 6px;

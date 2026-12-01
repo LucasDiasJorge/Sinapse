@@ -42,7 +42,7 @@ const WORDS_PER_MINUTE = 200;
 // Para estimar o tempo de um PDF em páginas antes de o texto dele ser extraído.
 const WORDS_PER_PDF_PAGE = 250;
 const FILE_ID = 'arquivo';
-const KEYS = { t: 'toc', n: 'notes', w: 'width', c: 'layout', p: 'pdf', b: 'web', '-': 'smaller', '=': 'bigger', '+': 'bigger', f: 'focus', '[': 'prev', ']': 'next', j: 'down', k: 'up' };
+const KEYS = { t: 'toc', n: 'notes', w: 'width', c: 'layout', p: 'pdf', b: 'web', '-': 'smaller', '=': 'bigger', '+': 'bigger', f: 'focus', r: 'spotlight', '[': 'prev', ']': 'next', j: 'down', k: 'up' };
 const TURN_KEYS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
 const svgIcon = (body) => raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`);
 const ICONS = {
@@ -237,6 +237,11 @@ function renderReader(view, id) {
     toc: saved.toc !== false,
     notes: !fromFile && !!saved.notes,
     layout: LAYOUTS.includes(saved.layout) ? saved.layout : 'auto',
+    // Foco no parágrafo: o resto do texto fica apagado; units são os blocos (parágrafos, itens, código) e current o lido.
+    spotlight: !!saved.spotlight,
+    units: [],
+    current: -1,
+    spotHold: 0,
     columns: false,
     // O ponto da leitura (0 a 1): muda quando a pessoa rola ou vira a página, não quando o leiaute se refaz.
     ratio: 0,
@@ -602,6 +607,10 @@ function renderReader(view, id) {
           <span>Largura</span>
           <span class="segmented">${WIDTHS.map((w) => html`<button type="button" data-st="width-${w}" data-width-option="${w}">${capitalize(WIDTH_LABELS[w])}</button>`)}</span>
         </div>
+        <div class="st-display-row" data-row="spotlight">
+          <span>Foco</span>
+          <span class="segmented"><button type="button" data-st="spotlight-off" data-spot-option="off" title="O texto todo com a mesma cor">Texto todo</button><button type="button" data-st="spotlight-on" data-spot-option="on" title="Apaga o resto e deixa nítido só o parágrafo que você está lendo (R)">Parágrafo</button></span>
+        </div>
         <div class="st-display-row">
           <span>Leitura</span>
           <span class="segmented"><button type="button" data-st="layout-book" data-layout-option="book" title="Duas páginas lado a lado, que viram para o lado">Livro</button><button type="button" data-st="layout-scroll" data-layout-option="scroll" title="O texto numa coluna só, de cima para baixo">Rolagem</button></span>
@@ -618,10 +627,12 @@ function renderReader(view, id) {
     menu.querySelector('#st-size').textContent = String(store.settings().readerFontSize);
     menu.querySelector('[data-row="size"]').hidden = pages;
     menu.querySelector('[data-row="width"]').hidden = pages && state.columns;
+    menu.querySelector('[data-row="spotlight"]').hidden = pages;
+    for (const option of menu.querySelectorAll('[data-spot-option]')) option.classList.toggle('is-on', (option.dataset.spotOption === 'on') === state.spotlight);
     for (const option of menu.querySelectorAll('[data-pdf-option]')) option.classList.toggle('is-on', option.dataset.pdfOption === state.doc?.view);
     for (const option of menu.querySelectorAll('[data-width-option]')) option.classList.toggle('is-on', option.dataset.widthOption === state.width);
     for (const option of menu.querySelectorAll('[data-layout-option]')) option.classList.toggle('is-on', (option.dataset.layoutOption === 'book') === state.columns);
-    const keys = [pages ? '' : '− e + (letra)', pages && state.columns ? '' : 'W (largura)', 'C (livro ou rolagem)', menu.querySelector('[data-pdf-option]') ? 'P (páginas ou texto)' : ''];
+    const keys = [pages ? '' : '− e + (letra)', pages && state.columns ? '' : 'W (largura)', 'C (livro ou rolagem)', pages ? '' : 'R (foco no parágrafo; J e K passam de um para o outro)', menu.querySelector('[data-pdf-option]') ? 'P (páginas ou texto)' : ''];
     menu.querySelector('#st-display-hint').textContent = `Teclas: ${keys.filter(Boolean).join(', ')}.`;
   };
 
@@ -775,11 +786,13 @@ function renderReader(view, id) {
     buildToc();
     applyLayout();
     applyHighlights([body()], highlightTexts());
+    resetUnits();
     // Os diagramas Mermaid de um .md entram depois do texto: as páginas e os destaques se refazem com eles.
     renderDiagrams(body())
       .then((drawn) => {
         if (!drawn || !state.alive) return;
         applyHighlights([body()], highlightTexts());
+        resetUnits();
         relayoutSoon();
       })
       .catch((error) => console.warn('Sinapse: diagramas', error));
@@ -894,6 +907,78 @@ function renderReader(view, id) {
     revealInToc(tocEl.querySelector('.is-on'));
   };
 
+  // ---------- foco no parágrafo ----------
+
+  // Os blocos que recebem o foco: parágrafos, itens de lista, código, citações, tabelas e figuras. Os títulos ficam
+  // sempre nítidos, para a estrutura do texto continuar à vista.
+  const UNITS = ':scope > :not(ul, ol, h1, h2, h3, h4, h5, h6, hr), :scope > ul > li, :scope > ol > li';
+  const spotlightOn = () => state.spotlight && !!state.doc && state.doc.view !== 'pages';
+  const units = () => {
+    if (!state.units.length && body()) {
+      state.units = [...body().querySelectorAll(UNITS)];
+      for (const el of state.units) el.classList.add('st-unit');
+    }
+    return state.units;
+  };
+  const unitPage = (el) => headingPage({ el });
+
+  /** O bloco sendo lido: na rolagem, o que está na linha de leitura (um terço da tela); no livro, o primeiro da página. */
+  const unitInView = () => {
+    const list = units();
+    if (!list.length) return -1;
+    const page = state.columns ? pageIndex() : 0;
+    const line = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.33;
+    let lo = 0;
+    let hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const before = state.columns ? unitPage(list[mid]) < page : list[mid].getBoundingClientRect().bottom < line;
+      if (before) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const setCurrent = (index, { reveal = false } = {}) => {
+    const list = units();
+    if (!list.length) return;
+    const next = Math.max(0, Math.min(list.length - 1, index));
+    if (next !== state.current) {
+      list[state.current]?.classList.remove('is-current');
+      list[next].classList.add('is-current');
+      state.current = next;
+    }
+    if (!reveal) return;
+    // Ao passar com J/K, o texto anda até o bloco (e a rolagem que isso causa não muda a escolha).
+    state.spotHold = performance.now() + 900;
+    const el = list[next];
+    if (state.columns) {
+      const page = unitPage(el);
+      if (page !== pageIndex()) goPage(page);
+    } else {
+      const area = scroller.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      if (box.top < area.top + 70 || box.bottom > area.bottom - 40) scroller.scrollBy({ top: box.top - (area.top + scroller.clientHeight * 0.28), behavior: 'smooth' });
+    }
+  };
+
+  const followReading = () => {
+    if (spotlightOn() && performance.now() > state.spotHold) setCurrent(unitInView());
+  };
+
+  const applySpotlight = () => {
+    const on = spotlightOn();
+    root.classList.toggle('is-spotlight', on);
+    if (on) setCurrent(state.current >= 0 ? state.current : unitInView());
+  };
+
+  /** O texto foi desenhado de novo (outro documento, diagramas): os blocos são outros. */
+  const resetUnits = () => {
+    state.units = [];
+    state.current = -1;
+    applySpotlight();
+  };
+
   let frame = 0;
   const onScroll = () => {
     if (frame) return;
@@ -912,6 +997,7 @@ function renderReader(view, id) {
         state.lastTop = top;
       }
       saveProgressSoon();
+      followReading();
     });
   };
 
@@ -978,6 +1064,14 @@ function renderReader(view, id) {
       relayout();
       syncDisplay();
       if (action === 'layout') toast(state.columns ? 'Livro: duas páginas lado a lado. Vire com →, espaço ou a roda do mouse.' : 'Rolagem de cima para baixo.', { timeout: 2600 });
+    } else if (action === 'spotlight' || action === 'spotlight-on' || action === 'spotlight-off') {
+      if (state.doc?.view === 'pages') return;
+      state.spotlight = action === 'spotlight' ? !state.spotlight : action === 'spotlight-on';
+      savePrefs({ spotlight: state.spotlight });
+      state.current = -1;
+      applySpotlight();
+      syncDisplay();
+      if (action === 'spotlight') toast(state.spotlight ? 'Foco no parágrafo: J e K passam de um para o outro; um clique escolhe.' : 'Texto todo.', { timeout: 2400 });
     } else if (action === 'web') {
       web.toggle();
     } else if (action === 'sound') {
@@ -1018,6 +1112,8 @@ function renderReader(view, id) {
         const target = action === 'next' ? pages.findIndex((p) => p > page) : current >= 0 && pages[current] < page ? current : pages.findLastIndex((p) => p < page);
         if (target >= 0) goToHeading(target);
       } else goToHeading(action === 'next' ? current + 1 : current - (state.headings[current]?.el.getBoundingClientRect().top < scroller.getBoundingClientRect().top + 90 ? 1 : 0));
+    } else if ((action === 'down' || action === 'up') && spotlightOn()) {
+      setCurrent(state.current + (action === 'down' ? 1 : -1), { reveal: true });
     } else if (action === 'down' || action === 'up') {
       if (state.columns) turn(action === 'down' ? 1 : -1);
       else scroller.scrollBy({ top: (action === 'down' ? 1 : -1) * scroller.clientHeight * 0.45, behavior: 'smooth' });
@@ -1035,6 +1131,14 @@ function renderReader(view, id) {
     }
     const button = event.target.closest('[data-st]');
     if (button) run(button.dataset.st, button);
+    else if (spotlightOn() && getSelection()?.isCollapsed !== false && !event.target.closest('a, button, input, summary')) {
+      const unit = event.target.closest('.st-unit');
+      const index = unit ? units().indexOf(unit) : -1;
+      if (index >= 0) {
+        state.spotHold = performance.now() + 600;
+        setCurrent(index);
+      }
+    }
   };
 
   const onKey = (event) => {

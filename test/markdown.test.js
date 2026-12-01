@@ -57,3 +57,13 @@ test('no .md importado, a imagem que veio vira data URL e a que não veio vira u
   // Fora de um .md importado (notas, respostas da IA), nada muda.
   assert.match(renderMarkdown('![](./b.png)'), /!\[\]\(\.\/b\.png\)/);
 });
+
+test('as marcas de página dos .md convertidos de PDF (comentários HTML) não aparecem na leitura nem no texto', () => {
+  const md = 'Primeiro parágrafo.\n\n<!-- pagina 26/613 -->\n\nSegundo parágrafo.\n<!-- comentário\nem duas linhas -->\n\n```\n<!-- dentro do código fica -->\n```';
+  const html = renderMarkdown(md);
+  assert.equal(html.includes('pagina 26'), false);
+  assert.equal(html.includes('duas linhas'), false);
+  assert.match(html, /<p>Primeiro parágrafo\.<\/p><p>Segundo parágrafo\.<\/p>/);
+  assert.match(html, /&lt;!-- dentro do código fica --&gt;/);
+  assert.equal(markdownToText('Antes.\n\n<!-- pagina 2/3 -->\n\nDepois.'), 'Antes.\n\nDepois.');
+});
