@@ -9066,3 +9066,239 @@ a.cs-card:hover {
   list-style: none;
   font-size: 13px;
 }
+
+/* ---------- projetos: ★ importante, 📚 para estudar e as ações no repositório ---------- */
+.star-toggle {
+  position: relative;
+  z-index: 1; /* por cima do link que cobre o cartão */
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.star-toggle:hover,
+.star-toggle.is-on {
+  color: var(--star);
+}
+.star-toggle.is-big {
+  font-size: 26px;
+}
+.p-title-row {
+  align-items: center;
+  gap: 8px;
+}
+.p-title-row .title-input {
+  flex: 1;
+  min-width: 0;
+}
+.project-card.is-important {
+  border-color: color-mix(in srgb, var(--star) 45%, var(--border));
+}
+.badge-study {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.p-request-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.p-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.p-request .spinner {
+  display: inline-block;
+  vertical-align: middle;
+}
+.p-request-error {
+  color: var(--danger);
+}
+
+/* ---------- projetos: números do topo, ordem, filtros e cartão ---------- */
+.p-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.p-stats:empty {
+  display: none;
+}
+.p-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-card);
+}
+.p-stat-icon {
+  font-size: 20px;
+}
+.p-stat b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.p-stat small {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.code-score-text.is-good {
+  color: var(--ok);
+}
+.code-score-text.is-mid {
+  color: var(--warn);
+}
+.code-score-text.is-low {
+  color: var(--danger);
+}
+.p-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.p-sort select {
+  height: 34px;
+}
+.p-filters {
+  margin-top: 8px;
+}
+.p-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.p-card-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lang-bar.is-thin {
+  height: 5px;
+  margin: 2px 0 0;
+}
+.p-card-counts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-card-when {
+  margin-top: -4px;
+}
+
+/* ---------- projeto: análise do código e "Para estudar" numa caixa larga, com abas ---------- */
+.p-insights {
+  container: p-insights / inline-size;
+  margin-top: 16px;
+  padding: 0;
+  overflow: hidden;
+}
+.p-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--chip) 45%, transparent);
+}
+.p-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.p-tab:hover {
+  color: var(--text);
+  background: var(--chip);
+}
+.p-tab.is-on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  background: var(--bg-elev);
+}
+.p-tab em {
+  font-style: normal;
+}
+.p-tab em:empty {
+  display: none;
+}
+.p-tab em:not([class]) {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 12px;
+}
+.p-pane {
+  padding: 14px 18px 18px;
+}
+/* Os painéis dentro da caixa perdem a moldura (a caixa já é o painel) e o título (a aba já diz). */
+.p-pane > .panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.p-pane > .panel > .panel-head h2 {
+  display: none;
+}
+.p-pane > .repo-panel > .panel-head {
+  display: none;
+}
+.p-pane .repo-summary {
+  max-width: 110ch;
+}
+/* Larga: as dimensões em duas colunas e os temas de estudo em cartões lado a lado. */
+@container p-insights (min-width: 860px) {
+  .p-pane .code-dims {
+    grid-template-columns: repeat(2, minmax(8em, 13em) minmax(70px, 1fr) 2.2em);
+    column-gap: 14px;
+  }
+  .p-pane .code-dim {
+    grid-column: span 3;
+  }
+  .p-pane .practice-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .p-pane .practice-panel > .panel-head,
+  .p-pane .practice-panel > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .p-pane .practice-theme {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-elev);
+  }
+  .p-pane .practice-theme + .practice-theme {
+    margin-top: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+}

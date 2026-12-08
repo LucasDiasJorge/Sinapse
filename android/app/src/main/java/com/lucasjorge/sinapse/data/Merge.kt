@@ -83,7 +83,10 @@ object Merge {
         val remoteNewer = remote.long("updatedAt") > local.long("updatedAt")
         val newer = if (remoteNewer) remote else local
         val older = if (remoteNewer) local else remote
-        return newer.with(
+        // Os pedidos ao PC: por tipo, o mais recente (o pedido do celular e o resultado do PC não se apagam).
+        val requests = ProjectRequests.merge(newer.obj("requests"), older.obj("requests"))
+        val base = if (requests != null) newer.with("requests" to requests) else newer.without("requests")
+        return base.with(
             "id" to json(local.str("id")),
             "itemIds" to jsonArray((newer.strings("itemIds") + older.strings("itemIds")).distinct()),
             "tasks" to JsonArray(byId(newer.objects("tasks"), older.objects("tasks"))),
@@ -179,7 +182,7 @@ object Merge {
         )
     }
 
-    /** mergeCourseProgress: o passo da edição mais recente; o mais longe e a conclusão ficam com o maior. */
+    /** mergeCourseProgress: o passo da edição mais recente; o mais longe e a conclusão ficam com o maior; resetAt vence o antigo. */
     fun course(local: JsonObject?, remote: JsonObject?): JsonObject {
         val out = LinkedHashMap<String, JsonElement>()
         local?.forEach { (id, value) -> if (value is JsonObject) out[id] = value }
@@ -188,6 +191,13 @@ object Merge {
             val current = out[id] as? JsonObject
             if (current == null) {
                 out[id] = other
+                return@forEach
+            }
+            // Um recomeço (resetAt) apaga o que veio antes dele: o lado editado antes do resetAt mais novo não conta.
+            val resetAt = maxOf(current.long("resetAt"), other.long("resetAt"))
+            val sides = listOf(current, other).filter { it.long("updatedAt") >= resetAt }
+            if (sides.size == 1) {
+                out[id] = if (resetAt > 0) sides[0].with("resetAt" to json(resetAt)) else sides[0]
                 return@forEach
             }
             val newer = if (other.long("updatedAt") > current.long("updatedAt")) other else current
@@ -200,7 +210,7 @@ object Merge {
                     "seen" to json(maxOf(current.long("seen"), other.long("seen"))),
                     "done" to json(done),
                     "updatedAt" to json(maxOf(current.long("updatedAt"), other.long("updatedAt"))),
-                ),
+                ) + (if (resetAt > 0) mapOf("resetAt" to json(resetAt)) else emptyMap()),
             )
         }
         return JsonObject(out)

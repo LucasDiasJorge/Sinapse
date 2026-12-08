@@ -13,6 +13,7 @@ import { toast } from './ui.js';
 import { initShell, toggleSidebar } from './shell.js';
 import { initPalette, openPalette, PAGES, registerActions } from './palette.js';
 import { initStudyBar, openStudyBar } from './study-bar.js';
+import { initProjectRequests } from './project-jobs.js';
 import { initWindowFrame } from './window-frame.js';
 import { canGoBack, canGoForward, initTitleBar } from './titlebar.js';
 import { dock, initDock } from './web-dock.js';
@@ -300,6 +301,8 @@ async function init() {
   initPalette();
   initTitleBar({ menus: titleBarMenus() });
   initStudyBar();
+  // Pedidos dos projetos feitos no celular (reanalisar, puxar, análise do Claude Code): este PC executa.
+  initProjectRequests();
   initWindowFrame();
   initDock();
   initSavedFromBrowser();

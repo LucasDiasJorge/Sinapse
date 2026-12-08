@@ -148,8 +148,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
             OutlinedTextField(message, { message = it }, label = { Text("Mensagem do commit") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Sincronizar sozinho", style = MaterialTheme.typography.bodyLarge)
-                    Text("Ao abrir e ao sair do app, e a cada 2 h com internet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Sincronizar sozinho no Wi-Fi", style = MaterialTheme.typography.bodyLarge)
+                    Text("Ao abrir e ao sair do app, e a cada 2 h, só no Wi-Fi. Nos dados móveis, só pelo botão da nuvem. Desligado: só pelo botão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(autoSync, { autoSync = it })
             }

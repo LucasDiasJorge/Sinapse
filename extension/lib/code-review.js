@@ -127,3 +127,35 @@ export function pickReviewAnswer(read = {}) {
  * cercas ```json (a leitura da página da IA pode trazer o bloco sem elas, só com o rótulo "json").
  */
 export const reviewMarkdown = (text) => stripJsonBlocks(text, (json) => !!parseReviewAnswer(json));
+
+/**
+ * O pedido da análise pelo Claude Code, que roda DENTRO do clone do repositório (lê os arquivos que quiser) e
+ * responde no mesmo formato da revisão do navegador: o bloco JSON da nota e a revisão em Markdown. project: o projeto
+ * da Sinapse (nome, objetivo, descrição, notas); analysis: a análise automática atual, quando há (pistas).
+ */
+export function buildClaudeCodePrompt({ project, analysis = null, fullName = '' }) {
+  const dims = (analysis?.dimensions || []).map((d) => `- ${d.label}: ${d.score ?? '—'} (${d.detail})`).join('\n');
+  const findings = (analysis?.findings || []).map((f) => `- [${f.severity}] ${f.file}${f.line ? `:${f.line}` : ''}: ${f.text}`).join('\n');
+  const tasks = (project.tasks || []).filter((t) => !t.done).slice(0, 15).map((t) => `- ${t.text}`).join('\n');
+  return `Você está na pasta do repositório ${fullName || 'do projeto'}. Analise o CÓDIGO como um revisor técnico sênior, em português do Brasil, lendo os arquivos de verdade (use Glob, Grep e Read; git log ajuda a ver a evolução). Não altere nada: esta é uma análise só de leitura.
+
+Avalie: design e arquitetura, clareza e tamanho das funções, complexidade, duplicação, tratamento de erros, segurança no código e os testes como código. Diga também se a implementação atende ao objetivo do projeto. Use a análise automática abaixo como pistas, não como verdade: confirme ou corrija lendo o código. Calibre a nota com o mercado: 40 a 54 iniciante, 55 a 64 júnior, 65 a 74 júnior forte a pleno, 75 a 84 pleno a sênior, 85 ou mais sênior.
+
+Sua resposta final (e só ela) deve ser: UM bloco de código JSON com exatamente estas chaves e, depois dele, a análise em Markdown.
+\`\`\`json
+{"nota": <0 a 100>, "resumo": "<2 ou 3 frases sobre o código e a implementação>", "dimensoes": [{"id": "<${Object.values(ID_TO_REVIEW).join(', ')}>", "nota": <0 a 100>, "comentario": "<1 frase>"}], "achados": [{"arquivo": "<caminho>", "linha": <número, ou 0>, "gravidade": "<alta, media ou baixa>", "problema": "<o que está errado>", "sugestao": "<como melhorar>"}]}
+\`\`\`
+Na análise em Markdown: ## Visão geral, ## A implementação diante do objetivo, ## Pontos fortes, ## Problemas (do mais grave ao menos grave, com arquivo e linha), ## Refatorações sugeridas (com um antes e depois curto quando ajudar) e ## Próximos passos (lista "- [ ] passo", cada um para uma sessão de trabalho).
+
+---
+Projeto na Sinapse: ${project.name}
+Objetivo: ${oneLine(project.goal, 400) || '(não definido)'}
+Descrição: ${oneLine(project.description, 400) || '(sem descrição)'}
+${project.notes ? `Notas do projeto:\n${String(project.notes).slice(0, 2500)}\n` : ''}${tasks ? `Tarefas em aberto:\n${tasks}\n` : ''}
+Análise automática (${analysis?.score ?? '—'}/100):
+${dims || '(sem análise automática)'}
+
+Achados automáticos:
+${findings || '- (nenhum)'}
+`;
+}

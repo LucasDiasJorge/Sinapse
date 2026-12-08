@@ -134,3 +134,13 @@ export function projectsForLesson(lesson, projects = []) {
   }
   return out.sort((a, b) => b.score - a.score || (b.project.updatedAt || 0) - (a.project.updatedAt || 0)).map(({ project, why }) => ({ project, why }));
 }
+
+// "Projeto para estudar": a análise do código achou problemas em muitos temas diferentes (o painel 🎯 Para estudar
+// fica cheio). É onde estudar rende mais prática.
+export const STUDY_PROJECT_MIN_THEMES = 4;
+
+/** Os temas de estudo dos achados de um projeto (análise automática e revisão da IA). */
+export const projectThemes = (project) => themesOfFindings([...(project?.repo?.analysis?.findings || []), ...(project?.repo?.ai?.findings || [])]);
+
+/** O projeto tem tópicos "Para estudar" em pelo menos STUDY_PROJECT_MIN_THEMES temas. */
+export const isStudyProject = (project) => projectThemes(project).length >= STUDY_PROJECT_MIN_THEMES;

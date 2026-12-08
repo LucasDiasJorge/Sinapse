@@ -27,11 +27,20 @@ const isFile = (file) => {
  * O executável do Claude Code: o do config (claudeExe), o do PATH, o do instalador nativo ou o que vem com a extensão
  * do VS Code (a pasta muda a cada versão: fica a mais nova).
  */
-export function findClaude(config = {}, env = process.env) {
+export function findClaude(config = {}, env = process.env, platform = process.platform) {
   if (config.claudeExe && isFile(config.claudeExe)) return config.claudeExe;
-  const names = process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'];
-  for (const dir of String(env.PATH || '').split(path.delimiter).filter(Boolean)) {
+  const windows = platform === 'win32';
+  const names = windows ? ['claude.exe'] : ['claude'];
+  const dirs = String(env.PATH || '').split(windows ? ';' : path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
     for (const name of names) if (isFile(path.join(dir, name))) return path.join(dir, name);
+  }
+  // O npm do Windows põe no PATH só o claude.cmd, que o Node não abre sem shell (spawn EINVAL): usa o .exe por trás dele.
+  if (windows) {
+    for (const dir of dirs) {
+      const real = path.join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+      if (isFile(path.join(dir, 'claude.cmd')) && isFile(real)) return real;
+    }
   }
   const home = env.USERPROFILE || env.HOME || os.homedir();
   for (const file of [path.join(home, '.local', 'bin', names[0]), path.join(home, '.claude', 'local', names[0])]) if (isFile(file)) return file;

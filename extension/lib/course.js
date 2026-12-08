@@ -32,13 +32,21 @@ export const NODE_KINDS = ['user', 'phone', 'server', 'db', 'cache', 'queue', 'l
 
 const MAX_LESSONS = 500;
 
-/** O progresso de uma aula: o passo em que parou, o mais longe que chegou e quando terminou (0: não terminou). */
+/**
+ * O progresso de uma aula: o passo em que parou, o mais longe que chegou e quando terminou (0: não terminou).
+ * resetAt (só quando houve): quando a pessoa recomeçou a aula; o que foi feito antes dele não volta na mesclagem.
+ */
 export function normalizeLessonProgress(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const int = (value) => Math.max(0, Math.floor(Number(value) || 0));
   const step = int(raw.step);
-  return { step, seen: Math.max(step, int(raw.seen)), done: int(raw.done), updatedAt: int(raw.updatedAt) };
+  const out = { step, seen: Math.max(step, int(raw.seen)), done: int(raw.done), updatedAt: int(raw.updatedAt) };
+  if (int(raw.resetAt)) out.resetAt = int(raw.resetAt);
+  return out;
 }
+
+/** Recomeçar a aula: passo 0, nada visto, não concluída; a marca resetAt vence o progresso antigo da outra máquina. */
+export const resetProgress = (now = Date.now()) => ({ step: 0, seen: 0, done: 0, updatedAt: now, resetAt: now });
 
 /** id da aula → progresso, sem entradas quebradas. */
 export function normalizeCourseProgress(raw) {
@@ -66,9 +74,16 @@ export function mergeCourseProgress(local, incoming) {
       out[id] = other;
       continue;
     }
+    // Um recomeço apaga o que veio antes dele: o lado editado antes do resetAt mais novo não entra na conta.
+    const resetAt = Math.max(current.resetAt || 0, other.resetAt || 0);
+    const sides = [current, other].filter((side) => side.updatedAt >= resetAt);
+    if (sides.length === 1) {
+      out[id] = resetAt ? { ...sides[0], resetAt } : sides[0];
+      continue;
+    }
     const newer = other.updatedAt > current.updatedAt ? other : current;
     const done = current.done && other.done ? Math.min(current.done, other.done) : current.done || other.done;
-    out[id] = { step: newer.step, seen: Math.max(current.seen, other.seen), done, updatedAt: Math.max(current.updatedAt, other.updatedAt) };
+    out[id] = { step: newer.step, seen: Math.max(current.seen, other.seen), done, updatedAt: Math.max(current.updatedAt, other.updatedAt), ...(resetAt ? { resetAt } : {}) };
   }
   return out;
 }
@@ -78,7 +93,9 @@ export function advanceProgress(current, step, total, now = Date.now()) {
   const before = normalizeLessonProgress(current) || { step: 0, seen: 0, done: 0, updatedAt: 0 };
   const last = Math.max(0, total - 1);
   const at = Math.min(Math.max(0, Math.floor(step) || 0), last);
-  return { step: at, seen: Math.max(before.seen, at), done: before.done || (at >= last && total > 0 ? now : 0), updatedAt: now };
+  const out = { step: at, seen: Math.max(before.seen, at), done: before.done || (at >= last && total > 0 ? now : 0), updatedAt: now };
+  if (before.resetAt) out.resetAt = before.resetAt;
+  return out;
 }
 
 /** 'done', 'doing' ou 'new'. */

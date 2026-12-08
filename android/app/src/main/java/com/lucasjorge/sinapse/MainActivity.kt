@@ -10,9 +10,6 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,7 +29,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.lucasjorge.sinapse.data.dueCards
 import com.lucasjorge.sinapse.ui.GlassBackdrop
 import com.lucasjorge.sinapse.ui.sideFill
 import com.lucasjorge.sinapse.ui.Appearance
@@ -61,7 +57,6 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val TABS = listOf(
     Tab("library", "Biblioteca", Icons.AutoMirrored.Outlined.MenuBook),
     Tab("notes", "Anotações", Icons.Outlined.Mic),
-    Tab("review", "Revisar", Icons.Outlined.Style),
     Tab("lessons", "Aulas", Icons.Outlined.Explore),
     Tab("projects", "Projetos", Icons.Outlined.RocketLaunch),
 )
@@ -115,8 +110,6 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val start = if (repository.isConfigured) "library" else "settings"
-    // Contar os cartões a revisar percorre todos os baralhos: só quando a biblioteca muda.
-    val due = remember(library) { dueCards(library.items).size }
 
     // Texto compartilhado vira anotação; link ou PDF, estudo (tela de confirmação). noteText: o texto da anotação nova.
     var noteText by remember { mutableStateOf("") }
@@ -151,10 +144,7 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -
                                     restoreState = true
                                 }
                             },
-                            icon = {
-                                if (tab.route == "review" && due > 0) BadgedBox(badge = { Badge(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary) { Text(if (due > 99) "99+" else "$due") } }) { Icon(tab.icon, null) }
-                                else Icon(tab.icon, null)
-                            },
+                            icon = { Icon(tab.icon, null) },
                             label = { Text(tab.label, maxLines = 1, softWrap = false) },
                         )
                     }
@@ -166,7 +156,6 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -
         NavHost(nav, startDestination = start, modifier = Modifier) {
             composable("library") { LibraryScreen(padding, onOpen = { nav.navigate("item/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("notes") { NotesScreen(padding, onOpen = { nav.navigate("note/$it") }, onSettings = { nav.navigate("settings") }) }
-            composable("review") { ReviewScreen(padding, itemId = "", onBack = null, onSettings = { nav.navigate("settings") }) }
             composable("lessons") { LessonsScreen(padding, onOpen = { nav.navigate("lesson/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("projects") { ProjectsScreen(padding, onOpen = { nav.navigate("project/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("project/{id}") { back ->

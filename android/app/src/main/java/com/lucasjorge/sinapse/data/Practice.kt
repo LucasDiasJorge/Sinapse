@@ -37,6 +37,13 @@ object Practice {
         return (THEMES.firstOrNull { it.finding.containsMatchIn(text) } ?: THEMES.firstOrNull { finding.dim in it.dims })?.id
     }
 
+    /** Projeto para estudar: achados em pelo menos STUDY_PROJECT_MIN_THEMES temas (isStudyProject da extensão). */
+    const val STUDY_PROJECT_MIN_THEMES = 4
+
+    fun projectThemes(project: Project) = themesOf(project.allFindings)
+
+    fun isStudyProject(project: Project) = projectThemes(project).size >= STUDY_PROJECT_MIN_THEMES
+
     fun themesOf(findings: List<Finding>): List<ThemeGroup> =
         findings.groupBy { themeOf(it) }.filterKeys { it != null }
             .map { (id, list) -> ThemeGroup(byId.getValue(id!!), list) }

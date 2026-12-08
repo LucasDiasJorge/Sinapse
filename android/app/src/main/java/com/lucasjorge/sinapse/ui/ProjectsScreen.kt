@@ -68,6 +68,8 @@ import com.lucasjorge.sinapse.data.Dimension
 import com.lucasjorge.sinapse.data.Finding
 import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.PROJECT_STATUSES
+import com.lucasjorge.sinapse.data.Practice
+import com.lucasjorge.sinapse.data.ProjectRequests
 import com.lucasjorge.sinapse.data.Project
 import com.lucasjorge.sinapse.data.long
 import com.lucasjorge.sinapse.data.normalizeText
@@ -109,6 +111,27 @@ private fun StatusBadge(status: String) {
     }
 }
 
+/** ★ projeto importante (de referência): toque liga e desliga. */
+@Composable
+private fun StarToggle(on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onToggle, modifier = modifier) {
+        Text(
+            if (on) "★" else "☆",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (on) Sinapse.tokens.star else Sinapse.tokens.textFaint,
+        )
+    }
+}
+
+/** 📚 Para estudar: o código do projeto toca em muitos temas que pedem estudo. */
+@Composable
+private fun StudyBadge() {
+    val t = Sinapse.tokens
+    Surface(shape = RoundedCornerShape(50), color = t.accentSoft) {
+        Text("📚 Para estudar", style = MaterialTheme.typography.labelSmall, color = t.accentInk, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
 @Composable
 fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: () -> Unit) {
     val repository = LocalContext.current.repository
@@ -125,17 +148,21 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
             p.id to normalizeText("${p.name} ${p.fullName} ${p.description} ${a?.languages?.joinToString(" ") { it.name }.orEmpty()} ${a?.stack?.joinToString(" ").orEmpty()}")
         }
     }
-    val shown = remember(library, index, query, status, sort) {
+    // 📚 Para estudar: o código toca em muitos temas que pedem estudo (Practice.isStudyProject).
+    val studyIds = remember(library) { library.projects.filter(Practice::isStudyProject).map { it.id }.toSet() }
+    val shown = remember(library, index, studyIds, query, status, sort) {
         val words = normalizeText(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
         val filtered = library.projects.filter { p ->
             val statusOk = when (status) {
                 "all" -> true
                 "tasks" -> p.tasks.any { !it.done }
+                "important" -> p.important
+                "study" -> p.id in studyIds
                 else -> p.status == status
             }
             statusOk && (words.isEmpty() || index[p.id].orEmpty().let { hay -> words.all { hay.contains(it) } })
         }
-        when (sort) {
+        val sorted = when (sort) {
             "score" -> filtered.sortedByDescending { it.score ?: -1 }
             "tasks" -> filtered.sortedByDescending { p -> p.tasks.count { !it.done } }
             "name" -> filtered.sortedBy { normalizeText(it.name) }
@@ -143,6 +170,8 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
             // Os sem data de commit (sem repositório ou ainda não analisados) vão para o fim, pelo mais atualizado.
             else -> filtered.sortedWith(compareByDescending<Project> { it.lastCommitAt }.thenByDescending { it.updatedAt })
         }
+        // Os importantes (★) sempre no topo; a ordem escolhida vale dentro de cada grupo (sortedBy é estável).
+        sorted.sortedBy { if (it.important) 0 else 1 }
     }
     val stats = remember(library) {
         val scores = library.projects.mapNotNull { it.score }
@@ -186,7 +215,13 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
                 }
             }
             item {
-                val filters = listOf("all" to "Todos", "tasks" to "☑ Com tarefas") + PROJECT_STATUSES.map { it.id to "${it.icon} ${it.label}" }
+                val important = library.projects.count { it.important }
+                val filters = listOf("all" to "Todos") +
+                    listOfNotNull(
+                        ("important" to "★ Importantes ($important)").takeIf { important > 0 || status == "important" },
+                        ("study" to "📚 Para estudar (${studyIds.size})").takeIf { studyIds.isNotEmpty() || status == "study" },
+                    ) +
+                    listOf("tasks" to "☑ Com tarefas") + PROJECT_STATUSES.map { it.id to "${it.icon} ${it.label}" }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filters) { (id, label) -> FilterChip(selected = status == id, onClick = { status = id }, label = { Text(label) }) }
                 }
@@ -209,7 +244,9 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
                     )
                 }
             }
-            items(shown, key = { it.id }) { p -> ProjectCard(p, library, onClick = { onOpen(p.id) }) }
+            items(shown, key = { it.id }) { p ->
+                ProjectCard(p, library, study = p.id in studyIds, onStar = { repository.toggleProjectImportant(p.id) }, onClick = { onOpen(p.id) })
+            }
         }
     }
 }
@@ -229,7 +266,7 @@ private fun ProjectStat(icon: String, value: String, label: String, modifier: Mo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProjectCard(p: Project, library: Library, onClick: () -> Unit) {
+private fun ProjectCard(p: Project, library: Library, study: Boolean, onStar: () -> Unit, onClick: () -> Unit) {
     val tasks = p.tasks
     val done = tasks.count { it.done }
     val categories = remember(p, library) { p.itemIds.mapNotNull { library.item(it)?.category }.distinct().map(library::category) }
@@ -242,8 +279,10 @@ private fun ProjectCard(p: Project, library: Library, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StarToggle(p.important, onStar, Modifier.size(28.dp))
                 StatusBadge(p.status)
                 ScoreBadge(p.score)
+                if (study) StudyBadge()
                 Spacer(Modifier.weight(1f))
                 Text(if (p.lastCommitAt > 0) "commit ${relativeAge(p.lastCommitAt)}" else "atualizado ${relativeDay(p.updatedAt)}", style = MaterialTheme.typography.labelSmall, color = Sinapse.tokens.textFaint, maxLines = 1)
             }
@@ -297,7 +336,13 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, 
     val project = library.project(id)
     var newTask by rememberSaveable { mutableStateOf("") }
 
-    Screen(title = project?.name ?: "Projeto", onBack = onBack) { padding ->
+    var reviewOpen by rememberSaveable { mutableStateOf(false) }
+
+    Screen(
+        title = project?.name ?: "Projeto",
+        onBack = onBack,
+        actions = { if (project != null) StarToggle(project.important, { repository.toggleProjectImportant(project.id) }) },
+    ) { padding ->
         if (project == null) {
             EmptyState("🚀", "Projeto não encontrado", "Ele pode ter sido excluído no computador.", Modifier.padding(padding))
             return@Screen
@@ -308,13 +353,15 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, 
         val items = remember(p, library) { p.itemIds.mapNotNull(library::item) }
         val analysis = p.analysis
         val review = p.review
-        val practice = remember(p) { com.lucasjorge.sinapse.data.Practice.themesOf(analysis?.findings.orEmpty() + review?.findings.orEmpty()).take(5) }
+        val practice = remember(p) { Practice.themesOf(analysis?.findings.orEmpty() + review?.findings.orEmpty()).take(5) }
+        val study = remember(p) { Practice.isStudyProject(p) }
 
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ScoreBadge(p.score)
+                        if (study) StudyBadge()
                         if (p.fullName.isNotEmpty()) Text((if (p.isPrivate) "🔒 " else "") + p.fullName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,6 +380,39 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, 
                     }
                     if (p.repoUrl.isNotEmpty()) {
                         OutlinedButton(onClick = { openUrl(context, p.repoUrl) }, shape = ControlShape) { Text("🐙 Abrir no GitHub") }
+                    }
+                }
+            }
+
+            // Pedidos ao PC: o celular grava o pedido e sincroniza; a Sinapse aberta no PC roda e devolve o resultado.
+            if (p.fullName.isNotEmpty()) {
+                item {
+                    Card {
+                        Text("⚡ Pedir ao PC", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Roda no computador com a Sinapse aberta (ela confere a cada 4 minutos). O pedido sai sozinho no Wi-Fi; nos dados móveis, toque na nuvem para enviar. O resultado volta na próxima sincronização.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Sinapse.tokens.textFaint,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                        )
+                        val requests = p.requests
+                        ProjectRequests.KINDS.forEach { (kind, info) ->
+                            val request = requests[kind]
+                            val busy = request?.state == "pending" || request?.state == "running"
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                OutlinedButton(onClick = { repository.requestProject(p.id, kind) }, enabled = !busy, shape = ControlShape) {
+                                    Text("${info.first} ${info.second}")
+                                }
+                                if (request != null) {
+                                    Text(
+                                        request.description + " · " + relativeAge(maxOf(request.at, request.doneAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (request.state == "error") Sinapse.tokens.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -440,12 +520,22 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, 
                 item {
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("✨ Revisão da IA", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text("✨ Nota da IA", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             ScoreBadge(review.score, prefix = "")
                         }
-                        Text(relativeDay(review.at), style = MaterialTheme.typography.labelSmall, color = Sinapse.tokens.textFaint)
+                        Text("Revisão do ${review.reviewer} · ${relativeDay(review.at)}", style = MaterialTheme.typography.labelSmall, color = Sinapse.tokens.textFaint)
                         if (review.summary.isNotBlank()) Text(review.summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                         if (review.findings.isNotEmpty()) FindingsList(review.findings, p.fullName, analysis?.ref.orEmpty())
+                        if (review.report.isNotEmpty()) {
+                            Text("📄 Relatório no workspace: ${review.report}", style = MaterialTheme.typography.labelSmall, color = Sinapse.tokens.textFaint, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        val markdown = review.markdown
+                        if (markdown.isNotBlank()) {
+                            OutlinedButton(onClick = { reviewOpen = !reviewOpen }, shape = ControlShape, modifier = Modifier.padding(top = 8.dp)) {
+                                Text(if (reviewOpen) "Esconder a análise completa" else "📖 Ler a análise completa")
+                            }
+                            if (reviewOpen) MarkdownText(markdown, Modifier.padding(top = 8.dp), sizeSp = 14f)
+                        }
                     }
                 }
             }

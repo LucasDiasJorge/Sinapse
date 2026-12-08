@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -174,8 +175,24 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     }
     val strip = rememberLazyListState()
     LaunchedEffect(step) { strip.animateScrollToItem(maxOf(0, step - 2)) }
+    var confirmReset by remember { mutableStateOf(false) }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Recomeçar a aula") },
+            text = { Text("O progresso e a conclusão de “${lesson.title}” voltam ao zero, aqui e no computador.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    repository.resetLesson(id)
+                    step = 0
+                }) { Text("Recomeçar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancelar") } },
+        )
+    }
 
-    Screen(title = lesson.title, onBack = onBack) { padding ->
+    Screen(title = lesson.title, onBack = onBack, actions = { TextButton(onClick = { confirmReset = true }) { Text("↺ Recomeçar") } }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // A faixa de passos, com a cor do capítulo: dá para ver a forma da aula e pular para qualquer passo.
             LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

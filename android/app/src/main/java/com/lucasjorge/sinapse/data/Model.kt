@@ -193,6 +193,19 @@ class Review(val json: JsonObject) {
     val summary get() = json.str("summary")
     val dimensions get() = dimensions(json)
     val findings get() = findings(json)
+    /** A resposta inteira (Markdown com o bloco JSON da nota no começo). */
+    val text get() = json.str("text")
+    /** O relatório .md no workspace (análise do Claude Code): "analises/dono-repo.md". */
+    val report get() = json.str("report")
+    /** O texto sem o bloco JSON da nota (reviewMarkdown da extensão). */
+    val markdown get() = text.replace(Regex("```(?:json)?\\s*\\{[\\s\\S]*?\"nota\"[\\s\\S]*?\\}\\s*```"), "").trim()
+    val reviewer get() = when (provider) {
+        "claude-code" -> "Claude Code"
+        "claude" -> "Claude"
+        "chatgpt" -> "ChatGPT"
+        "colada" -> "colada"
+        else -> provider.ifEmpty { "IA" }
+    }
 }
 
 class Project(val json: JsonObject) {
@@ -218,6 +231,66 @@ class Project(val json: JsonObject) {
     val score get() = analysis?.score
     /** O último commit no GitHub, lido na análise do código (de qualquer versão); 0 quando não há. */
     val lastCommitAt get() = repo?.obj("analysis")?.obj("stats")?.long("lastCommitAt") ?: 0L
+    /** ★ Projeto importante (de referência). */
+    val important get() = json.bool("important")
+    /** Pedidos ao PC (reanalisar, puxar, Claude Code), por tipo. */
+    val requests get() = ProjectRequests.normalize(json.obj("requests"))
+    /** Os achados da análise (de qualquer versão) e da revisão: a base do "Para estudar" (projectThemes da extensão). */
+    val allFindings get() = findings(repo?.obj("analysis")) + findings(repo?.obj("ai"))
+}
+
+/** Um pedido do projeto ao PC (extension/lib/project-requests.js — mudou lá, mude aqui). */
+data class ProjectRequest(val at: Long, val from: String, val state: String, val message: String, val doneAt: Long) {
+    val lastTouch get() = maxOf(at, doneAt)
+
+    fun toJson() = JsonObject(mapOf("at" to json(at), "from" to json(from), "state" to json(state), "message" to json(message), "doneAt" to json(doneAt)))
+
+    /** describeRequest: o estado em poucas palavras. */
+    val description get() = when (state) {
+        "pending" -> "esperando o PC" + (if (from == "android") " (pedido aqui)" else "")
+        "running" -> "rodando no PC"
+        "error" -> "falhou: " + message.ifEmpty { "erro desconhecido" }
+        else -> message.ifEmpty { "feito" }
+    }
+}
+
+object ProjectRequests {
+    /** tipo → (ícone, rótulo), na ordem da tela. */
+    val KINDS = linkedMapOf(
+        "analyze" to ("🔎" to "Reanalisar o código"),
+        "pull" to ("⤓" to "Puxar o repositório"),
+        "claude" to ("🤖" to "Análise do Claude Code"),
+    )
+    private val STATES = setOf("pending", "running", "done", "error")
+
+    fun request(raw: JsonObject?): ProjectRequest? {
+        if (raw == null || raw.long("at") <= 0) return null
+        return ProjectRequest(
+            raw.long("at"),
+            if (raw.str("from") == "android") "android" else "desktop",
+            raw.str("state").takeIf { it in STATES } ?: "pending",
+            raw.str("message").take(600),
+            maxOf(0, raw.long("doneAt")),
+        )
+    }
+
+    fun normalize(raw: JsonObject?): Map<String, ProjectRequest> =
+        KINDS.keys.mapNotNull { kind -> request(raw?.obj(kind))?.let { kind to it } }.toMap()
+
+    /** mergeRequests: por tipo, fica o toque mais recente (pedido ou resultado). null: nenhum pedido. */
+    fun merge(a: JsonObject?, b: JsonObject?): JsonObject? {
+        val left = normalize(a)
+        val right = normalize(b)
+        val out = KINDS.keys.mapNotNull { kind ->
+            val x = left[kind]
+            val y = right[kind]
+            val pick = if (y == null || (x != null && x.lastTouch >= y.lastTouch)) x else y
+            pick?.let { kind to it.toJson() }
+        }.toMap()
+        return if (out.isEmpty()) null else JsonObject(out)
+    }
+
+    fun new(now: Long = System.currentTimeMillis()) = ProjectRequest(now, "android", "pending", "", 0)
 }
 
 /** Rótulos dos capítulos e quadros das aulas (extension/lib/course.js). */
@@ -256,23 +329,30 @@ class Lesson(val json: JsonObject, val path: String) {
     val sourceTitle get() = json.obj("source")?.str("title").orEmpty()
 }
 
-data class LessonProgress(val step: Int, val seen: Int, val done: Long, val updatedAt: Long) {
+/** resetAt (só quando houve): quando a aula foi recomeçada; o progresso de antes dele não volta na mesclagem. */
+data class LessonProgress(val step: Int, val seen: Int, val done: Long, val updatedAt: Long, val resetAt: Long = 0) {
     val state get() = if (done > 0) "done" else if (seen > 0 || step > 0) "doing" else "new"
 
-    fun toJson() = JsonObject(mapOf("step" to json(step), "seen" to json(seen), "done" to json(done), "updatedAt" to json(updatedAt)))
+    fun toJson() = JsonObject(
+        mapOf("step" to json(step), "seen" to json(seen), "done" to json(done), "updatedAt" to json(updatedAt)) +
+            (if (resetAt > 0) mapOf("resetAt" to json(resetAt)) else emptyMap()),
+    )
 
     companion object {
         fun from(json: JsonObject?): LessonProgress? = json?.let {
             val step = maxOf(0, it.long("step").toInt())
-            LessonProgress(step, maxOf(step, it.long("seen").toInt()), maxOf(0, it.long("done")), maxOf(0, it.long("updatedAt")))
+            LessonProgress(step, maxOf(step, it.long("seen").toInt()), maxOf(0, it.long("done")), maxOf(0, it.long("updatedAt")), maxOf(0, it.long("resetAt")))
         }
+
+        /** resetProgress da extensão: recomeçar do passo 0, sem conclusão. */
+        fun reset(now: Long = System.currentTimeMillis()) = LessonProgress(0, 0, 0, now, now)
 
         /** advanceProgress: ir ao passo `step` de `total`; chegar ao último conclui a aula. */
         fun advance(current: LessonProgress?, step: Int, total: Int, now: Long = System.currentTimeMillis()): LessonProgress {
             val before = current ?: LessonProgress(0, 0, 0, 0)
             val last = maxOf(0, total - 1)
             val at = step.coerceIn(0, last)
-            return LessonProgress(at, maxOf(before.seen, at), if (before.done > 0) before.done else if (at >= last && total > 0) now else 0, now)
+            return LessonProgress(at, maxOf(before.seen, at), if (before.done > 0) before.done else if (at >= last && total > 0) now else 0, now, before.resetAt)
         }
     }
 }

@@ -9,7 +9,7 @@ import { formatMinutes, normalizeText, uid } from '../../lib/util.js';
 import { lessonTakeaways, practiceTaskText, projectsForLesson } from '../../lib/practice.js';
 import { perfProfile } from '../../lib/performance.js';
 import { typeById } from '../../lib/taxonomy.js';
-import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, LEVELS, lessonState, nextLesson } from '../../lib/course.js';
+import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, LEVELS, lessonState, nextLesson, resetProgress } from '../../lib/course.js';
 import * as store from '../store.js';
 import { emptyState } from '../components.js';
 import { setImmersive } from '../shell.js';
@@ -358,10 +358,10 @@ function legend(lesson) {
 
 function lessonMenu(lesson) {
   const item = lesson.source?.itemId ? store.getItem(lesson.source.itemId) : null;
-  if (!item && lesson.origin !== 'workspace') return '';
   return html`<details class="menu menu-right cs-lesson-menu">
     <summary class="btn btn-ghost" title="Mais">⋯</summary>
     <div class="menu-list">
+      <button type="button" class="menu-item" data-action="reset">↺ Recomeçar a aula (zerar o progresso)</button>
       ${item ? html`<a class="menu-item" href="#/item/${item.id}">📄 Abrir o estudo de origem</a>` : ''}
       ${item ? html`<button type="button" class="menu-item" data-action="redo">🧭 Refazer com o Claude Code…</button>` : ''}
       ${lesson.origin === 'workspace' ? html`<button type="button" class="menu-item" data-action="delete">🗑 Excluir esta aula</button>` : ''}
@@ -464,7 +464,18 @@ async function renderLesson(view, route) {
     if (target.dataset.step != null) show(Number(target.dataset.step));
     else if (target.dataset.go === 'prev') show(current - 1);
     else if (target.dataset.go === 'next') show(current + 1);
-    else if (target.dataset.action === 'practice-add') {
+    else if (target.dataset.action === 'reset') {
+      target.closest('details')?.removeAttribute('open');
+      if (!(await confirmDialog(`Recomeçar “${lesson.title}”? O progresso e a conclusão desta aula voltam ao zero (no celular também, depois de sincronizar).`, { title: 'Recomeçar a aula', okLabel: 'Recomeçar' }))) return;
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+      await store.updateMeta((meta) => {
+        meta.course = { ...(meta.course || {}), [lesson.id]: resetProgress() };
+      }, 'course');
+      seen = 0;
+      show(0, { instant: true });
+      toast('Aula recomeçada do primeiro passo.', { type: 'ok' });
+    } else if (target.dataset.action === 'practice-add') {
       const box = target.closest('.cs-practice');
       const projectId = box.querySelector('.cs-practice-project').value;
       const takeaways = lessonTakeaways(lesson);
