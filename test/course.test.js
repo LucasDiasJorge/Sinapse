@@ -38,6 +38,26 @@ test('a conferência acha ligação para nó inexistente, fluxo sem ligação, c
   assert.ok(problems.some((p) => p.includes('sai do palco')));
 });
 
+test('figuras: um passo só com linha do tempo, gráfico ou células vale; faixa, tipo e tom errados são apontados', () => {
+  const step = (sceneData) => ({ short: 'a', chapter: 'recap', title: 'A', body: ['x'], scene: sceneData });
+  const lesson = (...steps) => ({ id: 'figuras', title: 'Figuras', level: 'iniciante', metrics: [], steps: [...steps, step({ chart: { type: 'bars', bars: [{ label: 'a', value: 1 }] } })] });
+  const good = lesson(
+    step({ timeline: { span: [0, 10], lanes: [{ id: 't1', label: 'T1' }, { id: 'db', label: 'Banco' }], items: [{ type: 'bar', lane: 't1', from: 1, to: 4 }, { type: 'msg', from: 't1', to: 'db', at: 2 }, { type: 'mark', at: 5, label: 'commit' }] } }),
+    step({ cells: { log: { x: 380, y: 200, items: ['a', { t: 'b', tone: 'ok' }], pointers: [{ at: 1, label: 'leitor' }] } }, zones: { z: { x: 380, y: 200, w: 300, h: 100, label: 'Área' } } }),
+    step({ chart: { type: 'line', series: [{ id: 's', points: [[1, 2], [3, 4]] }], refs: [{ value: 3, label: 'meta' }] } }),
+  );
+  assert.deepEqual(validateLesson(good), []);
+  const bad = lesson(
+    step({ timeline: { span: [0, 10], lanes: [{ id: 't1' }], items: [{ type: 'bar', lane: 'x', from: 1, to: 2 }, { type: 'onda', at: 1 }, { type: 'dot', lane: 't1', at: 12, tone: 'rosa' }] } }),
+    step({ chart: { type: 'pizza' }, zones: { z: { x: 700, y: 200, w: 300, h: 100 } } }),
+    step({}),
+  );
+  const problems = validateLesson(bad);
+  for (const piece of ['lane existente', 'tipo desconhecido', 'fora do span', 'tom desconhecido rosa', 'gráfico de tipo desconhecido', 'área z sai do palco', 'sem diagrama']) {
+    assert.ok(problems.some((p) => p.includes(piece)), piece);
+  }
+});
+
 test('o arquivo de uma aula do workspace vira aula marcada com a origem, ou um erro legível', () => {
   const { origin, ...lesson } = BUILTIN_LESSONS[0];
   const ok = parseLessonFile(`﻿${JSON.stringify(lesson)}`, 'aulas/arquitetura/escalar.json');
