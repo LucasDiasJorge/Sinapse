@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O fundo do ícone da extensão (extension/icons/icon.svg): degradê escuro azulado. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path android:pathData="M0,0h1024v1024h-1024z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="154"
+                android:startY="0"
+                android:endX="870"
+                android:endY="1024">
+                <item android:offset="0" android:color="#FF2A2A5C" />
+                <item android:offset="0.55" android:color="#FF16162F" />
+                <item android:offset="1" android:color="#FF0C0C1A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
