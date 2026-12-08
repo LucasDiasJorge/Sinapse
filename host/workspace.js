@@ -111,6 +111,8 @@ export function createWorkspace(config, { saveConfig = () => {} } = {}) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.')) continue;
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      // Com os dados na raiz do workspace, a pasta dos livros fica dentro deles: os PDFs não são dados da biblioteca.
+      if (entry.isDirectory() && path.join(dir, entry.name) === booksRoot) continue;
       if (entry.isDirectory()) walk(path.join(dir, entry.name), relative, out);
       else if (entry.isFile()) out.push(relative);
     }

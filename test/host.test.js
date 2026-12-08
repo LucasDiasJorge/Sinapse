@@ -214,6 +214,8 @@ test('repositório só de dados: dataDir "." usa a raiz, e os clones podem ficar
   assert.deepEqual(await hostB.pull(), { pulled: true, changed: true, resolved: 0 });
   assert.equal(fs.readFileSync(path.join(b, 'library', 'items', 'x.json'), 'utf8'), '{"id":"x"}\n');
   await assert.rejects(hostA.write({ files: [{ path: 'README.json', text: '{}' }] }), { code: 'INVALID' });
+  // Os livros (books/, na raiz junto com os dados) não entram na lista dos dados.
+  assert.ok((await hostA.list({})).files.every((file) => !file.path.startsWith('books/')));
 
   const clones = path.join(root, 'clones-fora');
   fs.mkdirSync(path.join(clones, 'Ferramentas', 'app', '.git'), { recursive: true });
