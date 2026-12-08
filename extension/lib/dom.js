@@ -34,12 +34,18 @@ export function html(strings, ...values) {
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-/** Tema claro/escuro (ou o do sistema) com a cor de destaque do Windows; lembrado para o theme-boot.js. */
+/**
+ * Tema claro/escuro/sépia (ou o do sistema) com a cor de destaque do Windows; lembrado para o theme-boot.js. A sépia é o
+ * claro (data-theme="light") com o tom bege amarelado de data-tone="sepia", o meio-termo que cansa menos os olhos.
+ */
 export function applyTheme(theme) {
   const resolved = theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
-  document.documentElement.dataset.theme = resolved === 'light' ? 'light' : 'dark';
+  const root = document.documentElement;
+  root.dataset.theme = resolved === 'light' || resolved === 'sepia' ? 'light' : 'dark';
+  if (resolved === 'sepia') root.dataset.tone = 'sepia';
+  else delete root.dataset.tone;
   try {
-    localStorage.setItem('estudoteca:theme', theme === 'system' || theme === 'light' ? theme : 'dark');
+    localStorage.setItem('estudoteca:theme', theme === 'system' || theme === 'light' || theme === 'sepia' ? theme : 'dark');
   } catch {
     // localStorage indisponível: só o primeiro quadro da próxima abertura usa o tema padrão.
   }
