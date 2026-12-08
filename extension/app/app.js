@@ -253,6 +253,7 @@ const titleBarMenus = () => [
       '-',
       settingItem('Tema escuro', 'theme', 'dark'),
       settingItem('Tema claro', 'theme', 'light'),
+      settingItem('Tema sépia', 'theme', 'sepia'),
       settingItem('Tema do sistema', 'theme', 'system'),
       '-',
       switchItem('Fonte para dislexia (OpenDyslexic)', 'font', 'opendyslexic', 'system'),
