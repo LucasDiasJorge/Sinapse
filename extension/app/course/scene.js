@@ -3,6 +3,7 @@
 // acompanhar o que mudou. Sem animação (movimento reduzido ou modo leve), tudo muda de uma vez e as ligações com
 // pedidos ganham setas no lugar dos pontinhos.
 import { escapeHtml } from '../../lib/util.js';
+import { figureItems, fitText, reconcileFigures } from './figures.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // As aulas são escritas num palco de 760 × 400; o desenho espalha os nós num palco mais largo, para sobrar espaço
@@ -34,6 +35,7 @@ const ICONS = {
   mail: '<rect x="3.5" y="6" width="17" height="12" rx="1.6"/><path d="m4 7 8 6 8-6"/>',
   disk: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M7 14h.01M10.5 14h6"/>',
 };
+const TONES = ['accent', 'ok', 'warn', 'danger', 'violet', 'ink'];
 const DOWN = '<path class="cs-x" d="M5 5l14 14M19 5 5 19"/>';
 
 const el = (name, attrs = {}) => {
@@ -122,12 +124,18 @@ function fitBadge(group) {
 export function createScene(host, { motion = true, label = '' } = {}) {
   const prefix = `cs${++sceneCount}`;
   const svg = el('svg', { class: 'cs-svg', viewBox: `0 0 ${VIEW.w} ${VIEW.h}`, role: 'img', 'aria-label': label });
-  svg.innerHTML = `<defs><marker id="${prefix}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" class="cs-arrow"/></marker></defs>`;
+  const marker = (id, className) => `<marker id="${prefix}-${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" class="${className}"/></marker>`;
+  svg.innerHTML = `<defs>${marker('arrow', 'cs-arrow')}${marker('axis', 'cs-arrow is-axis')}${TONES.map((tone) => marker(`m-${tone}`, `cs-arrow tone-${tone}`)).join('')}</defs>`;
+  const figBack = el('g', { class: 'cs-fig is-back' });
   const linksLayer = el('g', { class: 'cs-links' });
   const flowsLayer = el('g', { class: 'cs-flows' });
+  const figMid = el('g', { class: 'cs-fig is-mid' });
   const nodesLayer = el('g', { class: 'cs-nodes' });
   const labelsLayer = el('g', { class: 'cs-link-labels' });
-  svg.append(linksLayer, flowsLayer, nodesLayer, labelsLayer);
+  const figTop = el('g', { class: 'cs-fig is-top' });
+  svg.append(figBack, linksLayer, flowsLayer, figMid, nodesLayer, labelsLayer, figTop);
+  const figLayers = { back: figBack, mid: figMid, top: figTop };
+  const figView = { w: VIEW.w, h: VIEW.h, sx: VIEW.w / STAGE.w, toView };
   host.replaceChildren(svg);
 
   const nodes = new Map(); // id → { group, x, y, w, h, from, to }
@@ -169,6 +177,13 @@ export function createScene(host, { motion = true, label = '' } = {}) {
   function update(scene, { instant = false } = {}) {
     const animate = motion && !instant;
     cancelAnimationFrame(frame);
+    // Figuras (áreas, células, linha do tempo, gráfico): sem animação, as transições de CSS ficam desligadas.
+    svg.classList.toggle('is-instant', !animate);
+    reconcileFigures(figLayers, figureItems(scene, figView, prefix), { animate, fadeOut });
+    if (!animate) {
+      svg.getBoundingClientRect();
+      if (motion) requestAnimationFrame(() => svg.classList.remove('is-instant'));
+    }
     // Nós: os que continuam vão deslizar; os novos aparecem já no lugar; os que saíram somem.
     const wanted = scene.nodes || {};
     for (const [id, state] of nodes) {
@@ -286,6 +301,7 @@ export function createScene(host, { motion = true, label = '' } = {}) {
       place(state);
     }
     drawLinks();
+    for (const text of svg.querySelectorAll('.cs-fig text[data-fit]')) fitText(text);
   };
   document.fonts?.ready.then(() => svg.isConnected && refit());
   document.fonts?.addEventListener('loadingdone', refit);
