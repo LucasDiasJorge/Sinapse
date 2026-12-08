@@ -1,0 +1,320 @@
+package com.lucasjorge.sinapse.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lucasjorge.sinapse.data.CALLOUTS
+import com.lucasjorge.sinapse.data.CHAPTERS
+import com.lucasjorge.sinapse.data.Lesson
+import com.lucasjorge.sinapse.data.Library
+import com.lucasjorge.sinapse.data.arr
+import com.lucasjorge.sinapse.data.long
+import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.str
+import com.lucasjorge.sinapse.data.strings
+import com.lucasjorge.sinapse.repository
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+
+/** As trilhas: uma por área, com as aulas agrupadas por assunto e o andamento de cada uma. */
+@Composable
+fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: () -> Unit) {
+    val repository = LocalContext.current.repository
+    val library by repository.library.collectAsStateWithLifecycle()
+    var area by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = area.isNotEmpty()) { area = "" }
+    val byArea = remember(library) { library.lessons.groupBy { it.area } }
+
+    Screen(
+        title = if (area.isEmpty()) "Aulas" else library.category(area).let { "${it.icon} ${it.name}" },
+        outer = outer,
+        onBack = if (area.isEmpty()) null else ({ area = "" }),
+        onSettings = onSettings,
+    ) { padding ->
+        if (library.lessons.isEmpty()) {
+            EmptyState("🧭", "Nenhuma aula ainda", "As aulas criadas no computador (/criar-aula) ficam em aulas/ no workspace e aparecem aqui.", Modifier.padding(padding))
+            return@Screen
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (area.isEmpty()) {
+                resume(library)?.let { lesson ->
+                    item {
+                        Surface(onClick = { onOpen(lesson.id) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Continuar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(lesson.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                val progress = library.course[lesson.id]
+                                Text("Passo ${(progress?.step ?: 0) + 1} de ${lesson.steps.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+                items(library.categories.filter { it.id in byArea }, key = { it.id }) { category ->
+                    val lessons = byArea.getValue(category.id)
+                    val done = lessons.count { library.course[it.id]?.state == "done" }
+                    Surface(onClick = { area = category.id }, shape = RoundedCornerShape(16.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(category.icon, style = MaterialTheme.typography.headlineMedium)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(category.name, style = MaterialTheme.typography.titleMedium)
+                                Text("${lessons.size} aula(s) · $done concluída(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(progress = { done.toFloat() / lessons.size }, color = parseColor(category.color), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            } else {
+                byArea[area].orEmpty().groupBy { it.topic.ifBlank { "Geral" } }.forEach { (topic, lessons) ->
+                    item(key = "t-$topic") { Text(topic, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
+                    items(lessons, key = { it.id }) { lesson -> LessonRow(lesson, library, onClick = { onOpen(lesson.id) }) }
+                }
+            }
+        }
+    }
+}
+
+/** A aula em andamento mais recente. */
+private fun resume(library: Library): Lesson? =
+    library.lessons.filter { library.course[it.id]?.state == "doing" }.maxByOrNull { library.course[it.id]?.updatedAt ?: 0 }
+
+@Composable
+private fun LessonRow(lesson: Lesson, library: Library, onClick: () -> Unit) {
+    val progress = library.course[lesson.id]
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (progress?.state) { "done" -> "✓"; "doing" -> "◐"; else -> "○" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (progress?.state == "done") Color(0xFF30A46C) else MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(lesson.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            }
+            if (lesson.summary.isNotBlank()) Text(lesson.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tag("⏱ ${lesson.minutes} min")
+                if (lesson.level.isNotBlank()) Tag(lesson.level)
+                Tag("${lesson.steps.size} passos")
+                if (progress?.state == "doing") Tag("passo ${progress.step + 1}", MaterialTheme.colorScheme.primaryContainer)
+            }
+        }
+    }
+}
+
+/** O HTML de um parágrafo da aula, ajustado para o TextView: tabelas viram linhas e blocos de código mantêm as quebras. */
+private fun lessonHtml(html: String): String =
+    html.replace(Regex("(?s)<pre[^>]*>(.*?)</pre>")) { match ->
+        "<br><tt>" + match.groupValues[1].replace(Regex("</?code[^>]*>"), "").trim().replace("\n", "<br>").replace("  ", "&nbsp;&nbsp;") + "</tt><br>"
+    }
+        .replace(Regex("</t[dh]>\\s*<t[dh][^>]*>"), " │ ")
+        .replace(Regex("</tr>"), "<br>")
+        .replace(Regex("</?(table|thead|tbody|tr|td|th)[^>]*>"), "")
+        .replace(Regex("<span class=\"term\">(.*?)</span>"), "<b><i>$1</i></b>")
+
+@Composable
+fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit, onOpenItem: (String) -> Unit) {
+    val repository = LocalContext.current.repository
+    val library by repository.library.collectAsStateWithLifecycle()
+    val lesson = library.lesson(id)
+    if (lesson == null) {
+        Screen(title = "Aula", onBack = onBack) { padding -> EmptyState("🧭", "Aula não encontrada", "Ela pode ter sido apagada no workspace.", Modifier.padding(padding)) }
+        return
+    }
+    val steps = lesson.steps
+    var step by rememberSaveable(id) { mutableIntStateOf((library.course[id]?.step ?: 0).coerceIn(0, steps.size - 1)) }
+    LaunchedEffect(id, step) {
+        val saved = library.course[id]
+        if (saved == null || saved.step != step || (step == steps.size - 1 && saved.done == 0L)) repository.lessonStep(id, step, steps.size)
+    }
+    val strip = rememberLazyListState()
+    LaunchedEffect(step) { strip.animateScrollToItem(maxOf(0, step - 2)) }
+
+    Screen(title = lesson.title, onBack = onBack) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // A faixa de passos, com a cor do capítulo: dá para ver a forma da aula e pular para qualquer passo.
+            LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(steps) { index, s ->
+                    val color = Color(CHAPTERS[s.str("chapter")]?.second ?: 0xFF8B8D98)
+                    Surface(
+                        onClick = { step = index },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (index == step) color.copy(alpha = 0.35f) else color.copy(alpha = 0.12f),
+                        modifier = if (index == step) Modifier.border(1.5.dp, color, RoundedCornerShape(8.dp)) else Modifier,
+                    ) {
+                        Text("${index + 1}. ${s.str("short")}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StepContent(lesson, step, onGoTo = { step = it })
+                if (step == steps.size - 1) {
+                    val trail = library.lessons.filter { it.area == lesson.area }
+                    val next = trail.getOrNull(trail.indexOfFirst { it.id == lesson.id } + 1)
+                    if (next != null) Button(onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
+                        OutlinedButton(onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { step-- }, enabled = step > 0) { Text("‹ Anterior") }
+                Text("${step + 1} / ${steps.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                if (step < steps.size - 1) Button(onClick = { step++ }) { Text("Próximo ›") }
+                else Button(onClick = onBack) { Text("Concluir") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
+    val step = lesson.steps[index]
+    val (label, tone) = CHAPTERS[step.str("chapter")] ?: ("Passo" to 0xFF8B8D98)
+    Box(Modifier.background(Color(tone).copy(alpha = 0.18f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color(tone))
+    }
+    Text(step.str("title"), style = MaterialTheme.typography.headlineSmall)
+    // O diagrama animado do passo, como na versão de PC: os nós deslizam de um passo para o outro.
+    if (lesson.steps.any { it.obj("scene") != null }) SceneStage(step.obj("scene"))
+    step.strings("body").forEach { HtmlText(lessonHtml(it)) }
+
+    if (index == 0 && lesson.goals.isNotEmpty()) {
+        Section("Nesta aula") {
+            lesson.goals.forEach { goal ->
+                Surface(onClick = { onGoTo((goal.long("step").toInt()).coerceIn(0, lesson.steps.size - 1)) }, shape = RoundedCornerShape(10.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                    Text("→ ${goal.str("text")}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
+                }
+            }
+        }
+    }
+
+    step.obj("callout")?.let { callout ->
+        val (title, icon) = CALLOUTS[callout.str("kind")] ?: ("Nota" to "💡")
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("$icon $title", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                HtmlText(lessonHtml(callout.str("text")), sizeSp = 14f, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
+
+    val changes = step.strings("changes")
+    if (changes.isNotEmpty()) {
+        Section("O que mudou") {
+            changes.forEach { change ->
+                val color = when (change.firstOrNull()) { '+' -> Color(0xFF30A46C); '−', '-' -> Color(0xFFE5484D); else -> Color(0xFFF5A524) }
+                Text(change, style = MaterialTheme.typography.bodyMedium, color = color)
+            }
+        }
+    }
+
+    Metrics(lesson, index)
+    step.obj("check")?.let { Check(it, key = "${lesson.id}-$index") }
+}
+
+/** Os números do sistema no passo, com a seta de melhora ou piora em relação ao passo anterior. */
+@Composable
+private fun Metrics(lesson: Lesson, index: Int) {
+    val values = lesson.steps[index].obj("metrics") ?: return
+    val previous = lesson.steps.getOrNull(index - 1)?.obj("metrics")
+    val shown = lesson.metrics.filter { values[it.str("key")] != null && values[it.str("key")] !is JsonNull }
+    if (shown.isEmpty()) return
+    Section("Números") {
+        shown.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { metric ->
+                    val key = metric.str("key")
+                    val value = (values[key] as? JsonPrimitive)?.content.orEmpty()
+                    val now = (values[key] as? JsonPrimitive)?.doubleOrNull
+                    val before = (previous?.get(key) as? JsonPrimitive)?.doubleOrNull
+                    val lowIsBetter = metric.str("better") != "high"
+                    val arrow = if (now == null || before == null || now == before) "" else if (now < before) "↓" else "↑"
+                    val good = now != null && before != null && ((now < before) == lowIsBetter)
+                    Surface(shape = RoundedCornerShape(10.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(metric.str("label"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("$value ${metric.str("unit")}".trim(), style = MaterialTheme.typography.titleMedium)
+                                if (arrow.isNotEmpty()) Text(" $arrow", style = MaterialTheme.typography.titleMedium, color = if (good) Color(0xFF30A46C) else Color(0xFFE5484D))
+                            }
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** O teste rápido: escolher uma opção mostra se acertou e o porquê. */
+@Composable
+private fun Check(check: JsonObject, key: String) {
+    var picked by remember(key) { mutableStateOf(-1) }
+    val answer = check.long("answer").toInt()
+    Section("Teste rápido") {
+        HtmlText(lessonHtml(check.str("q")))
+        check.arr("options").forEachIndexed { index, option ->
+            val text = (option as? JsonPrimitive)?.content.orEmpty()
+            val color = when {
+                picked < 0 -> glassFill()
+                index == answer -> Color(0x5530A46C)
+                index == picked -> Color(0x55E5484D)
+                else -> glassFill()
+            }
+            Surface(onClick = { if (picked < 0) picked = index }, shape = RoundedCornerShape(10.dp), color = color, modifier = Modifier.fillMaxWidth()) {
+                // Texto simples: um TextView com links pegaria o toque da opção.
+                Text(androidx.core.text.HtmlCompat.fromHtml(text, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+            }
+        }
+        if (picked >= 0) {
+            Text(if (picked == answer) "✓ Isso mesmo." else "✕ Não é essa.", style = MaterialTheme.typography.titleSmall, color = if (picked == answer) Color(0xFF30A46C) else Color(0xFFE5484D))
+            HtmlText(lessonHtml(check.str("why")), sizeSp = 14f)
+        }
+    }
+}
