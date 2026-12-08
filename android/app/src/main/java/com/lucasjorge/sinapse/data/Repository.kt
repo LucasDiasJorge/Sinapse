@@ -1,0 +1,192 @@
+package com.lucasjorge.sinapse.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+
+data class SyncStatus(
+    val running: Boolean = false,
+    val message: String = "",
+    val last: SyncResult = SyncResult(),
+    val pending: Int = 0,
+)
+
+/** O ponto único do app: a biblioteca em memória, as edições (que vão para a cópia local) e a sincronização. */
+class Repository(context: Context) {
+    val settings = Settings(context)
+    private val store = LocalStore(context.filesDir)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncLock = Mutex()
+
+    private val _library = MutableStateFlow(Library.from(store.snapshot()))
+    val library: StateFlow<Library> = _library.asStateFlow()
+
+    private val _sync = MutableStateFlow(SyncStatus(last = store.last, pending = store.dirtyCount()))
+    val sync: StateFlow<SyncStatus> = _sync.asStateFlow()
+
+    val isConfigured get() = settings.config.isComplete && settings.hasToken
+
+    private fun reload() {
+        _library.value = Library.from(store.snapshot())
+        _sync.update { it.copy(pending = store.dirtyCount()) }
+    }
+
+    // ---------- sincronização ----------
+
+    private fun engine() = SyncEngine(store, settings.config, settings.token)
+
+    /** Sincroniza (uma por vez). Devolve o resultado, com error preenchido se falhou. */
+    suspend fun syncNow(push: Boolean = true): SyncResult {
+        if (!isConfigured) return SyncResult(error = "Configure o repositório e o token do GitHub.")
+        return syncLock.withLock {
+            _sync.update { it.copy(running = true, message = "Sincronizando…") }
+            val result = try {
+                engine().run(push) { message -> _sync.update { it.copy(message = message) } }
+            } catch (error: Exception) {
+                SyncResult(at = System.currentTimeMillis(), error = error.message ?: error.javaClass.simpleName).also { store.finish(it) }
+            }
+            reload()
+            _sync.update { it.copy(running = false, message = "", last = result, pending = store.dirtyCount()) }
+            result
+        }
+    }
+
+    fun syncInBackground(push: Boolean = true) {
+        if (syncLock.isLocked) return
+        scope.launch { syncNow(push) }
+    }
+
+    /** Ao sair do app: só envia se houver o que enviar. */
+    fun pushIfPending() {
+        if (store.dirtyCount() > 0 && settings.config.autoSync) syncInBackground()
+    }
+
+    fun checkConnection(): String = engine().check()
+
+    /** Troca de repositório ou de pasta: a cópia local é de outro lugar e sai. */
+    fun resetLocal() {
+        store.reset()
+        reload()
+        _sync.update { SyncStatus() }
+    }
+
+    suspend fun content(itemId: String): JsonObject? {
+        val path = Paths.content(itemId)
+        val text = runCatching { engine().content(path) }.getOrNull() ?: return null
+        return StableJson.parseObject(text)?.obj("content")
+    }
+
+    // ---------- estudos ----------
+
+    private fun writeItem(item: JsonObject) {
+        store.edit(Paths.item(item.str("id")), StableJson.write(item))
+        reload()
+    }
+
+    /** touch: conta como edição (updatedAt). Revisar cartões e abrir não contam, como na extensão. */
+    fun updateItem(id: String, touch: Boolean = true, change: (JsonObject) -> JsonObject) {
+        val current = library.value.item(id)?.json ?: return
+        val next = change(current)
+        writeItem(if (touch) next.with("updatedAt" to json(System.currentTimeMillis())) else next)
+    }
+
+    /** withStatus da extensão: estudado agenda a revisão e completa o progresso; outro status tira a revisão. */
+    fun setStatus(id: String, status: String) = updateItem(id) { item ->
+        val now = System.currentTimeMillis()
+        var next = item.with("status" to json(status))
+        if (status == "done" && item.str("status") != "done") {
+            val settings = library.value.meta?.obj("settings")
+            val enabled = settings?.get("reviewEnabled")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content != "false" } ?: true
+            val intervals = settings?.arr("reviewIntervals")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() }
+                ?.takeIf { it.isNotEmpty() } ?: listOf(3.0, 7.0, 21.0, 60.0)
+            val progress = (item.obj("progress") ?: JsonObject(emptyMap())).with("percent" to json(100))
+            val review = if (enabled) JsonObject(mapOf("stage" to json(0), "nextAt" to json(now + (intervals[0] * DAY_MS).toLong()))) else JsonNull
+            next = next.with("studiedAt" to json(now), "progress" to progress, "review" to review)
+        }
+        if (status != "done") next = next.with("review" to JsonNull)
+        next
+    }
+
+    fun toggleImportant(id: String) = updateItem(id) { it.with("important" to json(!it.bool("important"))) }
+
+    fun setNotes(id: String, notes: String) = updateItem(id) { it.with("notes" to json(notes)) }
+
+    fun setPercent(id: String, percent: Int) = updateItem(id) {
+        val progress = (it.obj("progress") ?: JsonObject(emptyMap())).with("percent" to json(percent.coerceIn(0, 100)))
+        it.with("progress" to progress)
+    }
+
+    fun setCategory(id: String, category: String) =
+        updateItem(id) { it.with("category" to json(category), "categorySource" to json("user")) }
+
+    fun markOpened(id: String) = updateItem(id, touch = false) { it.with("openedAt" to json(System.currentTimeMillis())) }
+
+    fun toggleLesson(itemId: String, lessonId: String) = updateItem(itemId) { item ->
+        item.with("lessons" to JsonArray(item.objects("lessons").map { if (it.str("id") == lessonId) it.with("done" to json(!it.bool("done"))) else it }))
+    }
+
+    /** Revisou um cartão: o cartão leva o próprio reviewedAt para a mesclagem; o estudo não conta como editado. */
+    fun gradeCard(itemId: String, deckId: String, cardId: String, grade: String) = updateItem(itemId, touch = false) { item ->
+        item.with(
+            "materials" to JsonArray(
+                item.objects("materials").map { material ->
+                    if (material.str("id") != deckId) material
+                    else material.with("cards" to JsonArray(material.objects("cards").map { if (it.str("id") == cardId) Leitner.grade(it, grade) else it }))
+                },
+            ),
+        )
+    }
+
+    // ---------- anotações ----------
+
+    private fun writeNote(note: JsonObject) {
+        store.edit(Paths.note(note.str("id")), StableJson.write(note))
+        reload()
+    }
+
+    fun createNote(text: String, source: String, category: String? = null): String {
+        val (auto, subs) = Classifier.classify(text, library.value.categories)
+        val note = newNote(text.trim(), category ?: auto, if (category != null) "user" else "auto", if (category == null || category == auto) subs else emptyList(), source)
+        writeNote(note)
+        return note.str("id")
+    }
+
+    fun updateNote(id: String, text: String, category: String? = null) {
+        val current = library.value.note(id)?.json ?: return
+        val now = System.currentTimeMillis()
+        var next = current.with("text" to json(text.trim()), "updatedAt" to json(now))
+        if (category != null && category != current.str("category")) {
+            next = next.with("category" to json(category), "categorySource" to json("user"), "subcategories" to JsonArray(emptyList()))
+        } else if (current.str("categorySource") != "user") {
+            val (auto, subs) = Classifier.classify(text, library.value.categories)
+            next = next.with("category" to json(auto), "subcategories" to jsonArray(subs))
+        }
+        writeNote(next)
+    }
+
+    /** Excluir vira uma lápide, que leva a exclusão para o computador. */
+    fun deleteNote(id: String) = writeNote(tombstone(id))
+
+    fun restoreNote(json: JsonObject) = writeNote(json.with("updatedAt" to json(System.currentTimeMillis())))
+
+    // ---------- aulas ----------
+
+    fun lessonStep(lessonId: String, step: Int, total: Int) {
+        val meta = library.value.meta ?: return
+        val progress = LessonProgress.advance(library.value.course[lessonId], step, total)
+        val course = (meta.obj("course") ?: JsonObject(emptyMap())).with(lessonId to progress.toJson())
+        store.edit(Paths.META, StableJson.write(meta.with("course" to course)))
+        reload()
+    }
+}
