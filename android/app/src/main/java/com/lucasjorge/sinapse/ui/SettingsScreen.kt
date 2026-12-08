@@ -118,7 +118,7 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
         ) {
             Text("Workspace no GitHub", style = MaterialTheme.typography.titleMedium)
             Text(
-                "O celular lê e grava a mesma pasta de dados que a extensão usa no computador (docs/estudoteca), direto no repositório do workspace. No computador, o 🔄 Sincronizar da Sinapse traz o que você fez aqui.",
+                "O celular lê e grava a mesma pasta de dados que a extensão usa no computador, direto no repositório de dados (pasta vazia: a raiz dele). No computador, o 🔄 Sincronizar da Sinapse traz o que você fez aqui.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

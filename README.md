@@ -4,15 +4,25 @@ Extensão do Chrome para organizar estudos de computação (antes chamada Estudo
 
 A extensão não tem build nem dependências: é carregar a pasta e usar. Só a ligação com o workspace pede um passo a mais, o host local.
 
+**Código e dados em repositórios separados.** Este repositório (`sinapse`) tem só o código: a extensão, o host local, o app de mesa, o app Android, os scripts, os testes e as skills do Claude Code (`.claude/skills`). Os dados (a biblioteca, as anotações, os projetos, as aulas, os roadmaps e os livros em PDF) ficam no repositório [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados), privado, clonado ao lado deste:
+
+```
+Automacao-Ferramentas\
+├── sinapse\         ← o código (este repositório)
+└── sinapse-dados\   ← o workspace: library\, aulas\, roadmaps\, books\ e books.json, na raiz
+```
+
+O host local e os scripts acham os dados pelo `host\config.json` (que o instalador grava), pela variável `SINAPSE_DADOS` ou, sem nada disso, em `..\sinapse-dados` (veja `scripts/paths.mjs`). O app Android sincroniza direto com o `sinapse-dados` no GitHub.
+
 ## Instalação
 
 ### Do zero, com o instalador
 
-Dê dois cliques em **`Instalar Sinapse.cmd`** (na pasta `tools\estudoteca`) ou, no PowerShell: `powershell -ExecutionPolicy Bypass -File tools\estudoteca\install.ps1`. Ele faz tudo, em 7 passos, e pode rodar de novo quando quiser (o que já está pronto só é conferido):
+Clone os dois repositórios lado a lado (`git clone …/sinapse` e `git clone …/sinapse-dados`) e dê dois cliques em **`Instalar Sinapse.cmd`** (na pasta `sinapse`) ou, no PowerShell: `powershell -ExecutionPolicy Bypass -File install.ps1`. Ele faz tudo, em 7 passos, e pode rodar de novo quando quiser (o que já está pronto só é conferido):
 
 1. **Dependências:** confere o Chrome, o Node.js (18 ou mais novo) e o Git; o que faltar ele instala pelo winget, perguntando antes.
-2. **Workspace:** pergunta a pasta (numa janela de escolher pasta; padrão: o workspace em que a ferramenta está, ou `Documentos\Sinapse`), cria a pasta se não existir e a transforma num repositório Git (`git init`) se ainda não for. Lá ficam os dados (`docs/estudoteca`), os livros (`books`) e os clones dos projetos (`Projetos`). Avisa se o Git não tem nome e e-mail para os commits do Sincronizar.
-3. **App:** se a ferramenta já está dentro do workspace, fica onde está; senão, é copiada para `%LOCALAPPDATA%\Programs\Sinapse` (assim apagar a pasta baixada não quebra nada).
+2. **Workspace:** pergunta a pasta (numa janela de escolher pasta; padrão: o `sinapse-dados` ao lado desta pasta, ou `Documentos\Sinapse`), cria a pasta se não existir e a transforma num repositório Git (`git init`) se ainda não for. Lá ficam os dados (na raiz) e os livros (`books`); os clones dos projetos ficam em `-ReposDir` (relativo ao workspace ou um caminho absoluto; padrão: `Projetos`). Avisa se o Git não tem nome e e-mail para os commits do Sincronizar.
+3. **App:** um clone deste repositório (ou uma pasta dentro do workspace) fica onde está; senão, é copiada para `%LOCALAPPDATA%\Programs\Sinapse` (assim apagar a pasta baixada não quebra nada).
 4. **Host local:** roda o `host\install.ps1` e confere se ele responde como no navegador.
 5. **Extensão no Chrome:** o Chrome só aceita extensão sem compactação pela tela dele. O instalador abre `chrome://extensions`, copia o caminho da pasta `extension` e espera você ligar o **Modo do desenvolvedor** e clicar em **Carregar sem compactação** (colando o caminho); ele percebe sozinho quando a extensão aparece.
 6. **App na Área de Trabalho:** roda o `desktop\install.ps1` (atalhos e [barra de estudo](#-barra-de-estudo)).
@@ -158,15 +168,15 @@ Em **Estudos sem aula**, **🧭 Criar aula** chama o Claude Code pelo host local
 - O estudo precisa estar no workspace: se ainda não foi sincronizado, o aviso oferece **Sincronizar e criar**.
 - Sem o host ou sem o Claude Code, **Copiar comando** copia `/criar-aula <id>` para colar no Claude Code aberto no workspace (a skill fica em `.claude/skills/criar-aula/`).
 - O host acha o `claude` no PATH, em `~/.local/bin`, em `~/.claude/local` ou na extensão do VS Code (também Insiders, Cursor e Windsurf). Se estiver em outro lugar, ponha o caminho em `claudeExe` no `config.json` do host.
-- As aulas ficam em `docs/estudoteca/aulas/<área>/<id>.json` e vão para o Git pelo **Sincronizar**, como o resto dos dados. Uma aula do workspace com o mesmo `id` de uma aula embutida a substitui.
+- As aulas ficam em `aulas/<área>/<id>.json`, no repositório de dados, e vão para o Git pelo **Sincronizar**, como o resto dos dados. Uma aula do workspace com o mesmo `id` de uma aula embutida a substitui.
 
 Pelo terminal, na raiz do workspace:
 
 | Comando | O que faz |
 |---|---|
-| `node tools/estudoteca/scripts/criar-aulas.mjs <id…>` | Cria as aulas desses estudos (`--todas`: todos sem aula; `--paralelo 3`; `--foco "…"`; `--refazer`) |
-| `node tools/estudoteca/scripts/aula-conteudo.mjs <id>` | Prepara o texto do estudo para o Claude ler (`--lista`: estudos com ✓ e sem aula) |
-| `node tools/estudoteca/scripts/check-aulas.mjs` | Confere todas as aulas do workspace (formato, área, pasta, nome do arquivo, id repetido, estudo de origem) |
+| `node scripts/criar-aulas.mjs <id…>` | Cria as aulas desses estudos (`--todas`: todos sem aula; `--paralelo 3`; `--foco "…"`; `--refazer`) |
+| `node scripts/aula-conteudo.mjs <id>` | Prepara o texto do estudo para o Claude ler (`--lista`: estudos com ✓ e sem aula) |
+| `node scripts/check-aulas.mjs` | Confere todas as aulas do repositório de dados (formato, área, pasta, nome do arquivo, id repetido, estudo de origem) |
 
 **Aulas embutidas:** as 6 primeiras (escala, cache, filas, resiliência, índices e réplicas) estão em `extension/app/course/lessons/` e entram nas trilhas por `extension/app/course/index.js`. `npm test` confere capítulos, nós, ligações, fluxos, métricas e perguntas, e se os nós cabem no palco (760 × 400).
 
@@ -442,7 +452,7 @@ Em **Roadmap** fica um plano de estudo com 42 conhecimentos em 8 trilhas e 7 eta
 - **Progresso**: escolher **A estudar**, **Estudando** ou **Estudado**, ou marcar um subtópico, leva o conhecimento para a biblioteca como tópico (id fixo, igual em todas as máquinas), com os subtópicos como aulas e as conexões, referências e livros nas notas. É nesse tópico que ficam as suas anotações, fontes e flashcards; o roadmap só lê o status e as aulas dele. O tópico nasce com a nota de importância do conhecimento (os que já estavam na biblioteca recebem a nota ao abrir o Roadmap, sem contar como edição). O percentual pesa a importância e **Próximos passos** mostra o que está em andamento e o que já foi liberado pelos pré-requisitos.
 - **⋯**: **Recarregar do workspace** relê os arquivos do roadmap (depois de editar à mão, sem precisar de commit), **Levar tudo para a biblioteca** cria os tópicos que faltam e **Baixar em Markdown** gera o mesmo arquivo de [`docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md`](../../docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md).
 
-O roadmap é dado, não código: fica em [`docs/estudoteca/`](../../docs/estudoteca) e pode ser editado à mão (o [README da pasta](../../docs/estudoteca/README.md) descreve cada arquivo). O `.md` de estudo é gerado, não editado.
+O roadmap é dado, não código: fica no repositório [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados) e pode ser editado à mão (o README de lá descreve cada arquivo). O `.md` de estudo é gerado, não editado.
 
 ```powershell
 cd tools\estudoteca
@@ -455,7 +465,7 @@ Os comandos usam só o Node (sem instalar pacotes). A validação recusa ligaç�
 
 ### 🗂 Dados no workspace e Git
 
-Com o host local instalado, os dados da Sinapse moram numa pasta do workspace (padrão `docs/estudoteca`), em arquivos que o Git versiona bem: um JSON por estudo, por projeto, por anotação e por texto capturado, além do roadmap e do catálogo de livros.
+Com o host local instalado, os dados da Sinapse moram no workspace (o repositório `sinapse-dados`, com os dados na raiz; num workspace com outras coisas, numa pasta como `docs/estudoteca`), em arquivos que o Git versiona bem: um JSON por estudo, por projeto, por anotação e por texto capturado, além do roadmap e do catálogo de livros.
 
 **🔄 Sincronizar** (na barra lateral e em **Configurações → Workspace e Git**) faz, em ordem:
 
@@ -665,7 +675,7 @@ Na **anotação por voz**, o áudio é reconhecido no computador, com o idioma b
 | `storage`, `unlimitedStorage` | Guardar itens, textos, transcrições e arquivos sem o limite de 10 MB |
 | `declarativeNetRequestWithHostAccess` | Três regras, só para requisições feitas pela própria extensão: usar o Origin do YouTube ao buscar transcrições (a API recusa o da extensão), mandar um Referer ao player embutido (sem ele o YouTube mostra "Erro 153") e remover `X-Frame-Options`/CSP dos iframes da tela principal, para abrir a página original ali. Com o [navegador ao lado](#-navegador-ao-lado-pesquisar-e-usar-ias) aberto, uma regra de sessão, só para a aba da Sinapse, remove esses cabeçalhos dos sites abertos nele, para os links clicados lá dentro também abrirem; ela some quando a aba fecha. A navegação normal não é afetada |
 | `webNavigation` | Acompanhar o navegador ao lado: o endereço da página aberta, voltar e avançar, e o aviso quando um site não abre ali |
-| `nativeMessaging` | Falar com o host local (`tools/estudoteca/host`), que lê e grava a pasta de dados do workspace, entrega os livros, roda o Git, clona, atualiza e abre no VS Code os repositórios dos projetos, lê a cor de destaque do Windows para o tema, passa o foco e os tópicos à barra de estudo e traz para a frente a janela de anotação aberta pela voz. Sem o host instalado, nada disso é usado |
+| `nativeMessaging` | Falar com o host local (`host`), que lê e grava a pasta de dados do workspace, entrega os livros, roda o Git, clona, atualiza e abre no VS Code os repositórios dos projetos, lê a cor de destaque do Windows para o tema, passa o foco e os tópicos à barra de estudo e traz para a frente a janela de anotação aberta pela voz. Sem o host instalado, nada disso é usado |
 | `offscreen` | A escuta da frase “oi jorge”: um documento sem janela que usa o microfone enquanto a escuta está ligada e não está pausada |
 | `idle` | Pausar a escuta com a tela bloqueada |
 | `tts` | Falar a resposta do comando de voz “fiz commit hoje?” com uma voz do Windows (escolhida, ou quando a voz neural do host não está disponível) |
@@ -711,7 +721,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `extension/lib/read-aloud.js`, `extension/app/read-aloud.js` | Ouvir um estudo: o texto em trechos curtos e os saltos no tempo (funções puras) e o player (pausar, continuar e ±10 s, pela Web Audio) |
 | `extension/lib/tts.js` | A voz das respostas faladas: as vozes do Piper oferecidas, a padrão e a leitura da configuração (neural pelo host ou do Windows) |
 | `scripts/`, `test/`, `package.json` | Gerador do `.md` do roadmap (`build-roadmap-md.mjs`), catálogo dos livros (`build-books.mjs`), o cálculo do ID da extensão para os instaladores (`extension-id.ps1`) e testes (`node --test`); não fazem parte da extensão carregada no Chrome |
-| [`docs/estudoteca/`](../../docs/estudoteca) | Os dados: roadmap, catálogo de livros e a biblioteca sincronizada |
+| [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados) (outro repositório) | Os dados: roadmap, catálogo de livros, aulas e a biblioteca sincronizada |
 | `extension/app/repos.js` | Importação e análise de repositórios como projetos: a análise do código, a evolução da nota, os achados que viram tarefas (＋ Tarefa), estudos relacionados, a revisão do código pela IA no navegador ao lado e o preparo da avaliação técnica |
 | `extension/app/local-repos.js` | Os clones dos projetos neste computador, pelo host: busca, clonar, atualizar (um ou vários) e abrir no VS Code |
 | `extension/lib/contributions.js`, `contribution-cache.js`, `extension/app/github-board.js`, `commit-check.js` | O quadro de contribuições do Painel e “fiz commit hoje?”: a leitura da página pública do perfil, as sequências, o período, as semanas, os níveis de cor, as estatísticas e a resposta do comando (`contributions.js`, sem DOM); o cache por ano e a busca pela GraphQL ou pela página pública, também usados pelo service worker (`contribution-cache.js`); o cartão (`github-board.js`); e a pergunta pela tela principal (`commit-check.js`) |
@@ -744,7 +754,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | Clonar ou Atualizar: "could not read Username" ou "Authentication failed" | O Git desta máquina não tem credencial do GitHub para esse repositório privado. Rode um `git fetch` (ou `git clone`) dele uma vez no terminal, para o Git Credential Manager guardar o login, ou `gh auth setup-git` |
 | Atualizar: "Falha: Fast-forward recusado ... local changes" | Há alteração local num arquivo que também mudou no remoto. Faça commit ou descarte a alteração e atualize de novo |
 | "Não achei o VS Code neste computador" | Instale o VS Code ou deixe o comando `code` no PATH (opção do instalador) |
-| O capítulo do livro não abre | O PDF precisa estar na pasta dos livros do workspace, com o nome do catálogo (`docs/estudoteca/books.json`). Confira a pasta em **Configurações → Workspace e Git** |
+| O capítulo do livro não abre | O PDF precisa estar na pasta dos livros do workspace, com o nome do catálogo (`books.json`, no repositório de dados). Confira a pasta em **Configurações → Workspace e Git** |
 | "Sem transcrição por aqui" | O vídeo pode não ter legendas. Tente **Ler da página do YouTube** ou **Colar manualmente** (copie de "Mostrar transcrição" no YouTube) |
 | "O YouTube não deixou tocar o vídeo aqui" | O dono do vídeo bloqueou a incorporação; use **Abrir no YouTube**. Transcrição, notas e TL;DR continuam funcionando |
 | "Não deu para montar a leitura" | Páginas que dependem de login ou de JavaScript: salve com a página aberta (o texto vem da aba), use **Página original** ou **Colar o texto manualmente** |

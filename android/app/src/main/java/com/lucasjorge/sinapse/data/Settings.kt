@@ -19,7 +19,7 @@ class Settings(context: Context) {
             owner = prefs.getString("owner", null) ?: SyncConfig().owner,
             repo = prefs.getString("repo", null) ?: SyncConfig().repo,
             branch = prefs.getString("branch", "main") ?: "main",
-            dataDir = prefs.getString("dataDir", "docs/estudoteca") ?: "docs/estudoteca",
+            dataDir = prefs.getString("dataDir", null) ?: SyncConfig().dataDir,
             commitMessage = prefs.getString("commitMessage", null) ?: SyncConfig().commitMessage,
             autoSync = prefs.getBoolean("autoSync", true),
         )

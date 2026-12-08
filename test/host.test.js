@@ -202,3 +202,27 @@ test('moldura da janela do app: encaixada ou solta, só janelas da Sinapse', asy
   assert.throws(() => frameWindow({ title, width: 2576, height: 1119, docked: 'sim' }, { run, platform: 'win32' }), /encaixada/);
   assert.equal(calls.length, 2);
 });
+test('repositório só de dados: dataDir "." usa a raiz, e os clones podem ficar numa pasta fora dele', async () => {
+  const { a, b, host } = machines('so-dados');
+  const hostA = host(a, { dataDir: '.' });
+  const hostB = host(b, { dataDir: '.' });
+  await hostA.write({ files: [{ path: 'library/items/x.json', text: '{"id":"x"}\n' }] });
+  assert.equal(fs.readFileSync(path.join(a, 'library', 'items', 'x.json'), 'utf8'), '{"id":"x"}\n');
+  assert.equal((await hostA.status({})).pending, 1);
+  assert.equal((await hostA.commit({ message: 'estudoteca: raiz' })).committed, true);
+  assert.deepEqual(await hostA.push(), { pushed: true });
+  assert.deepEqual(await hostB.pull(), { pulled: true, changed: true, resolved: 0 });
+  assert.equal(fs.readFileSync(path.join(b, 'library', 'items', 'x.json'), 'utf8'), '{"id":"x"}\n');
+  await assert.rejects(hostA.write({ files: [{ path: 'README.json', text: '{}' }] }), { code: 'INVALID' });
+
+  const clones = path.join(root, 'clones-fora');
+  fs.mkdirSync(path.join(clones, 'Ferramentas', 'app', '.git'), { recursive: true });
+  fs.writeFileSync(path.join(clones, 'Ferramentas', 'app', '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/dono/app.git\n');
+  const config = normalizeConfig({ workspace: a, dataDir: '.', reposDir: clones });
+  assert.equal(config.reposDir, clones);
+  const { createRepos } = await import('../host/repos.js');
+  const scan = await createRepos(config).repoScan();
+  assert.equal(scan.workspace, clones);
+  assert.deepEqual(scan.folders, ['Ferramentas']);
+  assert.deepEqual(scan.repos.map((r) => [r.id, r.path]), [['dono/app', 'Ferramentas/app']]);
+});

@@ -1,7 +1,7 @@
 // Cria aulas com o Claude Code pelo terminal, do mesmo jeito que o botão "Criar aula" da Sinapse (host/lessons.js).
 // Uso (em qualquer pasta):
-//   node tools/estudoteca/scripts/criar-aulas.mjs <id> [<id>…]           só esses estudos
-//   node tools/estudoteca/scripts/criar-aulas.mjs --todas [--paralelo 2]  todos os estudos com texto e sem aula
+//   node scripts/criar-aulas.mjs <id> [<id>…]           só esses estudos
+//   node scripts/criar-aulas.mjs --todas [--paralelo 2]  todos os estudos com texto e sem aula
 //   … --foco "capítulo 5"   (com um id só)   … --refazer   (substitui a aula que existe)
 // Cada aula leva alguns minutos e usa a sua conta do Claude Code.
 import fs from 'node:fs';
@@ -9,11 +9,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLessons } from '../host/lessons.js';
 import { normalizeConfig } from '../host/workspace.js';
+import { dataRoot, workspace } from './paths.mjs';
 
-const workspace = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
-const config = normalizeConfig({ workspace, dataDir: 'docs/estudoteca' });
-const library = path.join(workspace, 'docs', 'estudoteca', 'library');
-const lessonsDir = path.join(workspace, 'docs', 'estudoteca', 'aulas');
+const config = normalizeConfig({ workspace, dataDir: path.relative(workspace, dataRoot).split(path.sep).join('/') || '.' });
+const library = path.join(dataRoot, 'library');
+const lessonsDir = path.join(dataRoot, 'aulas');
 
 const args = process.argv.slice(2);
 const option = (name) => {

@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HostError, inside, runGit } from './workspace.js';
+import { HostError, inside, reposBase, reposRoot as reposRootOf, runGit } from './workspace.js';
 
 // Pastas de dependências, builds e caches: a varredura não entra nelas.
 const SKIPPED = new Set(['.git', 'node_modules', 'vendor', 'bin', 'obj', '.venv', 'venv', '__pycache__', '.next', '.nuxt', 'dist', 'build', 'out', 'target', '.vs', 'coverage', '.cache']);
@@ -201,14 +201,17 @@ async function fastForward(dir, git) {
 }
 
 export function createRepos(config) {
-  const reposRoot = inside(config.workspace, config.reposDir);
+  const reposRoot = reposRootOf(config);
+  // Os caminhos do repoScan são relativos a esta base: o workspace ou, com reposDir absoluto, a pasta dos clones.
+  const base = reposBase(config);
   const git = (cwd) => (args, options = {}) => runGit(config, cwd, args, { allowFail: true, env: QUIET, ...options });
-  const relative = (dir) => path.relative(config.workspace, dir).split(path.sep).join('/') || '.';
+  const relative = (dir) => path.relative(base, dir).split(path.sep).join('/') || '.';
+  const isUnder = (dir) => dir === base || dir.startsWith(base + path.sep);
 
   /** Os clones do workspace por "dono/nome" do GitHub, contando a raiz. Um clone com dois remotos do GitHub vale para os dois. */
   function scan() {
     const repos = new Map();
-    for (const dir of [config.workspace, ...findRepositories(config.workspace)]) {
+    for (const dir of new Set([...(isUnder(config.workspace) ? [config.workspace] : []), ...findRepositories(base)])) {
       let text;
       try {
         text = fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8');
@@ -240,14 +243,14 @@ export function createRepos(config) {
 
   /** A pasta de um clone a partir do caminho relativo que o repoScan devolveu ("." é o próprio workspace). */
   function repoDir(where) {
-    const dir = inside(config.workspace, where);
+    const dir = where === '.' ? base : inside(base, where);
     if (!isDir(path.join(dir, '.git'))) throw new HostError(`${where} não é um repositório Git.`, 'INVALID');
     return dir;
   }
 
   return {
     async repoScan() {
-      return { workspace: config.workspace, reposDir: config.reposDir, folders: folders(), repos: [...scan().values()] };
+      return { workspace: base, reposDir: config.reposDir, folders: folders(), repos: [...scan().values()] };
     },
 
     /** Branch, arquivos alterados e commits a enviar ou a receber (pelo último fetch). Não acessa a rede. */

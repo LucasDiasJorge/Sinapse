@@ -6,8 +6,8 @@
 .DESCRIPTION
   Passos:
     1. Dependências: Chrome, Node.js (LTS) e Git. O que faltar é instalado pelo winget (perguntando antes).
-    2. Workspace: a pasta onde ficam os dados (docs/estudoteca), os livros (books) e os clones dos projetos
-       (Projetos). Criada se não existir; vira um repositório Git (git init) se ainda não for, para o Sincronizar.
+    2. Workspace: o repositório de dados (padrão: ..\sinapse-dados, ao lado desta pasta), com a biblioteca na raiz e
+       os livros em books. Os clones dos projetos ficam em -ReposDir (padrão: Projetos, dentro dele). Criada se não existir; vira um repositório Git (git init) se ainda não for, para o Sincronizar.
     3. O app: se esta pasta já está dentro do workspace, fica onde está; senão, é copiada para
        %LOCALAPPDATA%\Programs\Sinapse (assim apagar a pasta baixada não quebra nada).
     4. O host local (host\install.ps1), que lê e grava o workspace, roda o Git e fala com o Windows.
@@ -23,7 +23,9 @@
 .PARAMETER AppDir
   Onde instalar o app. Padrão: esta pasta, se ela está dentro do workspace; senão, %LOCALAPPDATA%\Programs\Sinapse.
 .PARAMETER DataDir
-  Pasta dos dados, relativa ao workspace (padrão: docs/estudoteca).
+  Pasta dos dados, relativa ao workspace (padrão: "." no repositório de dados; docs/estudoteca no formato antigo).
+.PARAMETER ReposDir
+  Pasta dos clones dos projetos: relativa ao workspace ou um caminho absoluto (padrão: Projetos).
 .PARAMETER BooksDir
   Pasta dos livros em PDF, relativa ao workspace (padrão: books).
 .PARAMETER Yes
@@ -49,6 +51,7 @@ param(
   [string]$AppDir,
   [string]$DataDir,
   [string]$BooksDir,
+  [string]$ReposDir,
   [switch]$Yes,
   [switch]$Voice,
   [switch]$NoVoice,
@@ -166,7 +169,8 @@ Write-Step 2 'Workspace'
 $toolsParent = Split-Path $source -Parent
 $inWorkspace = (Split-Path $toolsParent -Leaf) -eq 'tools'
 if (-not $Workspace) {
-  $default = if ($inWorkspace) { Split-Path $toolsParent -Parent } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sinapse' }
+  $sibling = Join-Path $toolsParent 'sinapse-dados'
+  $default = if (Test-Path -LiteralPath (Join-Path $sibling '.git')) { $sibling } elseif ($inWorkspace) { Split-Path $toolsParent -Parent } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sinapse' }
   $Workspace = Select-Folder $default
 }
 $Workspace = [System.IO.Path]::GetFullPath($Workspace).TrimEnd('\')
@@ -187,7 +191,8 @@ if (-not (& $git -C $Workspace config user.email)) {
 # ---------- 3. o app ----------
 Write-Step 3 'App'
 if (-not $AppDir) {
-  $AppDir = if ($source.StartsWith("$Workspace\", [StringComparison]::OrdinalIgnoreCase)) { $source } else { Join-Path $env:LOCALAPPDATA 'Programs\Sinapse' }
+  # Um clone do repositório da Sinapse fica onde está (é dele que vêm as atualizações); uma pasta baixada é copiada.
+  $AppDir = if ($source.StartsWith("$Workspace\", [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath (Join-Path $source '.git'))) { $source } else { Join-Path $env:LOCALAPPDATA 'Programs\Sinapse' }
 }
 $AppDir = [System.IO.Path]::GetFullPath($AppDir).TrimEnd('\')
 if ($AppDir -ne $source) {
@@ -207,6 +212,7 @@ Write-Step 4 'Host local (dados no workspace, Git e Windows)'
 $hostArgs = @{ Workspace = $Workspace }
 if ($DataDir) { $hostArgs.DataDir = $DataDir }
 if ($BooksDir) { $hostArgs.BooksDir = $BooksDir }
+if ($ReposDir) { $hostArgs.ReposDir = $ReposDir }
 $global:LASTEXITCODE = 0
 & (Join-Path $AppDir 'host\install.ps1') @hostArgs
 if ($LASTEXITCODE) { throw 'O host local não ficou pronto (veja o erro acima).' }

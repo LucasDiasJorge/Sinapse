@@ -37,6 +37,22 @@ class Repository(context: Context) {
 
     val isConfigured get() = settings.config.isComplete && settings.hasToken
 
+    init {
+        moveToDataRepository()
+    }
+
+    /**
+     * Os dados saíram do Meu-Workspace (docs/estudoteca) para um repositório só deles (sinapse-dados, na raiz), com o
+     * mesmo conteúdo e os mesmos caminhos dentro da pasta de dados. O id de blob do Git só depende do conteúdo: a cópia
+     * local e o que falta enviar continuam valendo, e a próxima sincronização já fala com o repositório novo.
+     */
+    private fun moveToDataRepository() {
+        val config = settings.config
+        if (config.owner == "LucasDiasJorge" && config.repo == "Meu-Workspace" && config.dataDir == "docs/estudoteca") {
+            settings.config = config.copy(repo = "sinapse-dados", dataDir = "")
+        }
+    }
+
     private fun reload() {
         _library.value = Library.from(store.snapshot())
         _sync.update { it.copy(pending = store.dirtyCount()) }

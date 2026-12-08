@@ -1,8 +1,9 @@
 // Aulas do curso da aba Estudar escritas pelo Claude Code. lessonCreate roda o Claude Code sem interação (claude -p)
-// na raiz do workspace com a skill /criar-aula (.claude/skills/criar-aula): ele prepara o texto do estudo, escreve
-// docs/estudoteca/aulas/<área>/<id>.json e confere com o check-aulas.mjs. Enquanto isso, o host manda à extensão
+// na pasta do app (a do código) com a skill /criar-aula (.claude/skills/criar-aula) e a pasta de dados liberada
+// (--add-dir): ele prepara o texto do estudo, escreve <dados>/aulas/<área>/<id>.json e confere com o check-aulas.mjs. Enquanto isso, o host manda à extensão
 // { event: 'lesson', itemId, stage } a cada passo (lendo, escrevendo, conferindo). lessonDelete apaga uma aula.
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,9 @@ import { parseLessonFile } from '../extension/lib/course.js';
 
 const LESSONS = 'aulas';
 const TIMEOUT_MS = 25 * 60 * 1000;
-const ALLOWED_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash(node tools/estudoteca/scripts/aula-conteudo.mjs:*)', 'Bash(node tools/estudoteca/scripts/check-aulas.mjs:*)'];
+// A pasta do app: os scripts e a skill moram aqui; os dados ficam no workspace.
+const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ALLOWED_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash(node scripts/aula-conteudo.mjs:*)', 'Bash(node scripts/check-aulas.mjs:*)'];
 const isFile = (file) => {
   try {
     return fs.statSync(file).isFile();
@@ -94,7 +97,7 @@ export function createLessons(send = () => {}, { run = spawn } = {}) {
     const dataRoot = inside(config.workspace, config.dataDir);
     if (!isFile(path.join(dataRoot, 'library', 'items', `${id}.json`))) throw new HostError('Esse estudo ainda não está na pasta do workspace: sincronize antes de criar a aula.', 'NOT_SYNCED');
     if (!isFile(path.join(dataRoot, 'library', 'contents', `${id}.json`))) throw new HostError('Esse estudo não tem texto na pasta do workspace (artigo, transcrição ou PDF): busque o texto e sincronize.', 'NOT_SYNCED');
-    if (!isFile(path.join(config.workspace, '.claude', 'skills', 'criar-aula', 'SKILL.md'))) throw new HostError('A skill /criar-aula não está no workspace (.claude/skills/criar-aula).', 'CONFIG');
+    if (!isFile(path.join(APP_DIR, '.claude', 'skills', 'criar-aula', 'SKILL.md'))) throw new HostError('A skill /criar-aula não está na pasta do app (.claude/skills/criar-aula).', 'CONFIG');
     const exe = findClaude(config);
     if (!exe) throw new HostError('Não achei o Claude Code nesta máquina. Instale-o (ou a extensão do VS Code) ou ponha "claudeExe" no config.json do host.', 'NO_CLAUDE');
 
@@ -102,9 +105,9 @@ export function createLessons(send = () => {}, { run = spawn } = {}) {
     const started = Date.now();
     const stage = (text) => text && send({ event: 'lesson', itemId: id, stage: text });
     stage('Abrindo o Claude Code');
-    const args = ['-p', lessonPrompt({ itemId: id, focus, redo }), '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', ...ALLOWED_TOOLS];
+    const args = ['-p', lessonPrompt({ itemId: id, focus, redo }), '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--add-dir', dataRoot, '--allowedTools', ...ALLOWED_TOOLS];
     const result = await new Promise((resolve, reject) => {
-      const child = run(exe, args, { cwd: config.workspace, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'sinapse' } });
+      const child = run(exe, args, { cwd: APP_DIR, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'sinapse', SINAPSE_DADOS: dataRoot } });
       let pending = '';
       let final = null;
       let stderr = '';

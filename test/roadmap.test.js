@@ -32,7 +32,8 @@ import {
 } from '../extension/lib/roadmap.js';
 import { dueCards } from '../extension/lib/flashcards.js';
 import { roadmapToMarkdown } from '../extension/lib/roadmap-markdown.js';
-import { loadCatalog, loadRoadmap } from '../scripts/roadmap-files.mjs';
+import { dataDir, loadCatalog, loadRoadmap } from '../scripts/roadmap-files.mjs';
+import path from 'node:path';
 
 // O roadmap de verdade, lido da pasta de dados do workspace.
 const ROADMAP = loadRoadmap();
@@ -353,7 +354,7 @@ test('o texto é requebrado na largura pedida e volta a ser uma linha por parág
   assert.equal(unwrapText(wrapped), unwrapped);
 });
 
-test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fontes, livros com página, subtópicos e briefing, e o arquivo de docs está em dia', () => {
+test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fontes, livros com página, subtópicos e briefing, e o arquivo do repositório de dados está em dia', () => {
   const small = roadmapToMarkdown(sample(), catalog);
   assert.match(small, /^- \*\*Livro: Um Guia\*\*, Autora, no workspace em `books\/livro\.pdf`: cap\. 1, Começo \(p\. 12\)\. Por que ler\.$/m);
   assert.match(small, /^- \[Outro Livro\]\(https:\/\/example\.com\/livro\), Autor \(inglês\)\. Referência\.$/m);
@@ -378,7 +379,7 @@ test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fon
     const briefing = section.slice(section.indexOf('**Briefing**') + '**Briefing**'.length).split(/^## /m)[0];
     assert.ok(briefing.split('\n').filter((line) => line.trim()).length >= 50, `${id}: briefing com menos de 50 linhas`);
   }
-  const file = new URL('../../../docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md', import.meta.url);
+  const file = path.join(dataDir, 'roadmaps', 'roadmap-dev-senior.md');
   // Com core.autocrlf, o Git pode entregar o arquivo com CRLF: a comparação ignora o fim de linha.
-  assert.equal(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), markdown, 'rode "npm run roadmap:md" em tools/estudoteca para atualizar o arquivo');
+  assert.equal(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), markdown, 'rode "npm run roadmap:md" para atualizar o arquivo');
 });

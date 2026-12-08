@@ -9,9 +9,12 @@
   Pode rodar de novo quando quiser: as opções já escolhidas na extensão (branch, mensagem do commit) são mantidas.
   Se mover o workspace ou a pasta da extensão, rode de novo.
 .PARAMETER Workspace
-  Raiz do repositório Git onde ficam os dados. Padrão: o workspace em que esta pasta está (<workspace>\tools\estudoteca\host).
+  Raiz do repositório Git onde ficam os dados. Padrão: o repositório de dados ao lado deste (..\sinapse-dados) ou, no
+  formato antigo, o workspace em que esta pasta está (<workspace>\tools\estudoteca\host).
 .PARAMETER DataDir
-  Pasta dos dados, relativa ao workspace. Padrão: a já configurada ou docs/estudoteca.
+  Pasta dos dados, relativa ao workspace ("." é a raiz). Padrão: a já configurada; senão docs/estudoteca, se existir, ou ".".
+.PARAMETER ReposDir
+  Pasta dos clones dos projetos: relativa ao workspace ou um caminho absoluto. Padrão: a já configurada ou Projetos.
 .PARAMETER BooksDir
   Pasta dos livros em PDF, relativa ao workspace. Padrão: a já configurada ou books.
 .PARAMETER ExtensionId
@@ -23,6 +26,7 @@ param(
   [string]$Workspace,
   [string]$DataDir,
   [string]$BooksDir,
+  [string]$ReposDir,
   [string[]]$ExtensionId = @()
 )
 
@@ -34,8 +38,10 @@ $extensionDir = Join-Path $toolDir 'extension'
 
 if (-not $Workspace) {
   $toolsDir = Split-Path $toolDir -Parent
-  if ((Split-Path $toolsDir -Leaf) -ne 'tools') { throw 'Informe -Workspace "C:\caminho\do\repositorio": esta pasta não está em <workspace>\tools\estudoteca\host.' }
-  $Workspace = Split-Path $toolsDir -Parent
+  $sibling = Join-Path $toolsDir 'sinapse-dados'
+  if (Test-Path -LiteralPath (Join-Path $sibling '.git')) { $Workspace = $sibling }
+  elseif ((Split-Path $toolsDir -Leaf) -eq 'tools') { $Workspace = Split-Path $toolsDir -Parent }
+  else { throw 'Informe -Workspace "C:\caminho\do\repositorio de dados": não achei ..\sinapse-dados ao lado desta pasta.' }
 }
 $Workspace = (Resolve-Path -LiteralPath $Workspace).Path.TrimEnd('\')
 if (-not (Test-Path -LiteralPath (Join-Path $Workspace '.git'))) { throw "$Workspace não é um repositório Git." }
@@ -62,7 +68,9 @@ function Write-Utf8([string]$Path, [string]$Text) { [System.IO.File]::WriteAllTe
 
 # Mantém o que já foi configurado (pela extensão ou por uma instalação anterior).
 $configFile = Join-Path $hostDir 'config.json'
-$config = [ordered]@{ dataDir = 'docs/estudoteca'; booksDir = 'books'; reposDir = 'Projetos'; branch = ''; commitMessage = 'estudoteca: sincroniza estudos'; includeTexts = $true }
+# Dados na raiz de um repositório só deles ("."), ou em docs/estudoteca no formato antigo (tudo num workspace só).
+$defaultData = if (Test-Path -LiteralPath (Join-Path $Workspace 'docs\estudoteca')) { 'docs/estudoteca' } else { '.' }
+$config = [ordered]@{ dataDir = $defaultData; booksDir = 'books'; reposDir = 'Projetos'; branch = ''; commitMessage = 'estudoteca: sincroniza estudos'; includeTexts = $true }
 if (Test-Path -LiteralPath $configFile) {
   try {
     $previous = [System.IO.File]::ReadAllText($configFile) | ConvertFrom-Json
@@ -73,7 +81,8 @@ if (Test-Path -LiteralPath $configFile) {
 }
 if ($DataDir) { $config.dataDir = $DataDir.Replace('\', '/').Trim('/') }
 if ($BooksDir) { $config.booksDir = $BooksDir.Replace('\', '/').Trim('/') }
-foreach ($relative in $config.dataDir, $config.booksDir, $config.reposDir) {
+if ($ReposDir) { $config.reposDir = if ([System.IO.Path]::IsPathRooted($ReposDir)) { [System.IO.Path]::GetFullPath($ReposDir).TrimEnd('\') } else { $ReposDir.Replace('\', '/').Trim('/') } }
+foreach ($relative in @($config.dataDir, $config.booksDir, $config.reposDir | Where-Object { -not [System.IO.Path]::IsPathRooted($_) })) {
   if ([System.IO.Path]::IsPathRooted($relative) -or $relative -match '(^|/)\.\.(/|$)') { throw "Use uma pasta dentro do workspace, com caminho relativo: $relative" }
 }
 $config.workspace = $Workspace

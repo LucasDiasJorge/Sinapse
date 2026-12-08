@@ -1,4 +1,4 @@
-// Atualiza o catálogo de livros do workspace (docs/estudoteca/books.json) a partir dos PDFs de books/.
+// Atualiza o catálogo de livros (books.json, na pasta de dados) a partir dos PDFs de books/ (veja paths.mjs).
 // Para cada PDF novo, cria a entrada com páginas, título, autor e capítulos (título → página do PDF), lidos do
 // sumário do arquivo ou, se ele não tiver, das páginas que começam com "Capítulo N" / "Chapter N".
 // Entradas que já existem não são alteradas: id, título e capítulos podem ser corrigidos à mão.
@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { booksRoot, dataRoot } from './paths.mjs';
 
 // O pdf.js 6 usa APIs que o Node 22 ainda não tem.
 Promise.try ??= (fn, ...args) => new Promise((resolve) => resolve(fn(...args)));
@@ -19,9 +20,8 @@ for (const type of [Map, WeakMap]) {
   };
 }
 
-const workspace = fileURLToPath(new URL('../../../', import.meta.url));
-const booksDir = path.join(workspace, 'books');
-const catalogFile = path.join(workspace, 'docs', 'estudoteca', 'books.json');
+const booksDir = booksRoot;
+const catalogFile = path.join(dataRoot, 'books.json');
 const vendor = fileURLToPath(new URL('../extension/lib/vendor/pdfjs/', import.meta.url));
 const pdfjs = await import(pathToFileURL(path.join(vendor, 'pdf.min.mjs')).href);
 pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(vendor, 'pdf.worker.min.mjs')).href;

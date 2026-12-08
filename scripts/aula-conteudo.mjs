@@ -1,15 +1,14 @@
 // Prepara um estudo da biblioteca para virar aula: grava o texto limpo (artigo, transcrição ou páginas do PDF) em
-// tools/estudoteca/.cache/aulas/<id>.md, com os dados do estudo no topo, e mostra no terminal o tamanho e o sumário
+// .cache/aulas/<id>.md (na pasta do app), com os dados do estudo no topo, e mostra no terminal o tamanho e o sumário
 // (títulos, capítulos ou minutos, com o número da linha), para ler só o que interessa de um livro inteiro.
-// Uso (na raiz do workspace):
-//   node tools/estudoteca/scripts/aula-conteudo.mjs <id do estudo>
-//   node tools/estudoteca/scripts/aula-conteudo.mjs --lista      (estudos com texto, por área, e se já têm aula)
+// Os dados vêm do repositório de dados (veja paths.mjs). Uso (na pasta do app):
+//   node scripts/aula-conteudo.mjs <id do estudo>
+//   node scripts/aula-conteudo.mjs --lista      (estudos com texto, por área, e se já têm aula)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appDir, dataRoot as dataDir } from './paths.mjs';
 
-const workspace = fileURLToPath(new URL('../../../', import.meta.url));
-const dataDir = path.join(workspace, 'docs', 'estudoteca');
 const library = path.join(dataDir, 'library');
 const lessonsDir = path.join(dataDir, 'aulas');
 const cacheDir = fileURLToPath(new URL('../.cache/aulas/', import.meta.url));
@@ -140,7 +139,8 @@ function prepare(id) {
           .filter(({ line, next }, i) => /^## \[página \d+\]$/.test(line) && (/^\s*(cap[ií]tulo|chapter|part[e]?)\s+\w+/i.test(next) || Number(line.match(/\d+/)[0]) % 25 === 1))
           .map(({ line, n, next }) => ({ n, line: `${line} ${next.slice(0, 70)}` }))
       : headings;
-  console.log(`Texto de "${item.title}" em:\n  ${path.relative(workspace, out).replace(/\\/g, '/')}`);
+  console.log(`Texto de "${item.title}" em:\n  ${path.relative(appDir, out).replace(/\\/g, '/')}`);
+  console.log(`Aula em: ${path.join(lessonsDir, item.category).split(path.sep).join('/')}/<id>.json  (<dados> = ${dataDir.split(path.sep).join('/')})`);
   console.log(`${extracted.kind} · ${text.length.toLocaleString('pt-BR')} caracteres · ${lines.length.toLocaleString('pt-BR')} linhas · área ${item.category}`);
   if (text.length > 60_000) console.log('Texto longo: leia por partes (offset/limit), guiado pelo sumário abaixo.');
   console.log('\nSumário (linha: título):');

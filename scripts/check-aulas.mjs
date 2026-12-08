@@ -1,19 +1,19 @@
-// Confere as aulas do workspace (docs/estudoteca/aulas/<área>/<id>.json): JSON válido, passos completos, nós dentro
+// Confere as aulas da pasta de dados (aulas/<área>/<id>.json; veja paths.mjs): JSON válido, passos completos, nós dentro
 // do palco, ligações e fluxos entre nós que existem, área que existe na biblioteca, arquivo na pasta da área com o nome
 // do id, id que não repete (nem com as aulas que vêm com a Sinapse) e o estudo de origem existindo. Também avisa (⚠,
 // sem reprovar) quando o desenho de uma figura tem rótulos sobrepostos ou saindo do palco (veja lesson-layout.mjs).
-// Uso (na raiz do workspace):
-//   node tools/estudoteca/scripts/check-aulas.mjs                  (todas)
-//   node tools/estudoteca/scripts/check-aulas.mjs <arquivo.json>…  (só essas, mas o id é comparado com todas)
+// Uso (na pasta do app):
+//   node scripts/check-aulas.mjs                  (todas)
+//   node scripts/check-aulas.mjs <arquivo.json>…  (só essas, mas o id é comparado com todas)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseLessonFile } from '../extension/lib/course.js';
 import { BUILTIN_LESSONS } from '../extension/app/course/index.js';
 import { layoutWarnings } from './lesson-layout.mjs';
+import { dataRoot } from './paths.mjs';
 
-const workspace = fileURLToPath(new URL('../../../', import.meta.url));
-const dataDir = path.join(workspace, 'docs', 'estudoteca');
+const dataDir = dataRoot;
 const lessonsDir = path.join(dataDir, 'aulas');
 const library = path.join(dataDir, 'library');
 
@@ -68,5 +68,5 @@ for (const file of chosen) {
   } else console.log(`✓ ${name}`);
   for (const warning of warnings) console.log(`    ⚠ ${warning}`);
 }
-if (!chosen.length) console.log('Nenhuma aula em docs/estudoteca/aulas ainda.');
+if (!chosen.length) console.log(`Nenhuma aula em ${lessonsDir} ainda.`);
 process.exit(failures ? 1 : 0);

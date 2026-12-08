@@ -1,14 +1,14 @@
-// Gera o Markdown de estudo do roadmap a partir dos dados do workspace (docs/estudoteca/roadmaps/<id>).
-// Uso (em tools/estudoteca): npm run roadmap:md  |  node scripts/build-roadmap-md.mjs <arquivo de saída>
+// Gera o Markdown de estudo do roadmap a partir da pasta de dados (roadmaps/<id>).
+// Uso (na pasta do app): npm run roadmap:md  |  node scripts/build-roadmap-md.mjs <arquivo de saída>
 import fs from 'node:fs';
 import path from 'node:path';
 import { briefingLines, validateRoadmap } from '../extension/lib/roadmap.js';
 import { roadmapToMarkdown } from '../extension/lib/roadmap-markdown.js';
-import { loadCatalog, loadRoadmap, workspace } from './roadmap-files.mjs';
+import { dataDir, loadCatalog, loadRoadmap } from './roadmap-files.mjs';
 
 const roadmap = loadRoadmap();
 const catalog = loadCatalog();
-const output = path.resolve(process.argv[2] ?? path.join(workspace, 'docs', 'learning-roadmaps', '2026-11-23-roadmap-dev-senior.md'));
+const output = path.resolve(process.argv[2] ?? path.join(dataDir, 'roadmaps', 'roadmap-dev-senior.md'));
 
 const problems = validateRoadmap(roadmap, catalog);
 if (problems.length) {

@@ -35,6 +35,16 @@ export function inside(base, relative) {
   return target;
 }
 
+/** Um caminho dentro da pasta de dados, relativo ao workspace ("." é a raiz do workspace: os dados num repositório só deles). */
+export const underData = (config, relative) => (config.dataDir === '.' ? relative : `${config.dataDir}/${relative}`);
+
+/**
+ * A pasta dos clones dos projetos e a base dos caminhos que o repoScan devolve: reposDir relativo ao workspace ou um
+ * caminho absoluto (com os dados num repositório só deles, os clones ficam fora dele).
+ */
+export const reposRoot = (config) => (path.isAbsolute(config.reposDir) ? config.reposDir : inside(config.workspace, config.reposDir));
+export const reposBase = (config) => (path.isAbsolute(config.reposDir) ? config.reposDir : config.workspace);
+
 export function normalizeConfig(raw) {
   if (typeof raw?.workspace !== 'string' || !path.isAbsolute(raw.workspace)) throw new HostError('config.json precisa de "workspace" com caminho absoluto: rode o install.ps1.', 'CONFIG');
   const workspace = path.resolve(raw.workspace);
@@ -43,7 +53,7 @@ export function normalizeConfig(raw) {
     workspace,
     dataDir: posix(raw.dataDir) || DEFAULTS.dataDir,
     booksDir: posix(raw.booksDir) || DEFAULTS.booksDir,
-    reposDir: posix(raw.reposDir) || DEFAULTS.reposDir,
+    reposDir: typeof raw.reposDir === 'string' && path.isAbsolute(raw.reposDir) ? path.resolve(raw.reposDir) : posix(raw.reposDir) || DEFAULTS.reposDir,
     branch: String(raw.branch ?? DEFAULTS.branch).trim(),
     commitMessage: String(raw.commitMessage || DEFAULTS.commitMessage).trim().slice(0, 200),
     includeTexts: raw.includeTexts !== false,
@@ -53,7 +63,7 @@ export function normalizeConfig(raw) {
   };
   inside(workspace, config.dataDir);
   inside(workspace, config.booksDir);
-  inside(workspace, config.reposDir);
+  if (!path.isAbsolute(config.reposDir)) inside(workspace, config.reposDir);
   return config;
 }
 
@@ -109,7 +119,7 @@ export function createWorkspace(config, { saveConfig = () => {} } = {}) {
   const readText = (relative) => unix(fs.readFileSync(inside(dataRoot, relative), 'utf8').replace(/^\uFEFF/, ''));
   const libraryPath = (relative) => {
     const clean = posix(relative);
-    if (!clean.startsWith(LIBRARY) || !clean.endsWith('.json')) throw new HostError(`A extensão só grava JSON em ${config.dataDir}/library: ${relative}`, 'INVALID');
+    if (!clean.startsWith(LIBRARY) || !clean.endsWith('.json')) throw new HostError(`A extensão só grava JSON em ${underData(config, 'library')}: ${relative}`, 'INVALID');
     return inside(dataRoot, clean);
   };
 
@@ -148,7 +158,7 @@ export function createWorkspace(config, { saveConfig = () => {} } = {}) {
       if (pull.code) {
         const unmerged = (await gitText(['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean);
         if (!unmerged.length) throw new HostError(`O git pull falhou: ${pull.stderr || pull.stdout}`, 'GIT');
-        const outside = unmerged.filter((file) => !file.startsWith(`${config.dataDir}/${LIBRARY}`));
+        const outside = unmerged.filter((file) => !file.startsWith(underData(config, LIBRARY)));
         if (outside.length) {
           await git(['merge', '--abort'], { allowFail: true });
           throw new HostError(`O pull encontrou conflito fora da biblioteca e foi cancelado. Resolva no Git e tente de novo: ${outside.join(', ')}`, 'CONFLICT');

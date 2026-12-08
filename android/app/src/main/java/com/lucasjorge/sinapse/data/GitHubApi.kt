@@ -74,7 +74,7 @@ class GitHubApi(private val config: SyncConfig, private val token: String) {
         return entries to response.bool("truncated")
     }
 
-    /** A árvore de uma subpasta ("docs/estudoteca"), descendo pasta por pasta a partir da raiz. null: não existe. */
+    /** A árvore de uma subpasta ("dados/estudos"; vazia: a raiz), descendo pasta por pasta a partir da raiz. null: não existe. */
     fun subtree(rootTree: String, dir: String): String? {
         var sha = rootTree
         for (segment in dir.split('/').filter { it.isNotEmpty() }) {

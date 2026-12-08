@@ -8,8 +8,8 @@ import org.junit.Test
 import java.io.File
 
 class SyncFormatTest {
-    /** A pasta de dados do workspace, quando o teste roda dentro dele (app → android → estudoteca → tools → raiz). */
-    private val dataDir = File("../../../../docs/estudoteca")
+    /** O repositório de dados: SINAPSE_DADOS ou o sinapse-dados ao lado do repositório da Sinapse (app → android → sinapse). */
+    private val dataDir = System.getenv("SINAPSE_DADOS")?.let(::File) ?: File("../../../sinapse-dados")
 
     @Test
     fun `regrava os arquivos reais da biblioteca sem mudar um byte`() {

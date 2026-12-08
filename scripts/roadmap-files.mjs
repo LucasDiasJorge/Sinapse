@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assembleRoadmap } from '../extension/lib/roadmap.js';
 
-export const workspace = fileURLToPath(new URL('../../../', import.meta.url));
-export const dataDir = process.env.ESTUDOTECA_DATA_DIR || path.join(workspace, 'docs', 'estudoteca');
+import { dataRoot, workspace } from './paths.mjs';
+
+export { workspace };
+export const dataDir = process.env.ESTUDOTECA_DATA_DIR || dataRoot;
 
 export const loadCatalog = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'books.json'), 'utf8'));
 
