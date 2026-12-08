@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  TELA DE AULA SOLTA — texto em passos + diagrama animado, sem a casca do app.
+  Para embutir numa tela maior, use o mesmo mountLesson(view, lesson) dentro do seu <main class="view">.
+  Sirva por HTTP: node scripts/serve.mjs  →  /templates/lesson.html  (troque lesson-sample.json pela sua aula).
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aula — Sinapse</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
+    <link rel="stylesheet" href="../assets/sinapse.css" />
+    <link rel="stylesheet" href="../assets/components.css" />
+    <script src="../assets/theme-boot.js"></script>
+    <style>
+      html, body { height: 100%; overflow: hidden; }
+      .view { --view-h: 100vh; grid-column: auto; grid-row: auto; }
+    </style>
+  </head>
+  <body>
+    <main id="view" class="view" tabindex="-1"></main>
+    <script type="module">
+      import { initAppearance } from '../assets/sinapse.js';
+      import { mountLesson } from '../assets/lesson.js';
+      initAppearance();
+      const lesson = await (await fetch('./lesson-sample.json')).json();
+      mountLesson(document.getElementById('view'), lesson, { backHref: '#', backLabel: 'Trilha', area: { icon: '🏛', color: '#bf5af2' } });
+    </script>
+  </body>
+</html>

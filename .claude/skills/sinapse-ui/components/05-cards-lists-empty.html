@@ -1,0 +1,72 @@
+<!--
+  CARTÕES, LINHAS E ESTADO VAZIO
+  Regras:
+  • Grade de cartões: .cards (colunas de 290 px+, 14 px de espaço). O cartão inteiro é navegável pelo título (a.card-title);
+    as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse OU focar por teclado (e sempre visíveis em toque).
+  • Ordem dentro do cartão: mídia → chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
+  • Para listas densas use .mini (linha compacta com ícone do tipo) ou .st-row (linha de leitura). Alterne grade/lista com .cards-list.
+  • Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": miniatura dessaturada. "Descartado": 60% de opacidade.
+  • Estado VAZIO: ícone grande (40 px), título curto, UMA frase de explicação e a ação que resolve. Nunca só "Nenhum resultado".
+-->
+<div class="stack" style="gap:24px">
+  <div class="cards">
+    <article class="card">
+      <a class="card-media" href="#/estudo/1" tabindex="-1"><span class="card-thumb">📄</span></a>
+      <div class="card-body">
+        <div class="card-top"><span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span><span class="badge badge-doing">◐ Estudando</span></div>
+        <a class="card-title" href="#/estudo/1"><span class="star">★</span> Designing Data-Intensive Applications</a>
+        <div class="card-meta">Martin Kleppmann · 8 h · salvo há 3 dias</div>
+        <div class="chips"><span class="chip">replicação</span><span class="chip">consistência</span></div>
+        <div class="progress"><span style="width:62%"></span></div>
+      </div>
+      <div class="card-actions">
+        <button class="icon-btn is-done" type="button" title="Marcar como estudado" aria-label="Marcar como estudado">✓</button>
+        <button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante">★</button>
+        <button class="icon-btn" type="button" title="Resumo com IA" aria-label="Resumo com IA">✨</button>
+      </div>
+    </article>
+
+    <article class="card is-selected is-done">
+      <a class="card-media" href="#/estudo/2" tabindex="-1"><span class="card-thumb">🎥</span></a>
+      <div class="card-body">
+        <div class="card-top"><span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span><span class="badge badge-done">✓ Estudado</span></div>
+        <a class="card-title" href="#/estudo/2">TDD na prática: teste e design no mundo real</a>
+        <div class="card-meta">Maurício Aniche · 42 min · salvo há 2 semanas</div>
+      </div>
+      <div class="card-actions"><button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado">✓</button></div>
+    </article>
+  </div>
+
+  <div class="panel today" style="padding:12px 10px 8px">
+    <div class="panel-head" style="padding:0 6px"><h2>Para hoje</h2><a class="small" href="#/biblioteca">Ver tudo</a></div>
+    <div class="mini-list">
+      <div class="mini">
+        <span class="mini-type" title="Artigo">📄</span>
+        <div class="grow"><a class="mini-title" href="#/estudo/3">Event sourcing sem dor de cabeça</a><div class="mini-meta">🏛 Arquitetura · 12 min · <strong>revisar hoje</strong></div></div>
+        <div class="mini-actions"><button class="icon-btn" type="button" aria-label="Marcar como estudado">✓</button></div>
+      </div>
+      <div class="mini">
+        <span class="mini-type" title="Vídeo">🎥</span>
+        <div class="grow"><a class="mini-title" href="#/estudo/4">Kafka em 10 minutos</a><div class="mini-meta">⚙️ Backend · 10 min</div></div>
+        <div class="mini-actions"><button class="icon-btn" type="button" aria-label="Marcar como estudado">✓</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="st-groups">
+    <div>
+      <h2>Continuar lendo</h2>
+      <div class="st-list">
+        <a class="st-row" href="#/ler/1"><span class="st-row-icon">📘</span><span class="st-row-text"><span class="st-row-title">Arquitetura Limpa</span><span class="st-row-meta">Robert C. Martin · capítulo 20</span></span><span class="st-row-go">Abrir →</span></a>
+        <a class="st-row" href="#/ler/2"><span class="st-row-icon">📘</span><span class="st-row-text"><span class="st-row-title">Refatoração</span><span class="st-row-meta">Martin Fowler · capítulo 6</span></span><span class="st-row-go">Abrir →</span></a>
+      </div>
+    </div>
+  </div>
+
+  <div class="empty">
+    <div class="empty-icon">📭</div>
+    <h3>Nenhum estudo por aqui ainda</h3>
+    <p class="muted">Cole um link, solte um PDF ou digite um tópico para pesquisar. Eu organizo o resto.</p>
+    <div class="row row-wrap center"><button class="btn btn-primary" type="button">Adicionar o primeiro estudo</button></div>
+  </div>
+</div>

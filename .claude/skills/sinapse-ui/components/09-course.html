@@ -1,0 +1,63 @@
+<!--
+  CURSO: ÁREAS, CARTÕES DE AULA E "CONTINUAR"
+  A cor de cada área entra por UMA variável (--tone) no elemento: o cartão ganha a faixa de 4 px à esquerda, o ícone ganha o
+  tom de fundo e a barra de progresso pinta com ela. Use style="--tone:#bf5af2" (ou var(--ok) etc.), nunca cor fixa no CSS.
+  A TELA DA AULA (texto + diagrama animado) é montada por assets/lesson.js → mountLesson(view, lesson). Veja templates/lesson.html.
+-->
+<div class="cs-home">
+  <div class="cs-overview">
+    <div class="cs-overview-text">
+      <span class="cs-kicker">Aulas interativas · 4 de 18 concluídas</span>
+      <h2 style="font-size:18px">Estude como um curso de system design</h2>
+      <p>Cada aula conta uma história em passos curtos, com um diagrama que muda junto com o texto.</p>
+    </div>
+    <a class="cs-resume" href="#/aula/filas">
+      <span class="cs-kicker">Continuar de onde parou</span>
+      <span class="cs-resume-title">Filas: responder agora, trabalhar depois</span>
+      <span class="cs-resume-meta">🏛 Arquitetura · Mensageria &amp; Eventos · 13 min</span>
+    </a>
+  </div>
+
+  <div class="cs-areas">
+    <a class="cs-area" href="#/trilha/arquitetura" style="--tone:#bf5af2">
+      <span class="cs-area-icon" aria-hidden="true">🏛</span>
+      <span class="cs-area-name">Arquitetura</span>
+      <span class="cs-area-meta">8 aulas · 3 concluídas</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:38%"></span></span>
+    </a>
+    <a class="cs-area" href="#/trilha/dados" style="--tone:#30d158">
+      <span class="cs-area-icon" aria-hidden="true">🗄</span>
+      <span class="cs-area-name">Dados</span>
+      <span class="cs-area-meta">5 aulas · 1 concluída</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:20%"></span></span>
+    </a>
+    <a class="cs-area" href="#/trilha/testes" style="--tone:#ff9f0a">
+      <span class="cs-area-icon" aria-hidden="true">🧪</span>
+      <span class="cs-area-name">Testes</span>
+      <span class="cs-area-meta">nenhuma aula ainda</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:0%"></span></span>
+    </a>
+  </div>
+
+  <section class="cs-topic" style="margin-top:26px">
+    <h2>Mensageria &amp; Eventos <span class="muted">2 aulas</span></h2>
+    <div class="cs-cards">
+      <a class="cs-card is-doing" href="#/aula/filas" style="--tone:#bf5af2">
+        <span class="cs-card-state">Em andamento · passo 4 de 9</span>
+        <span class="cs-card-title">Filas: responder agora, trabalhar depois</span>
+        <span class="cs-card-summary">Nem todo trabalho precisa acontecer enquanto a pessoa espera. Uma fila no meio, sem perder nem repetir tarefas.</span>
+        <span class="cs-card-meta">13 min · iniciante</span>
+        <span class="cs-card-bar" aria-hidden="true"><span style="width:44%"></span></span>
+      </a>
+      <a class="cs-card is-done" href="#/aula/saga" style="--tone:#bf5af2">
+        <span class="cs-card-state">✓ Concluída</span>
+        <span class="cs-card-title">Sagas: uma compra, três serviços</span>
+        <span class="cs-card-summary">Como desfazer o que já foi feito quando um passo do meio falha.</span>
+        <span class="cs-card-meta">10 min · intermediário</span>
+        <span class="cs-card-bar" aria-hidden="true"><span style="width:100%"></span></span>
+      </a>
+    </div>
+  </section>
+
+  <div class="cs-jobs" style="margin-top:20px"><div class="cs-job"><span class="cs-spinner" aria-hidden="true"></span><b>Event sourcing</b><span class="muted">lendo o material…</span></div></div>
+</div>

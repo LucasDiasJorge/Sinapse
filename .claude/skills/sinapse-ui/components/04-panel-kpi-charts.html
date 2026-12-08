@@ -1,0 +1,83 @@
+<!--
+  PAINEL, DESTAQUE, INDICADORES (KPI), GRÁFICOS E AVISOS EM LINHA
+  Regras:
+  • Coluna estreita (.dash, 920 px) no Painel: uma coisa por vez, de cima para baixo. Primeiro o "continue de onde parou" (.hero),
+    depois o resto. Nunca uma parede de cartões iguais.
+  • .panel agrupa um assunto; o título é <h2> de 15 px. Painéis irmãos têm 16 px de espaço (margin-bottom do próprio painel).
+  • KPI: rótulo (12 px, secundário) → valor (22 px, números tabulares) → nota que fica verde (.is-up) ou laranja (.is-down).
+    Laranja, não vermelho: queda de ritmo é aviso, não erro.
+  • Gráficos usam SÓ a cor de destaque (barras) e verde/laranja (estado). Nada de arco-íris.
+  • .callout é laranja por padrão (atenção); -info usa o destaque, -ok o verde, -danger o vermelho.
+-->
+<div class="dash">
+  <a class="hero no-media" href="#/estudo/itm_1" style="text-decoration:none;color:inherit">
+    <div class="hero-body">
+      <span class="hero-kicker">Continue de onde parou</span>
+      <span class="hero-title">Designing Data-Intensive Applications — capítulo 5: Replicação</span>
+      <span class="small muted">🏛 Arquitetura · 48 min restantes</span>
+      <div class="progress"><span style="width:62%"></span></div>
+    </div>
+  </a>
+
+  <div class="wk-kpis">
+    <div class="wk-kpi is-up"><span class="wk-kpi-label">Estudos concluídos</span><span class="wk-kpi-value">12</span><span class="wk-kpi-sub">↑ 4 a mais que a semana passada</span></div>
+    <div class="wk-kpi"><span class="wk-kpi-label">Tempo de foco</span><span class="wk-kpi-value">6 h 20 min</span><span class="wk-kpi-sub">meta: 8 h</span></div>
+    <div class="wk-kpi is-down"><span class="wk-kpi-label">Dias com commit</span><span class="wk-kpi-value">3 / 7</span><span class="wk-kpi-sub">↓ 2 a menos</span></div>
+  </div>
+
+  <div class="wk-cols">
+    <section class="panel">
+      <div class="panel-head"><h2>Foco por dia</h2><span class="small muted">últimos 7 dias</span></div>
+      <div class="wk-chart" role="img" aria-label="Barras do tempo de foco por dia">
+        <div class="wk-day"><div class="wk-bar"><i style="height:45%"></i></div><span class="wk-day-name">seg</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:80%"></i></div><span class="wk-day-name">ter</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:30%"></i></div><span class="wk-day-name">qua</span><span class="wk-commit"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:95%"></i></div><span class="wk-day-name">qui</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:60%"></i></div><span class="wk-day-name">sex</span><span class="wk-commit"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:15%"></i></div><span class="wk-day-name">sáb</span><span class="wk-commit"></span></div>
+        <div class="wk-day is-today"><div class="wk-bar"><i style="height:50%"></i></div><span class="wk-day-name">dom</span><span class="wk-commit"></span></div>
+      </div>
+    </section>
+
+    <section class="panel ghb">
+      <div class="panel-head"><h2>Contribuições</h2><span class="small muted">52 semanas</span></div>
+      <!-- 7 linhas por coluna; data-l = 0 a 4 (o 0 é o trilho vazio). Gere as células por script. -->
+      <div class="ghb-grid" id="ghb-demo" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Conexão com o workspace</h2><span class="badge badge-done">● Conectado</span></div>
+    <dl class="ws-status">
+      <dt>Pasta</dt><dd>C:\Users\Lucas\Documents\Projetos</dd>
+      <dt>Branch</dt><dd>main</dd>
+      <dt>Última sincronização</dt><dd>há 12 minutos</dd>
+    </dl>
+    <div class="state-card" role="status">
+      <div class="row"><span class="state-dot is-ok"></span><b>Ouvindo</b></div>
+      <p class="small muted">Diga a frase de ativação para abrir uma anotação por voz.</p>
+      <div class="meter" title="Volume do microfone"><span class="is-ok" style="width:38%"></span></div>
+    </div>
+  </section>
+
+  <div class="callout"><b>Atenção.</b> 7 estudos estão há mais de 30 dias sem abrir.</div>
+  <div class="callout callout-info">Dica: use <kbd>Ctrl</kbd> + <kbd>K</kbd> para buscar qualquer tela.</div>
+  <div class="callout callout-ok">Backup salvo com sucesso.</div>
+  <div class="callout callout-danger">Não deu para sincronizar: o Git recusou o push.</div>
+</div>
+<script>
+  // só para o exemplo: preenche a grade de contribuições com valores pseudoaleatórios estáveis
+  (function () {
+    var grid = document.getElementById('ghb-demo');
+    if (!grid || grid.children.length) return;
+    var seed = 7;
+    for (var i = 0; i < 52 * 7; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      var r = seed / 233280;
+      var cell = document.createElement('i');
+      cell.className = 'ghb-cell';
+      cell.dataset.l = String(r < 0.45 ? 0 : r < 0.7 ? 1 : r < 0.86 ? 2 : r < 0.95 ? 3 : 4);
+      grid.appendChild(cell);
+    }
+  })();
+</script>

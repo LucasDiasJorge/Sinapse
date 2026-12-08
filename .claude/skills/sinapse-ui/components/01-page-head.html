@@ -1,0 +1,22 @@
+<!--
+  PÁGINA + CABEÇALHO
+  Quando usar: toda tela dentro de <main class="view">. .page centraliza e limita a largura (1180 px; .page-wide 1500; .page-narrow 920).
+  Regras: um <h1> por tela (24 px); o subtítulo é .muted; as ações do cabeçalho ficam à direita e DESCEM para a linha
+  de baixo quando falta espaço (por isso o título é .grow com largura mínima, nunca o contrário).
+-->
+<div class="page">
+  <header class="page-head">
+    <div class="grow">
+      <h1>Biblioteca</h1>
+      <p class="muted">142 estudos · 38 ainda não abertos</p>
+    </div>
+    <div class="row row-wrap">
+      <button class="btn" type="button">Organizar</button>
+      <button class="btn btn-primary" type="button">Adicionar estudo</button>
+    </div>
+  </header>
+
+  <!-- Seção dentro da página: título de 14 px, sem enfeite -->
+  <h2 class="section-title">Em andamento</h2>
+  <p class="lead">Um parágrafo de abertura, em 16 px e na cor secundária, quando a tela precisa de contexto.</p>
+</div>

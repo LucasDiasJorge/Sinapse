@@ -1,0 +1,52 @@
+<!--
+  FORMULÁRIOS
+  Regras:
+  • Campo = .field (rótulo em cima, 12,5 px, na cor secundária; texto de ajuda embaixo em .small.faint). Sem asterisco vermelho:
+    diga "(opcional)" no rótulo quando for o caso.
+  • Campos preenchem com --bg-elev-2, SEM borda no tema escuro (a borda só existe no claro). O foco acende um anel de 3 px da cor de destaque.
+  • Vários campos curtos: .field-grid (colunas que quebram sozinhas, mín. 160 px).
+  • Caixas de seleção e opções em .check; uma explicação longa vai em .small.muted logo abaixo.
+  • Configurações vão dentro de <section class="panel"> com <h2>; uma tela de configurações = uma pilha de painéis.
+-->
+<section class="panel">
+  <h2>Aparência</h2>
+  <div class="field-grid">
+    <div class="field">
+      <label for="f-tema">Tema</label>
+      <select id="f-tema"><option>Escuro</option><option>Claro</option><option>Seguir o sistema</option></select>
+    </div>
+    <div class="field">
+      <label for="f-fonte">Fonte</label>
+      <select id="f-fonte"><option>OpenDyslexic (padrão)</option><option>Fonte do sistema</option></select>
+      <p class="small faint">A OpenDyslexic foi desenhada para facilitar a leitura com dislexia.</p>
+    </div>
+    <div class="field">
+      <label for="f-cor">Cor de destaque</label>
+      <div class="row"><input id="f-cor" type="color" value="#0078d4" /><span class="small muted">Segue o Windows por padrão</span></div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="f-obj">Objetivo principal <span class="faint">(opcional)</span></label>
+    <input id="f-obj" type="text" placeholder="Ex.: virar tech lead até o fim do ano" />
+  </div>
+  <div class="field">
+    <label for="f-notas">Anotações</label>
+    <textarea id="f-notas" rows="4" placeholder="O que ficou da leitura?"></textarea>
+  </div>
+  <div class="field">
+    <label>Assuntos</label>
+    <div class="chip-input"><span class="chip">kafka<button type="button" aria-label="Remover kafka">×</button></span><input type="text" placeholder="Adicionar e Enter" /></div>
+  </div>
+
+  <label class="check"><input type="checkbox" checked /> Tocar um som curto ao concluir um foco</label>
+  <label class="check"><input type="checkbox" /> Enviar automaticamente</label>
+  <p class="small muted">Desligado, o texto é colado e você revisa antes de enviar.</p>
+
+  <div class="row row-wrap" style="margin-top:12px">
+    <label class="check"><input type="radio" name="exp" checked /> Completo (.zip)</label>
+    <label class="check"><input type="radio" name="exp" /> Só dados (.json)</label>
+  </div>
+
+  <div class="row" style="margin-top:14px"><button class="btn btn-primary" type="button">Salvar</button><button class="btn btn-ghost" type="button">Restaurar o padrão</button></div>
+</section>

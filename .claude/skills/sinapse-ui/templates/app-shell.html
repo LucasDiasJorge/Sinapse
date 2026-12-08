@@ -1,0 +1,191 @@
+<!doctype html>
+<!--
+  CASCA DO APP SINAPSE — o ponto de partida de qualquer tela completa.
+  Mostra a composição certa: barra de título (menus + busca Ctrl+K) → barra lateral (NavigationView) → tela com roteador por hash.
+  Copie este arquivo, troque NAV e as funções de cada rota. Sirva por HTTP (módulos ES não abrem em file://): node scripts/serve.mjs
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#252527" />
+    <title>Sinapse</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
+    <link rel="stylesheet" href="../assets/sinapse.css" />
+    <link rel="stylesheet" href="../assets/components.css" />
+    <script src="../assets/theme-boot.js"></script>
+  </head>
+  <body>
+    <div class="layout" id="layout">
+      <header class="titlebar" id="titlebar">
+        <div class="tb-left">
+          <img class="tb-icon" src="../assets/icon.svg" width="16" height="16" alt="" />
+          <div class="menubar" role="menubar" aria-label="Menus">
+            <button class="menubar-item" type="button">Arquivo</button>
+            <button class="menubar-item" type="button">Exibir</button>
+            <button class="menubar-item" type="button">Ajuda</button>
+          </div>
+        </div>
+        <div class="tb-center">
+          <button class="tb-btn" id="nav-back" type="button" title="Voltar (Alt+←)" aria-label="Voltar"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+          <button class="tb-btn" id="nav-forward" type="button" title="Avançar (Alt+→)" aria-label="Avançar"><svg class="icon" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button class="command-center" id="open-palette" type="button" title="Buscar telas e ações (Ctrl+K)"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="cc-label">Sinapse</span></button>
+        </div>
+        <div class="tb-right">
+          <button class="tb-btn is-on" id="toggle-sidebar" type="button" title="Mostrar ou esconder a barra lateral (Ctrl+\)" aria-label="Barra lateral" aria-pressed="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path class="tb-fill" d="M3 3h3.5v10H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M6.5 3v10" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <aside class="sidebar" id="sidebar">
+        <button class="quick-add" id="quick-add" type="button"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Adicionar</span></button>
+        <nav class="nav" id="nav" aria-label="Principal">
+          <a href="#/painel" data-route="painel"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="nav-label">Painel</span></a>
+          <a href="#/estudar" data-route="estudar"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></svg></span><span class="nav-label">Estudar</span></a>
+          <a href="#/biblioteca" data-route="biblioteca"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 6l4 14M4 4h5"/></svg></span><span class="nav-label">Biblioteca</span><em>142</em></a>
+        </nav>
+        <div class="side-bottom">
+          <nav class="nav">
+            <a href="#/config" data-route="config"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="nav-label">Configurações</span></a>
+          </nav>
+        </div>
+      </aside>
+
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <dialog id="dialog" class="dialog"></dialog>
+
+    <script type="module">
+      import { html, icon, raw, $, toast, confirmDialog, openDialog, applyTheme, applyFont, applyAccent, applyBackdrop, initAppearance, initShell, createRouter } from '../assets/sinapse.js';
+      import { mountLesson } from '../assets/lesson.js';
+
+      initAppearance();
+
+      // ---- dados de exemplo (troque pelos seus) ----
+      const STUDIES = [
+        { id: 1, title: 'Designing Data-Intensive Applications', meta: 'Martin Kleppmann · 8 h', area: 'Arquitetura', cat: '#bf5af2', status: 'doing', progress: 62, tags: ['replicação', 'consistência'], important: true },
+        { id: 2, title: 'TDD na prática: teste e design no mundo real', meta: 'Maurício Aniche · 42 min', area: 'Testes', cat: '#30d158', status: 'done', progress: 100, tags: ['tdd'] },
+        { id: 3, title: 'Event sourcing sem dor de cabeça', meta: 'Artigo · 12 min', area: 'Arquitetura', cat: '#bf5af2', status: 'todo', progress: 0, tags: ['eventos'] },
+      ];
+      const STATUS = { todo: ['○ A estudar', ''], doing: ['◐ Estudando', 'badge-doing'], done: ['✓ Estudado', 'badge-done'] };
+
+      // ---- telas (cada uma recebe o <main> e desenha dentro dele) ----
+      const painel = (view) => {
+        view.innerHTML = String(html`
+          <div class="page dash">
+            <header class="page-head"><div class="grow"><h1>Painel</h1><p class="muted">Domingo, 7 de dezembro</p></div></header>
+            <a class="hero no-media" href="#/estudar" style="color:inherit;text-decoration:none">
+              <div class="hero-body">
+                <span class="hero-kicker">Continue de onde parou</span>
+                <span class="hero-title">Filas: responder agora, trabalhar depois</span>
+                <span class="small muted">🏛 Arquitetura · passo 4 de 9</span>
+                <div class="progress"><span style="width:44%"></span></div>
+              </div>
+            </a>
+            <div class="wk-kpis">
+              <div class="wk-kpi is-up"><span class="wk-kpi-label">Concluídos</span><span class="wk-kpi-value">12</span><span class="wk-kpi-sub">↑ 4 a mais</span></div>
+              <div class="wk-kpi"><span class="wk-kpi-label">Foco</span><span class="wk-kpi-value">6 h 20 min</span><span class="wk-kpi-sub">meta: 8 h</span></div>
+              <div class="wk-kpi is-down"><span class="wk-kpi-label">Dias com commit</span><span class="wk-kpi-value">3 / 7</span><span class="wk-kpi-sub">↓ 2 a menos</span></div>
+            </div>
+            <section class="panel"><div class="panel-head"><h2>Para hoje</h2></div>
+              <div class="mini-list">${STUDIES.filter((s) => s.status !== 'done').map((s) => html`
+                <div class="mini"><span class="mini-type">📄</span>
+                  <div class="grow"><a class="mini-title" href="#/biblioteca">${s.title}</a><div class="mini-meta">${s.area} · ${s.meta}</div></div>
+                  <div class="mini-actions"><button class="icon-btn" type="button" data-done="${s.id}" aria-label="Marcar como estudado" title="Marcar como estudado">✓</button></div>
+                </div>`)}</div>
+            </section>
+          </div>`);
+        view.onclick = (e) => { if (e.target.closest('[data-done]')) toast('Marcado como estudado.', { type: 'ok', action: { label: 'Desfazer', onClick: () => toast('Desfeito.') } }); };
+      };
+
+      const biblioteca = (view) => {
+        view.innerHTML = String(html`
+          <div class="page">
+            <header class="page-head"><div class="grow"><h1>Biblioteca</h1><p class="muted">${STUDIES.length} estudos</p></div><button class="btn btn-primary" type="button" id="add">Adicionar estudo</button></header>
+            <div class="toolbar"><div class="toolbar-row"><input type="search" placeholder="Buscar por título, assunto ou área" aria-label="Buscar" id="q" /></div></div>
+            <div class="cards" id="cards"></div>
+          </div>`);
+        const draw = (q = '') => {
+          const list = STUDIES.filter((s) => `${s.title} ${s.area} ${s.tags.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+          $('#cards', view).innerHTML = list.length
+            ? String(html`${list.map((s) => html`
+              <article class="card${s.status === 'done' ? ' is-done' : ''}">
+                <div class="card-body">
+                  <div class="card-top"><span class="chip chip-cat" style="--cat:${s.cat}">${s.area}</span><span class="badge ${STATUS[s.status][1]}">${STATUS[s.status][0]}</span></div>
+                  <a class="card-title" href="#/biblioteca">${s.important ? html`<span class="star">★</span> ` : ''}${s.title}</a>
+                  <div class="card-meta">${s.meta}</div>
+                  <div class="chips">${s.tags.map((t) => html`<span class="chip">${t}</span>`)}</div>
+                  ${s.progress ? html`<div class="progress"><span style="width:${s.progress}%"></span></div>` : ''}
+                </div>
+              </article>`)}`)
+            : String(html`<div class="empty" style="grid-column:1/-1"><div class="empty-icon">🔎</div><h3>Nada com “${q}”</h3><p class="muted">Tente outra palavra, ou limpe a busca.</p></div>`);
+        };
+        draw();
+        $('#q', view).addEventListener('input', (e) => draw(e.target.value));
+        $('#add', view).addEventListener('click', async () => {
+          const ok = await openDialog({ title: 'Adicionar estudo', body: html`<div class="field"><label for="u">Link, PDF ou tópico</label><input id="u" type="text" placeholder="https://…" /></div>`, actions: [{ label: 'Cancelar', value: null }, { label: 'Adicionar', primary: true, collect: (d) => d.querySelector('#u').value.trim() }] });
+          if (ok) toast(`“${ok}” adicionado.`, { type: 'ok' });
+        });
+      };
+
+      const estudar = (view) => {
+        view.innerHTML = String(html`
+          <div class="page"><div class="cs-home">
+            <header class="page-head"><div class="grow"><h1>Estudar</h1><p class="muted">Aulas interativas</p></div></header>
+            <div class="cs-areas"><a class="cs-area" href="#/aula/filas" style="--tone:#bf5af2"><span class="cs-area-icon">🏛</span><span class="cs-area-name">Arquitetura</span><span class="cs-area-meta">1 aula · 0 concluídas</span><span class="cs-card-bar"><span style="width:0%"></span></span></a></div>
+            <section class="cs-topic" style="margin-top:26px"><h2>Mensageria &amp; Eventos</h2>
+              <div class="cs-cards"><a class="cs-card" href="#/aula/filas" style="--tone:#bf5af2"><span class="cs-card-state">Nova</span><span class="cs-card-title">Filas: responder agora, trabalhar depois</span><span class="cs-card-summary">Uma fila no meio, sem perder nem repetir tarefas.</span><span class="cs-card-meta">13 min · iniciante</span><span class="cs-card-bar"><span style="width:0%"></span></span></a></div>
+            </section>
+          </div></div>`);
+      };
+
+      let offLesson = () => {};
+      const aula = async (view) => {
+        offLesson();
+        const lesson = await (await fetch('./lesson-sample.json')).json();
+        offLesson = mountLesson(view, lesson, { backHref: '#/estudar', backLabel: 'Arquitetura', area: { icon: '🏛', color: '#bf5af2' } });
+      };
+
+      const config = (view) => {
+        const root = document.documentElement;
+        view.innerHTML = String(html`
+          <div class="page page-narrow">
+            <header class="page-head"><h1>Configurações</h1></header>
+            <section class="panel"><h2>Aparência</h2>
+              <div class="field-grid">
+                <div class="field"><label for="s-tema">Tema</label><select id="s-tema"><option value="dark">Escuro</option><option value="light">Claro</option><option value="system">Seguir o sistema</option></select></div>
+                <div class="field"><label for="s-fonte">Fonte</label><select id="s-fonte"><option value="opendyslexic">OpenDyslexic (padrão)</option><option value="system">Fonte do sistema</option></select></div>
+                <div class="field"><label for="s-cor">Cor de destaque</label><input id="s-cor" type="color" value="#0078d4" /></div>
+              </div>
+              <label class="check"><input type="checkbox" id="s-mica" /> Fundo translúcido</label>
+              <p class="small muted">Um degradê da cor de destaque atrás da interface.</p>
+            </section>
+          </div>`);
+        $('#s-tema', view).value = root.dataset.theme;
+        $('#s-fonte', view).value = root.dataset.font || 'opendyslexic';
+        $('#s-mica', view).checked = root.dataset.backdrop === 'mica';
+        $('#s-tema', view).addEventListener('change', (e) => applyTheme(e.target.value));
+        $('#s-fonte', view).addEventListener('change', (e) => applyFont(e.target.value));
+        $('#s-cor', view).addEventListener('input', (e) => applyAccent(e.target.value));
+        $('#s-mica', view).addEventListener('change', (e) => applyBackdrop(e.target.checked));
+      };
+
+      const routes = { '/painel': painel, '/estudar': estudar, '/biblioteca': biblioteca, '/aula/:id': aula, '/config': config };
+      const go = (path) => () => (location.hash = `#${path}`);
+      initShell({
+        commands: [
+          { group: 'Telas', icon: 'home', label: 'Painel', run: go('/painel') },
+          { group: 'Telas', icon: 'book', label: 'Estudar', run: go('/estudar') },
+          { group: 'Telas', icon: 'library', label: 'Biblioteca', run: go('/biblioteca') },
+          { group: 'Telas', icon: 'settings', label: 'Configurações', run: go('/config') },
+          { group: 'Ações', icon: 'sun', label: 'Alternar tema claro/escuro', hint: 'aparência', run: () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light') },
+        ],
+      });
+      $('#quick-add').addEventListener('click', () => (location.hash = '#/biblioteca'));
+      if (!location.hash) location.hash = '#/painel';
+      createRouter($('#view'), routes, { notFound: (view) => (view.innerHTML = String(html`<div class="empty"><div class="empty-icon">🧭</div><h3>Tela não encontrada</h3><a class="btn" href="#/painel">Ir para o Painel</a></div>`)), onRoute: (p) => { if (!p.startsWith('/aula/')) offLesson(); } }).start();
+    </script>
+  </body>
+</html>

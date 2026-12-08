@@ -1,0 +1,1113 @@
+{
+  "id": "filas",
+  "title": "Filas: responder agora, trabalhar depois",
+  "summary": "Nem todo trabalho precisa acontecer enquanto a pessoa espera. Uma fila no meio, sem perder nem repetir tarefas.",
+  "minutes": 13,
+  "level": "iniciante",
+  "area": "arquitetura",
+  "topic": "Mensageria & Eventos",
+  "order": 30,
+  "source": {
+    "itemId": "itm_exemplo",
+    "title": "Título do estudo de origem",
+    "url": "https://exemplo.com/artigo"
+  },
+  "createdAt": "2026-12-07",
+  "createdBy": "claude-code",
+  "metrics": [
+    {
+      "key": "resposta",
+      "label": "Resposta ao comprador",
+      "unit": "ms",
+      "better": "low"
+    },
+    {
+      "key": "fila",
+      "label": "Tarefas na fila",
+      "unit": "",
+      "better": "low"
+    },
+    {
+      "key": "perdidas",
+      "label": "Tarefas perdidas",
+      "unit": "",
+      "better": "low"
+    }
+  ],
+  "goals": [
+    {
+      "text": "Separar o que precisa de resposta agora do que pode esperar",
+      "step": 2
+    },
+    {
+      "text": "Como a fila absorve picos",
+      "step": 3
+    },
+    {
+      "text": "Confirmação (ack): por que nenhuma tarefa se perde",
+      "step": 5
+    },
+    {
+      "text": "Idempotência: aguentar a mesma tarefa duas vezes",
+      "step": 6
+    },
+    {
+      "text": "Mensagens venenosas e a fila de mensagens mortas",
+      "step": 7
+    }
+  ],
+  "steps": [
+    {
+      "short": "Tudo junto",
+      "chapter": "contexto",
+      "title": "Pagou, agora espere",
+      "body": [
+        "Quando o pagamento é aprovado, a API faz tudo de uma vez: grava o pedido, gera o PDF de cada ingresso com QR code, manda o e-mail e atualiza o painel da produtora.",
+        "Gravar o pedido leva 30 ms. O resto leva uns <b>6 segundos</b>, e a pessoa fica olhando um botão girando."
+      ],
+      "metrics": {
+        "resposta": 6000,
+        "fila": null,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API",
+            "load": 0.7,
+            "sub": "grava + PDF + e-mail",
+            "w": 196
+          },
+          "db": {
+            "kind": "db",
+            "x": 520,
+            "y": 200,
+            "label": "Banco"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api",
+            "label": "6 s esperando"
+          },
+          "d": {
+            "from": "api",
+            "to": "db"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 3,
+            "dur": 3
+          },
+          {
+            "link": "d",
+            "n": 2
+          }
+        ]
+      }
+    },
+    {
+      "short": "Pico",
+      "chapter": "problema",
+      "title": "No pico, todo mundo espera junto",
+      "body": [
+        "Na abertura das vendas, milhares de pagamentos são aprovados por minuto. Cada um prende uma conexão da API por 6 segundos. As conexões acabam, novos pedidos esperam ou recebem erro.",
+        "E se o serviço de e-mail estiver lento, a compra inteira fica lenta, ou falha, por causa de algo que o comprador nem precisava esperar."
+      ],
+      "changes": [
+        "− Conexões da API esgotadas",
+        "− E-mail lento derruba a compra"
+      ],
+      "metrics": {
+        "resposta": 14000,
+        "fila": null,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pico de compras",
+            "tone": "warn"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API",
+            "load": 1,
+            "hot": true,
+            "tone": "danger",
+            "sub": "grava + PDF + e-mail",
+            "w": 196
+          },
+          "db": {
+            "kind": "db",
+            "x": 520,
+            "y": 200,
+            "label": "Banco"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api",
+            "label": "esgotou"
+          },
+          "d": {
+            "from": "api",
+            "to": "db"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 7,
+            "dur": 1
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "danger",
+            "n": 1,
+            "dur": 3
+          },
+          {
+            "link": "d",
+            "n": 2
+          }
+        ]
+      }
+    },
+    {
+      "short": "Fila",
+      "chapter": "tecnica",
+      "title": "Uma fila no meio",
+      "body": [
+        "A API faz só o essencial: grava o pedido e publica uma mensagem numa <span class=\"term\">fila</span>, como “emitir ingressos do pedido 9812”. Responde na hora: “compra confirmada, seus ingressos chegam por e-mail”.",
+        "Do outro lado, <span class=\"term\">workers</span> tiram mensagens da fila, uma por vez, e fazem o trabalho pesado no ritmo deles. O comprador espera 80 ms em vez de 6 segundos."
+      ],
+      "callout": {
+        "kind": "insight",
+        "text": "A fila separa quem <b>pede</b> de quem <b>faz</b>: cada lado tem a própria velocidade e pode cair sem derrubar o outro."
+      },
+      "changes": [
+        "+ Fila (RabbitMQ, SQS…)",
+        "+ 3 workers",
+        "~ A API responde depois de gravar e publicar"
+      ],
+      "metrics": {
+        "resposta": 80,
+        "fila": 40,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 4
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p2",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "short": "Amortecer",
+      "chapter": "insight",
+      "title": "A fila absorve o pico",
+      "body": [
+        "Às 10h chegam 3 mil compras por minuto, e os workers dão conta de 1.000. A fila cresce: <b>8 mil tarefas</b> esperando. Ninguém recebe erro; os ingressos só chegam alguns minutos depois.",
+        "Passado o pico, a fila esvazia. E o tamanho dela vira o melhor sinal para escalar: fila crescendo há minutos → sobe mais workers."
+      ],
+      "callout": {
+        "kind": "dica",
+        "text": "Monitore a <b>idade da mensagem mais antiga</b>, não só o tamanho da fila. É ela que diz quanto o comprador espera pelo e-mail."
+      },
+      "changes": [
+        "~ Fila: 40 → 8.000 tarefas",
+        "+ Workers 4 a 6 (autoescala pela fila)"
+      ],
+      "metrics": {
+        "resposta": 85,
+        "fila": 8000,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "warn",
+            "load": 0.9,
+            "badge": "8 mil esperando"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.95
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.95
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.95,
+            "badge": "+3 subindo"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 7,
+            "dur": 1
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 5,
+            "dur": 1
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 7,
+            "dur": 1
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 2
+          },
+          {
+            "link": "p2",
+            "tone": "violet",
+            "n": 2
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 2
+          }
+        ]
+      }
+    },
+    {
+      "short": "Queda",
+      "chapter": "problema",
+      "title": "O worker morreu no meio",
+      "body": [
+        "O worker 2 pegou a tarefa do pedido 9812, começou a gerar os PDFs e a máquina foi reiniciada. Se a fila apagou a mensagem no momento em que a entregou, esses ingressos <b>nunca</b> vão ser emitidos, e ninguém vai saber.",
+        "Máquinas caem, são substituídas e reiniciadas o tempo todo. A fila precisa partir do princípio de que isso vai acontecer."
+      ],
+      "callout": {
+        "kind": "alerta",
+        "text": "Entregar uma tarefa não é o mesmo que terminá-la."
+      },
+      "changes": [
+        "− Worker 2 caiu",
+        "− Tarefa 9812 sumiu"
+      ],
+      "metrics": {
+        "resposta": 80,
+        "fila": 120,
+        "perdidas": 1
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6,
+            "down": true,
+            "badge": "pedido 9812"
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2",
+            "style": "fail"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 3
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 2
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 2
+          }
+        ]
+      }
+    },
+    {
+      "short": "Ack",
+      "chapter": "solucao",
+      "title": "Confirmar só no fim",
+      "body": [
+        "A fila não apaga a mensagem ao entregar: ela fica <b>invisível</b> por um tempo (visibility timeout no SQS, mensagem sem ack no RabbitMQ). O worker só manda o <span class=\"term\">ack</span>, “terminei, pode apagar”, depois de enviar o e-mail.",
+        "Se o ack não chega a tempo, porque o worker caiu, a mensagem reaparece e outro worker a pega. Nenhuma tarefa se perde."
+      ],
+      "callout": {
+        "kind": "insight",
+        "text": "O efeito colateral: se o worker caiu <i>depois</i> de mandar o e-mail e <i>antes</i> do ack, a tarefa roda de novo. Isso é entrega <b>pelo menos uma vez</b> (at-least-once)."
+      },
+      "changes": [
+        "+ Ack depois do trabalho",
+        "~ Mensagem sem ack volta para a fila em 60 s",
+        "~ Pedido 9812 refeito pelo worker 3"
+      ],
+      "metrics": {
+        "resposta": 80,
+        "fila": 120,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6,
+            "down": true
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6,
+            "badge": "refez o 9812",
+            "tone": "ok"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2",
+            "style": "fail"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3",
+            "label": "ack"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 3
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 2
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 2
+          },
+          {
+            "link": "p3",
+            "back": true,
+            "tone": "ok",
+            "n": 1
+          }
+        ]
+      }
+    },
+    {
+      "short": "Idempotência",
+      "chapter": "tecnica",
+      "title": "Aguentar a mesma tarefa duas vezes",
+      "body": [
+        "Com entrega pelo menos uma vez, o comprador pode receber dois e-mails, ou pior, dois ingressos com QR codes diferentes. A saída é tornar o worker <span class=\"term\">idempotente</span>: fazer a tarefa duas vezes deixa o mundo igual a fazer uma.",
+        "<pre><code>se já existe emissao(pedido = 9812):\n    ack e termina           # já foi feito\nemite os ingressos e grava emissao(9812)\nenvia o e-mail\nack</code></pre>",
+        "A chave (o id do pedido) e uma restrição de unicidade no banco garantem que só uma emissão vale, mesmo com dois workers ao mesmo tempo."
+      ],
+      "changes": [
+        "+ Tabela de emissões, com o pedido como chave única",
+        "~ Repetição detectada e ignorada"
+      ],
+      "metrics": {
+        "resposta": 80,
+        "fila": 100,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6
+          },
+          "done": {
+            "kind": "db",
+            "x": 470,
+            "y": 340,
+            "label": "Emissões",
+            "sub": "pedido único",
+            "tone": "accent"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          },
+          "k3": {
+            "from": "w3",
+            "to": "done",
+            "style": "dashed",
+            "label": "já existe?"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 4
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p2",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "k3",
+            "tone": "accent",
+            "n": 1,
+            "dur": 1.6
+          }
+        ]
+      }
+    },
+    {
+      "short": "DLQ",
+      "chapter": "tecnica",
+      "title": "Mensagens venenosas",
+      "body": [
+        "Um pedido tem um nome com caracteres que quebram o gerador de PDF. O worker falha, a mensagem volta, outro worker falha, ela volta… Para sempre, ocupando workers e atrasando os outros.",
+        "Por isso: cada nova tentativa espera mais (1 s, 4 s, 16 s…) e, depois de N falhas, a mensagem vai para uma <span class=\"term\">fila de mensagens mortas</span> (DLQ). Lá ela espera alguém olhar, sem atrapalhar ninguém."
+      ],
+      "callout": {
+        "kind": "dica",
+        "text": "Alerte quando algo chegar na DLQ. Uma DLQ que ninguém olha é só um lugar mais organizado para perder tarefas."
+      },
+      "changes": [
+        "+ Fila de mensagens mortas (DLQ)",
+        "~ Até 5 tentativas, com espera crescente"
+      ],
+      "metrics": {
+        "resposta": 80,
+        "fila": 100,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6,
+            "tone": "warn",
+            "badge": "falhou 5×"
+          },
+          "dlq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 340,
+            "label": "DLQ",
+            "sub": "para alguém olhar",
+            "tone": "danger"
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          },
+          "x": {
+            "from": "w3",
+            "to": "dlq",
+            "label": "desiste",
+            "style": "dashed"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 3
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p2",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "x",
+            "tone": "danger",
+            "n": 1,
+            "dur": 2
+          }
+        ]
+      }
+    },
+    {
+      "short": "Resumo",
+      "chapter": "recap",
+      "title": "Responder agora, trabalhar depois",
+      "body": [
+        "A compra responde em 80 ms em vez de 6 s, o pico vira uma fila que esvazia sozinha, e nenhuma tarefa se perde ou se repete.",
+        "<ul class=\"takeaways\">\n          <li>Responda só com o essencial; o resto vai para uma <b>fila</b>.</li>\n          <li>A fila <b>amortece picos</b>; escale os workers pela idade das mensagens.</li>\n          <li><b>Ack</b> só depois de terminar: nada se perde, mas tarefas podem repetir.</li>\n          <li>Workers <b>idempotentes</b> tornam a repetição inofensiva.</li>\n          <li>Tentativas com espera crescente e <b>DLQ</b> para as que nunca vão dar certo.</li>\n        </ul>"
+      ],
+      "check": {
+        "q": "O worker mandou o e-mail e caiu antes do ack. O que acontece?",
+        "options": [
+          "A tarefa se perde",
+          "A mensagem volta para a fila e outro worker repete a tarefa",
+          "A fila percebe que o e-mail foi enviado e apaga a mensagem"
+        ],
+        "answer": 1,
+        "why": "Sem ack, a fila não sabe que terminou. Ela entrega de novo: por isso o worker precisa ser idempotente."
+      },
+      "callout": {
+        "kind": "proxima",
+        "text": "E quando o serviço que você chama fica lento? Na próxima aula: <b>timeouts, retentativas e disjuntor</b>."
+      },
+      "metrics": {
+        "resposta": 80,
+        "fila": 40,
+        "perdidas": 0
+      },
+      "scene": {
+        "nodes": {
+          "buyers": {
+            "kind": "user",
+            "x": 90,
+            "y": 200,
+            "label": "Compradores",
+            "sub": "pagamento aprovado",
+            "tone": "ok"
+          },
+          "api": {
+            "kind": "server",
+            "x": 280,
+            "y": 200,
+            "label": "API"
+          },
+          "mq": {
+            "kind": "queue",
+            "x": 470,
+            "y": 200,
+            "label": "Fila",
+            "sub": "ingressos a emitir",
+            "tone": "violet"
+          },
+          "w1": {
+            "kind": "worker",
+            "x": 660,
+            "y": 90,
+            "label": "Worker 1",
+            "load": 0.6
+          },
+          "w2": {
+            "kind": "worker",
+            "x": 660,
+            "y": 200,
+            "label": "Worker 2",
+            "load": 0.6
+          },
+          "w3": {
+            "kind": "worker",
+            "x": 660,
+            "y": 310,
+            "label": "Worker 3",
+            "load": 0.6
+          }
+        },
+        "links": {
+          "u": {
+            "from": "buyers",
+            "to": "api"
+          },
+          "e": {
+            "from": "api",
+            "to": "mq",
+            "label": "publica"
+          },
+          "p1": {
+            "from": "mq",
+            "to": "w1"
+          },
+          "p2": {
+            "from": "mq",
+            "to": "w2"
+          },
+          "p3": {
+            "from": "mq",
+            "to": "w3"
+          }
+        },
+        "flows": [
+          {
+            "link": "u",
+            "n": 4
+          },
+          {
+            "link": "u",
+            "back": true,
+            "tone": "ok",
+            "n": 3
+          },
+          {
+            "link": "e",
+            "tone": "violet",
+            "n": 3
+          },
+          {
+            "link": "p1",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p2",
+            "tone": "violet",
+            "n": 1
+          },
+          {
+            "link": "p3",
+            "tone": "violet",
+            "n": 1
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,13 +2,15 @@
 name: criar-aula
 description: Cria uma aula interativa da Sinapse (passos com diagrama animado, como um curso de system design) a partir de um estudo da biblioteca. Use quando pedirem para criar, gerar ou refazer uma aula de um estudo, artigo, vídeo ou livro da Sinapse, ou com /criar-aula <id do estudo> [foco].
 argument-hint: <id do estudo, ex. itm_mwfcjgv79ba58eb9> [foco: capítulo ou parte] [--refazer]
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node tools/estudoteca/scripts/aula-conteudo.mjs:*), Bash(node tools/estudoteca/scripts/check-aulas.mjs:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node scripts/aula-conteudo.mjs:*), Bash(node scripts/check-aulas.mjs:*)
 model: sonnet
 ---
 
 # Criar uma aula da Sinapse
 
-Uma aula é um arquivo JSON em `docs/estudoteca/aulas/<área>/<id>.json`. A aba **Estudar** da Sinapse mostra as aulas
+Uma aula é um arquivo JSON em `<dados>/aulas/<área>/<id>.json`, onde `<dados>` é o repositório de dados da Sinapse
+(`sinapse-dados`, ao lado deste; o caminho certo aparece na saída do passo 1). Rode os comandos na pasta deste
+repositório (o código). A aba **Estudar** da Sinapse mostra as aulas
 agrupadas por área (as trilhas) e, dentro de cada trilha, por tema. Cada aula é uma sequência de passos; em cada passo,
 um texto curto à esquerda e, à direita, um diagrama que se transforma de um passo para o outro, com números que mudam.
 
@@ -18,8 +20,8 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
 
 ## Passo a passo
 
-1. Prepare o texto: `node tools/estudoteca/scripts/aula-conteudo.mjs <id>`. Ele grava o texto limpo em
-   `tools/estudoteca/.cache/aulas/<id>.md` (dados do estudo no topo) e mostra o tamanho e o sumário com números de linha.
+1. Prepare o texto: `node scripts/aula-conteudo.mjs <id>`. Ele grava o texto limpo em
+   `.cache/aulas/<id>.md` (dados do estudo no topo) e mostra o tamanho e o sumário com números de linha.
 2. Antes de ler o texto, veja no topo do .md (só as primeiras ~30 linhas) se já existe aula desse estudo. Existindo,
    sem `--refazer` e sem um foco diferente, pare aqui: diga numa linha qual aula já existe. Com `--refazer`, sobrescreva
    o mesmo arquivo (mesmo id). Não abra outras aulas.
@@ -29,9 +31,11 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
    qual no `summary`. Uma aula cobre uma ideia bem, não o livro todo.
 4. Olhe `exemplo.json`, ao lado deste arquivo: uma aula no formato certo, com só 4 dos passos (a sua terá 7 a 11). Siga o
    mesmo nível de cuidado.
-5. Escreva a aula em `docs/estudoteca/aulas/<área>/<id>.json` (formato abaixo).
-6. Confira: `node tools/estudoteca/scripts/check-aulas.mjs docs/estudoteca/aulas/<área>/<id>.json`. Se apontar erro,
-   corrija com Edit só o trecho apontado, sem reescrever o arquivo; no máximo 3 tentativas.
+5. Escreva a aula em `<dados>/aulas/<área>/<id>.json` (formato abaixo).
+6. Confira: `node scripts/check-aulas.mjs <dados>/aulas/<área>/<id>.json`. Se apontar erro,
+   corrija com Edit só o trecho apontado, sem reescrever o arquivo; no máximo 3 tentativas. Linhas com `⚠` são avisos
+   de desenho (rótulos sobrepostos, em cima de um ponto da linha do tempo ou saindo do palco): resolva também, movendo
+   o item (`at`, `x`, `y`), encurtando o rótulo, passando-o para o `sub` da faixa ou tirando o tique do fim do `span`.
 7. Termine com uma linha: o caminho do arquivo, o título e quantos passos. Não mexa em nenhum outro arquivo.
 
 ## Como é uma boa aula
@@ -111,3 +115,44 @@ cresce com o texto até ~224 de largura).
 - **Fluxo** (pontinhos andando numa ligação): `{ "link", "back": true (sentido contrário), "tone", "n" (1 a 12), "dur" (s) }`.
   Tons: `accent` pedido, `ok` resposta, `warn` lento/desatualizado, `danger` erro, `violet` mensagem/cópia.
   Muitos pontos e `dur` curto = muito tráfego; um ponto com `dur` longo = lento.
+
+### Figuras além dos nós
+
+Quando a ideia do passo é **tempo** (o que acontece em paralelo e em que ordem) ou **número** (distribuição,
+comparação, curva), os nós não mostram: use uma figura. Um passo pode ter só a figura, ou a figura numa parte do palco
+(`box`) e nós no resto. Use em 3 a 5 passos por aula, onde ela ensina mais que caixas e setas. Tons das figuras:
+`accent`, `ok`, `warn`, `danger`, `violet`, `ink`. Elementos com a mesma chave (`id`, ou o rótulo) entre passos
+seguidos deslizam e mudam de tamanho; dê `id` aos itens que continuam de um passo para o outro.
+
+- **Linha do tempo** (`timeline`): faixas horizontais (transações, nós, serviços) e o tempo da esquerda para a direita.
+  Para anomalias de isolamento, timeouts, relógios, leases, 2PC, mensagens duplicadas.
+  ```json
+  "timeline": { "span": [0, 10], "axis": "tempo", "ticks": [{ "at": 5, "label": "5 s" }],
+    "lanes": [{ "id": "t1", "label": "Coordenador 1", "sub": "opcional" }, { "id": "db", "label": "Banco" }],
+    "items": [
+      { "type": "bar", "lane": "t1", "from": 1, "to": 4, "label": "FOR UPDATE … COMMIT", "tone": "accent", "style": "dashed | fail | faint" },
+      { "type": "msg", "from": "t1", "to": "db", "at": 1.4, "end": 1.9, "label": "lê 10", "tone": "violet" },
+      { "type": "dot", "lane": "db", "at": 5, "label": "11", "below": true },
+      { "type": "mark", "at": 6, "label": "COMMIT", "tone": "ok" } ] }
+  ```
+  Até 7 faixas (3 ou 4 é o ideal). Mantenha o mesmo `span` entre passos. `msg` vai entre faixas diferentes; uma
+  mensagem perdida usa `"style": "fail"`. Deixe pelo menos ~1,5 unidade de tempo entre rótulos na mesma altura.
+- **Gráfico** (`chart`): `"type": "bars"` com `bars: [{ "label", "value", "tone", "note" }]` (histograma: `"gap": 0`
+  e `"values": false`), ou `"type": "line"` com `series: [{ "id", "label", "tone", "points": [[x, y], …], "dots": true }]`
+  e `xticks`. Comuns: `title`, `x`, `y` (rótulos dos eixos), `unit` (`"ms"`, `"%"`…), `min`, `max`,
+  `refs: [{ "value", "label", "tone", "below": true, "at": "left" }]` (linha horizontal: meta, limite) e
+  `marks: [{ "at", "label", "tone", "row" }]` (linha vertical: p50, p99; em barras, `at` é o índice da barra, pode ser
+  fracionário; `row` 0, 1, 2 empilha rótulos próximos). Números ilustrativos: diga “(ilustrativo)” no título.
+- **Células** (`cells`): uma fileira de caixinhas, para log, offsets, partições, faixas de chave.
+  ```json
+  "cells": { "log": { "x": 380, "y": 200, "cw": 96, "ch": 46, "index": 41, "label": "Log de mudanças",
+    "items": [{ "t": "nota 7", "sub": "→ A", "tone": "violet" }, { "t": "", "empty": true }],
+    "pointers": [{ "id": "busca", "at": 3, "label": "busca", "tone": "ok", "side": "above" }] } }
+  ```
+  `x`, `y` é o centro da fileira; a largura é `itens × cw + vãos`, e precisa caber nos 760. `index` numera as células
+  (offsets). Um ponteiro que muda de `at` entre passos anda pela fileira. `hot: true` e `dim: true` também valem.
+- **Áreas** (`zones`): retângulos atrás dos nós, para fronteiras (camadas do hexágono, contexto delimitado, agregado,
+  região de rede, sistema no C4). `{ "x", "y", "w", "h", "label", "tone", "style": "dashed", "labelAt": "bottom" }`,
+  com centro e tamanho no palco, inteira dentro dele. Deixe ~25 de folga acima do nó mais alto para o rótulo.
+- **`box`** (em `timeline` e `chart`): `{ "x", "y", "w", "h" }` (centro e tamanho) para ocupar só parte do palco;
+  sem `box`, a figura usa o palco inteiro.

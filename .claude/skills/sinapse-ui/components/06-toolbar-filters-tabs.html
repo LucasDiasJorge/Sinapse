@@ -1,0 +1,56 @@
+<!--
+  BARRA DE FERRAMENTAS, FILTROS, SELEÇÃO EM LOTE E ABAS
+  Regras:
+  • A .toolbar fica presa no topo da tela (sticky) com o mesmo fundo da tela: busca à esquerda (cresce), ordenação, visão, "Filtros".
+  • Filtros ativos viram chips removíveis (.chip-filter) numa linha própria (.active-filters) — a pessoa sempre vê por que a lista está curta.
+    Quando há filtro, ofereça "Limpar filtros".
+  • Filtros avançados ficam num painel recolhível (.filters-panel), aberto/fechado como a pessoa deixou na sessão.
+  • Selecionou itens? A barra de lote (.bulk-bar) aparece ACIMA da lista com a contagem e as ações em massa; "Cancelar" limpa a seleção.
+  • Abas de uma seção (.st-tabs): trilho de pílulas, a atual em relevo. É navegação entre telas irmãs (links), não filtro.
+-->
+<div class="stack" style="gap:20px">
+  <div class="st-tabs-row">
+    <nav class="st-tabs" aria-label="Seções de Estudar">
+      <a href="#/estudar/inicio" class="is-on" aria-current="page">Início</a>
+      <a href="#/estudar/curso">Curso</a>
+      <a href="#/estudar/leitura">Leitura</a>
+    </nav>
+    <input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" />
+  </div>
+
+  <div class="toolbar" style="position:static">
+    <div class="toolbar-row">
+      <input type="search" placeholder="Buscar por título, assunto, autor ou área" aria-label="Buscar estudos" />
+      <select aria-label="Ordenar"><option>Prioridade</option><option>Mais recentes</option><option>Título (A–Z)</option></select>
+      <div class="segmented" role="group" aria-label="Visualização" style="width:150px"><button type="button" class="is-on">Grade</button><button type="button">Lista</button></div>
+      <button class="btn is-on" type="button">Filtros <span class="count-badge">2</span></button>
+    </div>
+    <div class="toolbar-row">
+      <div class="pills" role="group" aria-label="Status">
+        <button class="pill is-on" type="button">Ativos <em>128</em></button>
+        <button class="pill" type="button">A estudar <em>42</em></button>
+        <button class="pill" type="button">Estudados <em>77</em></button>
+      </div>
+    </div>
+    <div class="active-filters">
+      <span class="small muted">Filtrando por:</span>
+      <span class="chip chip-filter">Arquitetura<button type="button" aria-label="Remover filtro Arquitetura">×</button></span>
+      <span class="chip chip-filter">Só importantes<button type="button" aria-label="Remover filtro Só importantes">×</button></span>
+      <button class="btn btn-ghost btn-sm" type="button">Limpar filtros</button>
+    </div>
+    <div class="filters-panel">
+      <select aria-label="Tipo"><option>Todos os tipos</option><option>Artigo</option><option>Vídeo</option><option>Livro</option></select>
+      <select aria-label="Área"><option>Todas as áreas</option><option>Arquitetura</option></select>
+      <input type="text" placeholder="Assunto" aria-label="Assunto" />
+    </div>
+  </div>
+
+  <div class="bulk-bar" role="region" aria-label="Seleção em lote">
+    <b>3 selecionados</b>
+    <span class="spacer"></span>
+    <button class="btn btn-sm" type="button">✓ Marcar como estudados</button>
+    <select aria-label="Mover para a área"><option>Mover para a área…</option><option>Arquitetura</option></select>
+    <button class="btn btn-sm btn-danger" type="button">Descartar</button>
+    <button class="btn btn-sm btn-ghost" type="button">Cancelar</button>
+  </div>
+</div>

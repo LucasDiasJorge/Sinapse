@@ -1,0 +1,64 @@
+<!--
+  SOBREPOSIÇÕES: DIÁLOGO, AVISO (TOAST), MENU, POPOVER E PALETA
+  Em código real, NÃO escreva este markup à mão: use as funções do sinapse.js, que já montam tudo e cuidam de foco/Esc/Enter:
+    toast('Salvo', { type: 'ok' })
+    await confirmDialog('Excluir a aula?', { title: 'Excluir aula', okLabel: 'Excluir', danger: true })
+    await promptDialog({ title: 'Renomear', label: 'Novo nome', value: nome })
+    await openDialog({ title, body: html`…`, actions: [{ label, value, primary, collect(d) }] })
+    openPalette({ commands: [{ label, icon, hint, group, run }] })
+  Regras:
+  • Diálogo é para decidir ou preencher; informação passageira é toast. Toast some sozinho (4,5 s); erro NÃO deve sumir sozinho
+    quando a pessoa precisa agir (passe timeout: 0 e uma action).
+  • Em diálogo destrutivo o botão de confirmar é .btn-danger e leva o verbo ("Excluir"), nunca "OK". O primário fica à direita.
+  • Menu suspenso (<details class="menu">): item sob o mouse fica na cor de destaque, como no macOS. Itens destrutivos em .is-danger.
+  • Vidro (blur) só em coisas flutuantes: menu, toast, popover, paleta, barra de seleção. Nunca em cartões da página.
+-->
+<div class="stack" style="gap:20px">
+  <div class="row row-wrap">
+    <button class="btn" type="button" data-demo="toast-ok">Toast de sucesso</button>
+    <button class="btn" type="button" data-demo="toast-error">Toast de erro com ação</button>
+    <button class="btn" type="button" data-demo="confirm">Confirmar exclusão</button>
+    <button class="btn" type="button" data-demo="prompt">Pedir um texto</button>
+    <button class="btn btn-primary" type="button" data-demo="palette">Paleta (Ctrl+K)</button>
+
+    <details class="menu">
+      <summary class="btn">Mais ações ▾</summary>
+      <div class="menu-list">
+        <a class="menu-item" href="#/estudo/1">📄 Abrir o original</a>
+        <button type="button" class="menu-item">✨ Gerar resumo</button>
+        <div class="menu-sep"></div>
+        <button type="button" class="menu-item is-danger">🗑 Excluir</button>
+      </div>
+    </details>
+  </div>
+
+  <!-- aparência estática do diálogo (para ver o desenho) -->
+  <div class="dialog" style="position:static;display:block;width:min(460px,100%)">
+    <form class="dialog-form" onsubmit="return false">
+      <header class="dialog-head"><h2>Excluir aula</h2><button class="icon-btn" type="button" aria-label="Fechar">×</button></header>
+      <div class="dialog-body"><p class="dialog-text">Excluir a aula “Filas: responder agora, trabalhar depois”? O estudo de origem continua; dá para criar a aula de novo.</p></div>
+      <footer class="dialog-foot"><button class="btn" type="button">Cancelar</button><button class="btn btn-danger" type="button">Excluir</button></footer>
+    </form>
+  </div>
+
+  <!-- aparência estática do toast -->
+  <div class="toast toast-ok" style="max-width:440px"><span class="grow">Backup salvo em Documentos.</span><button class="btn btn-sm" type="button">Abrir pasta</button><button class="icon-btn" type="button" aria-label="Fechar">×</button></div>
+
+  <!-- popover de vidro com opções em grade -->
+  <div class="popover" style="position:static">
+    <div><b>Som de fundo</b><div class="small muted">Para estudar com menos distração</div></div>
+    <div class="option-grid">
+      <button class="option-tile is-on" type="button">🔥<span>Fogueira</span></button>
+      <button class="option-tile" type="button">🌊<span>Mar</span></button>
+      <button class="option-tile" type="button">🌧<span>Chuva</span></button>
+    </div>
+    <label class="row small"><span>Volume</span><input type="range" class="grow" /></label>
+  </div>
+
+  <!-- opções grandes (uma escolha entre perfis) -->
+  <div class="perf-options" role="radiogroup" aria-label="Desempenho">
+    <label class="perf-option"><input type="radio" name="perf" /><span class="perf-option-text"><b>PC forte</b><span class="small muted">Tudo ligado: fundo translúcido e animações.</span></span></label>
+    <label class="perf-option is-on"><input type="radio" name="perf" checked /><span class="perf-option-text"><b>PC mediano</b><span class="small muted">Sem desfoque nas barras fixas.</span></span></label>
+    <label class="perf-option"><input type="radio" name="perf" /><span class="perf-option-text"><b>PC fraco</b><span class="small muted">Sem desfoque e sem animações.</span></span></label>
+  </div>
+</div>

@@ -1,0 +1,989 @@
+<!doctype html>
+<!-- GERADO por scripts/build-showcase.mjs — não edite à mão; mexa em components/*.html e rode o script. -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sinapse UI — componentes</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="stylesheet" href="assets/sinapse.css" />
+    <link rel="stylesheet" href="assets/components.css" />
+    <script src="assets/theme-boot.js"></script>
+    <style>
+      body { overflow-y: auto; }
+      .sc { margin: 0 0 44px; }
+      .sc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+      .sc-head h2 { font-size: 18px; }
+      .sc-notes { margin: 0 0 14px; padding: 0; white-space: pre-wrap; font: 12.5px/1.55 var(--font); color: var(--text-dim); }
+      .sc-demo { padding: 18px; border: 1px dashed var(--border-strong); border-radius: 14px; }
+      .sc-code { margin-top: 8px; }
+      .sc-code pre { margin: 8px 0 0; padding: 12px 14px; max-height: 380px; overflow: auto; border-radius: 10px; background: var(--bg-elev-2); font: 12px/1.5 var(--mono); }
+      .sc-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--border); margin-bottom: 22px; }
+    </style>
+  </head>
+  <body>
+    <div class="page page-wide">
+      <header class="page-head"><div class="grow"><h1>Sinapse UI — componentes</h1><p class="muted">Cada bloco abaixo é um exemplo pronto para copiar (few-shot). A casca completa está em templates/app-shell.html.</p></div></header>
+      <div class="sc-bar">
+        <div class="segmented" id="sc-theme" role="group" aria-label="Tema" style="width:270px"><button type="button" data-v="dark">Escuro</button><button type="button" data-v="light">Claro</button><button type="button" data-v="sepia">Sépia</button></div>
+        <div class="segmented" id="sc-font" role="group" aria-label="Fonte" style="width:520px"><button type="button" data-v="opendyslexic">OpenDyslexic</button><button type="button" data-v="atkinson">Atkinson</button><button type="button" data-v="lexend">Lexend</button><button type="button" data-v="literata">Literata</button><button type="button" data-v="system">Sistema</button></div>
+        <label class="row small">Destaque <input id="sc-accent" type="color" value="#0078d4" /></label>
+        <label class="check" style="margin:0"><input id="sc-mica" type="checkbox" /> Fundo translúcido</label>
+        <nav class="pills" aria-label="Componentes"><a class="pill" href="#01-page-head">page head</a><a class="pill" href="#02-buttons-chips">buttons chips</a><a class="pill" href="#03-forms">forms</a><a class="pill" href="#04-panel-kpi-charts">panel kpi charts</a><a class="pill" href="#05-cards-lists-empty">cards lists empty</a><a class="pill" href="#06-toolbar-filters-tabs">toolbar filters tabs</a><a class="pill" href="#07-overlays-menus">overlays menus</a><a class="pill" href="#08-table">table</a><a class="pill" href="#09-course">course</a></nav>
+      </div>
+      
+    <section class="sc" id="01-page-head">
+      <header class="sc-head"><h2>Página + cabeçalho</h2><code class="faint small">components/01-page-head.html</code></header>
+      <pre class="sc-notes">Quando usar: toda tela dentro de &lt;main class="view"&gt;. .page centraliza e limita a largura (1180 px; .page-wide 1500; .page-narrow 920).
+Regras: um &lt;h1&gt; por tela (24 px); o subtítulo é .muted; as ações do cabeçalho ficam à direita e DESCEM para a linha
+de baixo quando falta espaço (por isso o título é .grow com largura mínima, nunca o contrário).</pre>
+      <div class="sc-demo"><div class="page">
+  <header class="page-head">
+    <div class="grow">
+      <h1>Biblioteca</h1>
+      <p class="muted">142 estudos · 38 ainda não abertos</p>
+    </div>
+    <div class="row row-wrap">
+      <button class="btn" type="button">Organizar</button>
+      <button class="btn btn-primary" type="button">Adicionar estudo</button>
+    </div>
+  </header>
+
+  <!-- Seção dentro da página: título de 14 px, sem enfeite -->
+  <h2 class="section-title">Em andamento</h2>
+  <p class="lead">Um parágrafo de abertura, em 16 px e na cor secundária, quando a tela precisa de contexto.</p>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="page"&gt;
+  &lt;header class="page-head"&gt;
+    &lt;div class="grow"&gt;
+      &lt;h1&gt;Biblioteca&lt;/h1&gt;
+      &lt;p class="muted"&gt;142 estudos · 38 ainda não abertos&lt;/p&gt;
+    &lt;/div&gt;
+    &lt;div class="row row-wrap"&gt;
+      &lt;button class="btn" type="button"&gt;Organizar&lt;/button&gt;
+      &lt;button class="btn btn-primary" type="button"&gt;Adicionar estudo&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;!-- Seção dentro da página: título de 14 px, sem enfeite --&gt;
+  &lt;h2 class="section-title"&gt;Em andamento&lt;/h2&gt;
+  &lt;p class="lead"&gt;Um parágrafo de abertura, em 16 px e na cor secundária, quando a tela precisa de contexto.&lt;/p&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="02-buttons-chips">
+      <header class="sc-head"><h2>Botões, controles, chips e selos</h2><code class="faint small">components/02-buttons-chips.html</code></header>
+      <pre class="sc-notes">Regras:
+• Um único .btn-primary por área visível (a ação principal). O resto é .btn comum; ações de baixa prioridade, .btn-ghost.
+• Destrutivo: .btn-danger só muda a COR DO TEXTO; o vermelho cheio aparece só na confirmação do diálogo.
+• Ícone sozinho: .icon-btn (28×28) com title="" e aria-label. Estado ligado: .is-on (+ .is-star / .is-done / .is-discard para a cor).
+• .segmented = escolher UMA visão (grade/lista). .pills = filtrar o escopo. Não misture os dois no mesmo lugar.
+• Chip = rótulo/etiqueta (categoria, assunto). Selo (.badge) = ESTADO (estudado, em andamento, nota).</pre>
+      <div class="sc-demo"><div class="stack" style="gap:18px">
+  <div class="row row-wrap">
+    <button class="btn btn-primary" type="button">Salvar</button>
+    <button class="btn" type="button">Cancelar</button>
+    <button class="btn btn-ghost" type="button">Ver detalhes</button>
+    <button class="btn btn-danger" type="button">Excluir</button>
+    <button class="btn btn-sm" type="button">Pequeno</button>
+    <button class="btn" type="button" disabled>Desabilitado</button>
+    <button class="btn btn-primary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Com ícone</button>
+  </div>
+
+  <div class="row row-wrap">
+    <button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado">✓</button>
+    <button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante">★</button>
+    <button class="icon-btn" type="button" title="Gerar resumo" aria-label="Gerar resumo">✨</button>
+    <button class="icon-btn is-discard" type="button" title="Descartar" aria-label="Descartar">🗑</button>
+  </div>
+
+  <div class="row row-wrap">
+    <div class="segmented" role="group" aria-label="Visualização" style="max-width:200px">
+      <button type="button" class="is-on">Grade</button>
+      <button type="button">Lista</button>
+    </div>
+    <div class="pills" role="group" aria-label="Status">
+      <button class="pill is-on" type="button">Ativos <em>128</em></button>
+      <button class="pill" type="button">A estudar <em>42</em></button>
+      <button class="pill" type="button">Estudando <em>9</em></button>
+      <button class="pill" type="button">Estudados <em>77</em></button>
+    </div>
+  </div>
+
+  <div class="row row-wrap">
+    <span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span>
+    <span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span>
+    <span class="chip">mensageria</span>
+    <span class="chip">kafka<button type="button" title="Remover" aria-label="Remover kafka">×</button></span>
+    <span class="chip chip-filter">status: estudando<button type="button" title="Remover filtro" aria-label="Remover filtro">×</button></span>
+  </div>
+
+  <div class="row row-wrap">
+    <span class="badge">○ A estudar</span>
+    <span class="badge badge-doing">◐ Estudando</span>
+    <span class="badge badge-done">✓ Estudado</span>
+    <span class="badge badge-danger">Falhou</span>
+    <span class="badge badge-accent">🎯 9</span>
+    <span class="count-badge">3</span>
+  </div>
+
+  <div class="progress" style="max-width:320px" title="62% concluído"><span style="width:62%"></span></div>
+  <div class="row"><span class="spinner" aria-hidden="true"></span><span class="muted small">Carregando…</span></div>
+  <p class="small muted">Atalho: <kbd>Ctrl</kbd> + <kbd>K</kbd></p>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:18px"&gt;
+  &lt;div class="row row-wrap"&gt;
+    &lt;button class="btn btn-primary" type="button"&gt;Salvar&lt;/button&gt;
+    &lt;button class="btn" type="button"&gt;Cancelar&lt;/button&gt;
+    &lt;button class="btn btn-ghost" type="button"&gt;Ver detalhes&lt;/button&gt;
+    &lt;button class="btn btn-danger" type="button"&gt;Excluir&lt;/button&gt;
+    &lt;button class="btn btn-sm" type="button"&gt;Pequeno&lt;/button&gt;
+    &lt;button class="btn" type="button" disabled&gt;Desabilitado&lt;/button&gt;
+    &lt;button class="btn btn-primary" type="button"&gt;&lt;svg class="icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 5v14M5 12h14"/&gt;&lt;/svg&gt; Com ícone&lt;/button&gt;
+  &lt;/div&gt;
+
+  &lt;div class="row row-wrap"&gt;
+    &lt;button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado"&gt;✓&lt;/button&gt;
+    &lt;button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante"&gt;★&lt;/button&gt;
+    &lt;button class="icon-btn" type="button" title="Gerar resumo" aria-label="Gerar resumo"&gt;✨&lt;/button&gt;
+    &lt;button class="icon-btn is-discard" type="button" title="Descartar" aria-label="Descartar"&gt;🗑&lt;/button&gt;
+  &lt;/div&gt;
+
+  &lt;div class="row row-wrap"&gt;
+    &lt;div class="segmented" role="group" aria-label="Visualização" style="max-width:200px"&gt;
+      &lt;button type="button" class="is-on"&gt;Grade&lt;/button&gt;
+      &lt;button type="button"&gt;Lista&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="pills" role="group" aria-label="Status"&gt;
+      &lt;button class="pill is-on" type="button"&gt;Ativos &lt;em&gt;128&lt;/em&gt;&lt;/button&gt;
+      &lt;button class="pill" type="button"&gt;A estudar &lt;em&gt;42&lt;/em&gt;&lt;/button&gt;
+      &lt;button class="pill" type="button"&gt;Estudando &lt;em&gt;9&lt;/em&gt;&lt;/button&gt;
+      &lt;button class="pill" type="button"&gt;Estudados &lt;em&gt;77&lt;/em&gt;&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="row row-wrap"&gt;
+    &lt;span class="chip chip-cat" style="--cat:#bf5af2"&gt;🏛 Arquitetura&lt;/span&gt;
+    &lt;span class="chip chip-cat" style="--cat:#30d158"&gt;🧪 Testes&lt;/span&gt;
+    &lt;span class="chip"&gt;mensageria&lt;/span&gt;
+    &lt;span class="chip"&gt;kafka&lt;button type="button" title="Remover" aria-label="Remover kafka"&gt;×&lt;/button&gt;&lt;/span&gt;
+    &lt;span class="chip chip-filter"&gt;status: estudando&lt;button type="button" title="Remover filtro" aria-label="Remover filtro"&gt;×&lt;/button&gt;&lt;/span&gt;
+  &lt;/div&gt;
+
+  &lt;div class="row row-wrap"&gt;
+    &lt;span class="badge"&gt;○ A estudar&lt;/span&gt;
+    &lt;span class="badge badge-doing"&gt;◐ Estudando&lt;/span&gt;
+    &lt;span class="badge badge-done"&gt;✓ Estudado&lt;/span&gt;
+    &lt;span class="badge badge-danger"&gt;Falhou&lt;/span&gt;
+    &lt;span class="badge badge-accent"&gt;🎯 9&lt;/span&gt;
+    &lt;span class="count-badge"&gt;3&lt;/span&gt;
+  &lt;/div&gt;
+
+  &lt;div class="progress" style="max-width:320px" title="62% concluído"&gt;&lt;span style="width:62%"&gt;&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="row"&gt;&lt;span class="spinner" aria-hidden="true"&gt;&lt;/span&gt;&lt;span class="muted small"&gt;Carregando…&lt;/span&gt;&lt;/div&gt;
+  &lt;p class="small muted"&gt;Atalho: &lt;kbd&gt;Ctrl&lt;/kbd&gt; + &lt;kbd&gt;K&lt;/kbd&gt;&lt;/p&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="03-forms">
+      <header class="sc-head"><h2>Formulários</h2><code class="faint small">components/03-forms.html</code></header>
+      <pre class="sc-notes">Regras:
+• Campo = .field (rótulo em cima, 12,5 px, na cor secundária; texto de ajuda embaixo em .small.faint). Sem asterisco vermelho:
+diga "(opcional)" no rótulo quando for o caso.
+• Campos preenchem com --bg-elev-2, SEM borda no tema escuro (a borda só existe no claro). O foco acende um anel de 3 px da cor de destaque.
+• Vários campos curtos: .field-grid (colunas que quebram sozinhas, mín. 160 px).
+• Caixas de seleção e opções em .check; uma explicação longa vai em .small.muted logo abaixo.
+• Configurações vão dentro de &lt;section class="panel"&gt; com &lt;h2&gt;; uma tela de configurações = uma pilha de painéis.</pre>
+      <div class="sc-demo"><section class="panel">
+  <h2>Aparência</h2>
+  <div class="field-grid">
+    <div class="field">
+      <label for="f-tema">Tema</label>
+      <select id="f-tema"><option>Escuro</option><option>Claro</option><option>Seguir o sistema</option></select>
+    </div>
+    <div class="field">
+      <label for="f-fonte">Fonte</label>
+      <select id="f-fonte"><option>OpenDyslexic (padrão)</option><option>Fonte do sistema</option></select>
+      <p class="small faint">A OpenDyslexic foi desenhada para facilitar a leitura com dislexia.</p>
+    </div>
+    <div class="field">
+      <label for="f-cor">Cor de destaque</label>
+      <div class="row"><input id="f-cor" type="color" value="#0078d4" /><span class="small muted">Segue o Windows por padrão</span></div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="f-obj">Objetivo principal <span class="faint">(opcional)</span></label>
+    <input id="f-obj" type="text" placeholder="Ex.: virar tech lead até o fim do ano" />
+  </div>
+  <div class="field">
+    <label for="f-notas">Anotações</label>
+    <textarea id="f-notas" rows="4" placeholder="O que ficou da leitura?"></textarea>
+  </div>
+  <div class="field">
+    <label>Assuntos</label>
+    <div class="chip-input"><span class="chip">kafka<button type="button" aria-label="Remover kafka">×</button></span><input type="text" placeholder="Adicionar e Enter" /></div>
+  </div>
+
+  <label class="check"><input type="checkbox" checked /> Tocar um som curto ao concluir um foco</label>
+  <label class="check"><input type="checkbox" /> Enviar automaticamente</label>
+  <p class="small muted">Desligado, o texto é colado e você revisa antes de enviar.</p>
+
+  <div class="row row-wrap" style="margin-top:12px">
+    <label class="check"><input type="radio" name="exp" checked /> Completo (.zip)</label>
+    <label class="check"><input type="radio" name="exp" /> Só dados (.json)</label>
+  </div>
+
+  <div class="row" style="margin-top:14px"><button class="btn btn-primary" type="button">Salvar</button><button class="btn btn-ghost" type="button">Restaurar o padrão</button></div>
+</section></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;section class="panel"&gt;
+  &lt;h2&gt;Aparência&lt;/h2&gt;
+  &lt;div class="field-grid"&gt;
+    &lt;div class="field"&gt;
+      &lt;label for="f-tema"&gt;Tema&lt;/label&gt;
+      &lt;select id="f-tema"&gt;&lt;option&gt;Escuro&lt;/option&gt;&lt;option&gt;Claro&lt;/option&gt;&lt;option&gt;Seguir o sistema&lt;/option&gt;&lt;/select&gt;
+    &lt;/div&gt;
+    &lt;div class="field"&gt;
+      &lt;label for="f-fonte"&gt;Fonte&lt;/label&gt;
+      &lt;select id="f-fonte"&gt;&lt;option&gt;OpenDyslexic (padrão)&lt;/option&gt;&lt;option&gt;Fonte do sistema&lt;/option&gt;&lt;/select&gt;
+      &lt;p class="small faint"&gt;A OpenDyslexic foi desenhada para facilitar a leitura com dislexia.&lt;/p&gt;
+    &lt;/div&gt;
+    &lt;div class="field"&gt;
+      &lt;label for="f-cor"&gt;Cor de destaque&lt;/label&gt;
+      &lt;div class="row"&gt;&lt;input id="f-cor" type="color" value="#0078d4" /&gt;&lt;span class="small muted"&gt;Segue o Windows por padrão&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="field"&gt;
+    &lt;label for="f-obj"&gt;Objetivo principal &lt;span class="faint"&gt;(opcional)&lt;/span&gt;&lt;/label&gt;
+    &lt;input id="f-obj" type="text" placeholder="Ex.: virar tech lead até o fim do ano" /&gt;
+  &lt;/div&gt;
+  &lt;div class="field"&gt;
+    &lt;label for="f-notas"&gt;Anotações&lt;/label&gt;
+    &lt;textarea id="f-notas" rows="4" placeholder="O que ficou da leitura?"&gt;&lt;/textarea&gt;
+  &lt;/div&gt;
+  &lt;div class="field"&gt;
+    &lt;label&gt;Assuntos&lt;/label&gt;
+    &lt;div class="chip-input"&gt;&lt;span class="chip"&gt;kafka&lt;button type="button" aria-label="Remover kafka"&gt;×&lt;/button&gt;&lt;/span&gt;&lt;input type="text" placeholder="Adicionar e Enter" /&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;label class="check"&gt;&lt;input type="checkbox" checked /&gt; Tocar um som curto ao concluir um foco&lt;/label&gt;
+  &lt;label class="check"&gt;&lt;input type="checkbox" /&gt; Enviar automaticamente&lt;/label&gt;
+  &lt;p class="small muted"&gt;Desligado, o texto é colado e você revisa antes de enviar.&lt;/p&gt;
+
+  &lt;div class="row row-wrap" style="margin-top:12px"&gt;
+    &lt;label class="check"&gt;&lt;input type="radio" name="exp" checked /&gt; Completo (.zip)&lt;/label&gt;
+    &lt;label class="check"&gt;&lt;input type="radio" name="exp" /&gt; Só dados (.json)&lt;/label&gt;
+  &lt;/div&gt;
+
+  &lt;div class="row" style="margin-top:14px"&gt;&lt;button class="btn btn-primary" type="button"&gt;Salvar&lt;/button&gt;&lt;button class="btn btn-ghost" type="button"&gt;Restaurar o padrão&lt;/button&gt;&lt;/div&gt;
+&lt;/section&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="04-panel-kpi-charts">
+      <header class="sc-head"><h2>Painel, destaque, indicadores (kpi), gráficos e avisos em linha</h2><code class="faint small">components/04-panel-kpi-charts.html</code></header>
+      <pre class="sc-notes">Regras:
+• Coluna estreita (.dash, 920 px) no Painel: uma coisa por vez, de cima para baixo. Primeiro o "continue de onde parou" (.hero),
+depois o resto. Nunca uma parede de cartões iguais.
+• .panel agrupa um assunto; o título é &lt;h2&gt; de 15 px. Painéis irmãos têm 16 px de espaço (margin-bottom do próprio painel).
+• KPI: rótulo (12 px, secundário) → valor (22 px, números tabulares) → nota que fica verde (.is-up) ou laranja (.is-down).
+Laranja, não vermelho: queda de ritmo é aviso, não erro.
+• Gráficos usam SÓ a cor de destaque (barras) e verde/laranja (estado). Nada de arco-íris.
+• .callout é laranja por padrão (atenção); -info usa o destaque, -ok o verde, -danger o vermelho.</pre>
+      <div class="sc-demo"><div class="dash">
+  <a class="hero no-media" href="#/estudo/itm_1" style="text-decoration:none;color:inherit">
+    <div class="hero-body">
+      <span class="hero-kicker">Continue de onde parou</span>
+      <span class="hero-title">Designing Data-Intensive Applications — capítulo 5: Replicação</span>
+      <span class="small muted">🏛 Arquitetura · 48 min restantes</span>
+      <div class="progress"><span style="width:62%"></span></div>
+    </div>
+  </a>
+
+  <div class="wk-kpis">
+    <div class="wk-kpi is-up"><span class="wk-kpi-label">Estudos concluídos</span><span class="wk-kpi-value">12</span><span class="wk-kpi-sub">↑ 4 a mais que a semana passada</span></div>
+    <div class="wk-kpi"><span class="wk-kpi-label">Tempo de foco</span><span class="wk-kpi-value">6 h 20 min</span><span class="wk-kpi-sub">meta: 8 h</span></div>
+    <div class="wk-kpi is-down"><span class="wk-kpi-label">Dias com commit</span><span class="wk-kpi-value">3 / 7</span><span class="wk-kpi-sub">↓ 2 a menos</span></div>
+  </div>
+
+  <div class="wk-cols">
+    <section class="panel">
+      <div class="panel-head"><h2>Foco por dia</h2><span class="small muted">últimos 7 dias</span></div>
+      <div class="wk-chart" role="img" aria-label="Barras do tempo de foco por dia">
+        <div class="wk-day"><div class="wk-bar"><i style="height:45%"></i></div><span class="wk-day-name">seg</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:80%"></i></div><span class="wk-day-name">ter</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:30%"></i></div><span class="wk-day-name">qua</span><span class="wk-commit"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:95%"></i></div><span class="wk-day-name">qui</span><span class="wk-commit is-on"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:60%"></i></div><span class="wk-day-name">sex</span><span class="wk-commit"></span></div>
+        <div class="wk-day"><div class="wk-bar"><i style="height:15%"></i></div><span class="wk-day-name">sáb</span><span class="wk-commit"></span></div>
+        <div class="wk-day is-today"><div class="wk-bar"><i style="height:50%"></i></div><span class="wk-day-name">dom</span><span class="wk-commit"></span></div>
+      </div>
+    </section>
+
+    <section class="panel ghb">
+      <div class="panel-head"><h2>Contribuições</h2><span class="small muted">52 semanas</span></div>
+      <!-- 7 linhas por coluna; data-l = 0 a 4 (o 0 é o trilho vazio). Gere as células por script. -->
+      <div class="ghb-grid" id="ghb-demo" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Conexão com o workspace</h2><span class="badge badge-done">● Conectado</span></div>
+    <dl class="ws-status">
+      <dt>Pasta</dt><dd>C:\Users\Lucas\Documents\Projetos</dd>
+      <dt>Branch</dt><dd>main</dd>
+      <dt>Última sincronização</dt><dd>há 12 minutos</dd>
+    </dl>
+    <div class="state-card" role="status">
+      <div class="row"><span class="state-dot is-ok"></span><b>Ouvindo</b></div>
+      <p class="small muted">Diga a frase de ativação para abrir uma anotação por voz.</p>
+      <div class="meter" title="Volume do microfone"><span class="is-ok" style="width:38%"></span></div>
+    </div>
+  </section>
+
+  <div class="callout"><b>Atenção.</b> 7 estudos estão há mais de 30 dias sem abrir.</div>
+  <div class="callout callout-info">Dica: use <kbd>Ctrl</kbd> + <kbd>K</kbd> para buscar qualquer tela.</div>
+  <div class="callout callout-ok">Backup salvo com sucesso.</div>
+  <div class="callout callout-danger">Não deu para sincronizar: o Git recusou o push.</div>
+</div>
+<script>
+  // só para o exemplo: preenche a grade de contribuições com valores pseudoaleatórios estáveis
+  (function () {
+    var grid = document.getElementById('ghb-demo');
+    if (!grid || grid.children.length) return;
+    var seed = 7;
+    for (var i = 0; i < 52 * 7; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      var r = seed / 233280;
+      var cell = document.createElement('i');
+      cell.className = 'ghb-cell';
+      cell.dataset.l = String(r < 0.45 ? 0 : r < 0.7 ? 1 : r < 0.86 ? 2 : r < 0.95 ? 3 : 4);
+      grid.appendChild(cell);
+    }
+  })();
+</script></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="dash"&gt;
+  &lt;a class="hero no-media" href="#/estudo/itm_1" style="text-decoration:none;color:inherit"&gt;
+    &lt;div class="hero-body"&gt;
+      &lt;span class="hero-kicker"&gt;Continue de onde parou&lt;/span&gt;
+      &lt;span class="hero-title"&gt;Designing Data-Intensive Applications — capítulo 5: Replicação&lt;/span&gt;
+      &lt;span class="small muted"&gt;🏛 Arquitetura · 48 min restantes&lt;/span&gt;
+      &lt;div class="progress"&gt;&lt;span style="width:62%"&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/a&gt;
+
+  &lt;div class="wk-kpis"&gt;
+    &lt;div class="wk-kpi is-up"&gt;&lt;span class="wk-kpi-label"&gt;Estudos concluídos&lt;/span&gt;&lt;span class="wk-kpi-value"&gt;12&lt;/span&gt;&lt;span class="wk-kpi-sub"&gt;↑ 4 a mais que a semana passada&lt;/span&gt;&lt;/div&gt;
+    &lt;div class="wk-kpi"&gt;&lt;span class="wk-kpi-label"&gt;Tempo de foco&lt;/span&gt;&lt;span class="wk-kpi-value"&gt;6 h 20 min&lt;/span&gt;&lt;span class="wk-kpi-sub"&gt;meta: 8 h&lt;/span&gt;&lt;/div&gt;
+    &lt;div class="wk-kpi is-down"&gt;&lt;span class="wk-kpi-label"&gt;Dias com commit&lt;/span&gt;&lt;span class="wk-kpi-value"&gt;3 / 7&lt;/span&gt;&lt;span class="wk-kpi-sub"&gt;↓ 2 a menos&lt;/span&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="wk-cols"&gt;
+    &lt;section class="panel"&gt;
+      &lt;div class="panel-head"&gt;&lt;h2&gt;Foco por dia&lt;/h2&gt;&lt;span class="small muted"&gt;últimos 7 dias&lt;/span&gt;&lt;/div&gt;
+      &lt;div class="wk-chart" role="img" aria-label="Barras do tempo de foco por dia"&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:45%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;seg&lt;/span&gt;&lt;span class="wk-commit is-on"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:80%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;ter&lt;/span&gt;&lt;span class="wk-commit is-on"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:30%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;qua&lt;/span&gt;&lt;span class="wk-commit"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:95%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;qui&lt;/span&gt;&lt;span class="wk-commit is-on"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:60%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;sex&lt;/span&gt;&lt;span class="wk-commit"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:15%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;sáb&lt;/span&gt;&lt;span class="wk-commit"&gt;&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="wk-day is-today"&gt;&lt;div class="wk-bar"&gt;&lt;i style="height:50%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class="wk-day-name"&gt;dom&lt;/span&gt;&lt;span class="wk-commit"&gt;&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class="panel ghb"&gt;
+      &lt;div class="panel-head"&gt;&lt;h2&gt;Contribuições&lt;/h2&gt;&lt;span class="small muted"&gt;52 semanas&lt;/span&gt;&lt;/div&gt;
+      &lt;!-- 7 linhas por coluna; data-l = 0 a 4 (o 0 é o trilho vazio). Gere as células por script. --&gt;
+      &lt;div class="ghb-grid" id="ghb-demo" aria-hidden="true"&gt;&lt;/div&gt;
+    &lt;/section&gt;
+  &lt;/div&gt;
+
+  &lt;section class="panel"&gt;
+    &lt;div class="panel-head"&gt;&lt;h2&gt;Conexão com o workspace&lt;/h2&gt;&lt;span class="badge badge-done"&gt;● Conectado&lt;/span&gt;&lt;/div&gt;
+    &lt;dl class="ws-status"&gt;
+      &lt;dt&gt;Pasta&lt;/dt&gt;&lt;dd&gt;C:\Users\Lucas\Documents\Projetos&lt;/dd&gt;
+      &lt;dt&gt;Branch&lt;/dt&gt;&lt;dd&gt;main&lt;/dd&gt;
+      &lt;dt&gt;Última sincronização&lt;/dt&gt;&lt;dd&gt;há 12 minutos&lt;/dd&gt;
+    &lt;/dl&gt;
+    &lt;div class="state-card" role="status"&gt;
+      &lt;div class="row"&gt;&lt;span class="state-dot is-ok"&gt;&lt;/span&gt;&lt;b&gt;Ouvindo&lt;/b&gt;&lt;/div&gt;
+      &lt;p class="small muted"&gt;Diga a frase de ativação para abrir uma anotação por voz.&lt;/p&gt;
+      &lt;div class="meter" title="Volume do microfone"&gt;&lt;span class="is-ok" style="width:38%"&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;div class="callout"&gt;&lt;b&gt;Atenção.&lt;/b&gt; 7 estudos estão há mais de 30 dias sem abrir.&lt;/div&gt;
+  &lt;div class="callout callout-info"&gt;Dica: use &lt;kbd&gt;Ctrl&lt;/kbd&gt; + &lt;kbd&gt;K&lt;/kbd&gt; para buscar qualquer tela.&lt;/div&gt;
+  &lt;div class="callout callout-ok"&gt;Backup salvo com sucesso.&lt;/div&gt;
+  &lt;div class="callout callout-danger"&gt;Não deu para sincronizar: o Git recusou o push.&lt;/div&gt;
+&lt;/div&gt;
+&lt;script&gt;
+  // só para o exemplo: preenche a grade de contribuições com valores pseudoaleatórios estáveis
+  (function () {
+    var grid = document.getElementById('ghb-demo');
+    if (!grid || grid.children.length) return;
+    var seed = 7;
+    for (var i = 0; i &lt; 52 * 7; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      var r = seed / 233280;
+      var cell = document.createElement('i');
+      cell.className = 'ghb-cell';
+      cell.dataset.l = String(r &lt; 0.45 ? 0 : r &lt; 0.7 ? 1 : r &lt; 0.86 ? 2 : r &lt; 0.95 ? 3 : 4);
+      grid.appendChild(cell);
+    }
+  })();
+&lt;/script&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="05-cards-lists-empty">
+      <header class="sc-head"><h2>Cartões, linhas e estado vazio</h2><code class="faint small">components/05-cards-lists-empty.html</code></header>
+      <pre class="sc-notes">Regras:
+• Grade de cartões: .cards (colunas de 290 px+, 14 px de espaço). O cartão inteiro é navegável pelo título (a.card-title);
+as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse OU focar por teclado (e sempre visíveis em toque).
+• Ordem dentro do cartão: mídia → chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
+• Para listas densas use .mini (linha compacta com ícone do tipo) ou .st-row (linha de leitura). Alterne grade/lista com .cards-list.
+• Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": miniatura dessaturada. "Descartado": 60% de opacidade.
+• Estado VAZIO: ícone grande (40 px), título curto, UMA frase de explicação e a ação que resolve. Nunca só "Nenhum resultado".</pre>
+      <div class="sc-demo"><div class="stack" style="gap:24px">
+  <div class="cards">
+    <article class="card">
+      <a class="card-media" href="#/estudo/1" tabindex="-1"><span class="card-thumb">📄</span></a>
+      <div class="card-body">
+        <div class="card-top"><span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span><span class="badge badge-doing">◐ Estudando</span></div>
+        <a class="card-title" href="#/estudo/1"><span class="star">★</span> Designing Data-Intensive Applications</a>
+        <div class="card-meta">Martin Kleppmann · 8 h · salvo há 3 dias</div>
+        <div class="chips"><span class="chip">replicação</span><span class="chip">consistência</span></div>
+        <div class="progress"><span style="width:62%"></span></div>
+      </div>
+      <div class="card-actions">
+        <button class="icon-btn is-done" type="button" title="Marcar como estudado" aria-label="Marcar como estudado">✓</button>
+        <button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante">★</button>
+        <button class="icon-btn" type="button" title="Resumo com IA" aria-label="Resumo com IA">✨</button>
+      </div>
+    </article>
+
+    <article class="card is-selected is-done">
+      <a class="card-media" href="#/estudo/2" tabindex="-1"><span class="card-thumb">🎥</span></a>
+      <div class="card-body">
+        <div class="card-top"><span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span><span class="badge badge-done">✓ Estudado</span></div>
+        <a class="card-title" href="#/estudo/2">TDD na prática: teste e design no mundo real</a>
+        <div class="card-meta">Maurício Aniche · 42 min · salvo há 2 semanas</div>
+      </div>
+      <div class="card-actions"><button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado">✓</button></div>
+    </article>
+  </div>
+
+  <div class="panel today" style="padding:12px 10px 8px">
+    <div class="panel-head" style="padding:0 6px"><h2>Para hoje</h2><a class="small" href="#/biblioteca">Ver tudo</a></div>
+    <div class="mini-list">
+      <div class="mini">
+        <span class="mini-type" title="Artigo">📄</span>
+        <div class="grow"><a class="mini-title" href="#/estudo/3">Event sourcing sem dor de cabeça</a><div class="mini-meta">🏛 Arquitetura · 12 min · <strong>revisar hoje</strong></div></div>
+        <div class="mini-actions"><button class="icon-btn" type="button" aria-label="Marcar como estudado">✓</button></div>
+      </div>
+      <div class="mini">
+        <span class="mini-type" title="Vídeo">🎥</span>
+        <div class="grow"><a class="mini-title" href="#/estudo/4">Kafka em 10 minutos</a><div class="mini-meta">⚙️ Backend · 10 min</div></div>
+        <div class="mini-actions"><button class="icon-btn" type="button" aria-label="Marcar como estudado">✓</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="st-groups">
+    <div>
+      <h2>Continuar lendo</h2>
+      <div class="st-list">
+        <a class="st-row" href="#/ler/1"><span class="st-row-icon">📘</span><span class="st-row-text"><span class="st-row-title">Arquitetura Limpa</span><span class="st-row-meta">Robert C. Martin · capítulo 20</span></span><span class="st-row-go">Abrir →</span></a>
+        <a class="st-row" href="#/ler/2"><span class="st-row-icon">📘</span><span class="st-row-text"><span class="st-row-title">Refatoração</span><span class="st-row-meta">Martin Fowler · capítulo 6</span></span><span class="st-row-go">Abrir →</span></a>
+      </div>
+    </div>
+  </div>
+
+  <div class="empty">
+    <div class="empty-icon">📭</div>
+    <h3>Nenhum estudo por aqui ainda</h3>
+    <p class="muted">Cole um link, solte um PDF ou digite um tópico para pesquisar. Eu organizo o resto.</p>
+    <div class="row row-wrap center"><button class="btn btn-primary" type="button">Adicionar o primeiro estudo</button></div>
+  </div>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:24px"&gt;
+  &lt;div class="cards"&gt;
+    &lt;article class="card"&gt;
+      &lt;a class="card-media" href="#/estudo/1" tabindex="-1"&gt;&lt;span class="card-thumb"&gt;📄&lt;/span&gt;&lt;/a&gt;
+      &lt;div class="card-body"&gt;
+        &lt;div class="card-top"&gt;&lt;span class="chip chip-cat" style="--cat:#bf5af2"&gt;🏛 Arquitetura&lt;/span&gt;&lt;span class="badge badge-doing"&gt;◐ Estudando&lt;/span&gt;&lt;/div&gt;
+        &lt;a class="card-title" href="#/estudo/1"&gt;&lt;span class="star"&gt;★&lt;/span&gt; Designing Data-Intensive Applications&lt;/a&gt;
+        &lt;div class="card-meta"&gt;Martin Kleppmann · 8 h · salvo há 3 dias&lt;/div&gt;
+        &lt;div class="chips"&gt;&lt;span class="chip"&gt;replicação&lt;/span&gt;&lt;span class="chip"&gt;consistência&lt;/span&gt;&lt;/div&gt;
+        &lt;div class="progress"&gt;&lt;span style="width:62%"&gt;&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div class="card-actions"&gt;
+        &lt;button class="icon-btn is-done" type="button" title="Marcar como estudado" aria-label="Marcar como estudado"&gt;✓&lt;/button&gt;
+        &lt;button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante"&gt;★&lt;/button&gt;
+        &lt;button class="icon-btn" type="button" title="Resumo com IA" aria-label="Resumo com IA"&gt;✨&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/article&gt;
+
+    &lt;article class="card is-selected is-done"&gt;
+      &lt;a class="card-media" href="#/estudo/2" tabindex="-1"&gt;&lt;span class="card-thumb"&gt;🎥&lt;/span&gt;&lt;/a&gt;
+      &lt;div class="card-body"&gt;
+        &lt;div class="card-top"&gt;&lt;span class="chip chip-cat" style="--cat:#30d158"&gt;🧪 Testes&lt;/span&gt;&lt;span class="badge badge-done"&gt;✓ Estudado&lt;/span&gt;&lt;/div&gt;
+        &lt;a class="card-title" href="#/estudo/2"&gt;TDD na prática: teste e design no mundo real&lt;/a&gt;
+        &lt;div class="card-meta"&gt;Maurício Aniche · 42 min · salvo há 2 semanas&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div class="card-actions"&gt;&lt;button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado"&gt;✓&lt;/button&gt;&lt;/div&gt;
+    &lt;/article&gt;
+  &lt;/div&gt;
+
+  &lt;div class="panel today" style="padding:12px 10px 8px"&gt;
+    &lt;div class="panel-head" style="padding:0 6px"&gt;&lt;h2&gt;Para hoje&lt;/h2&gt;&lt;a class="small" href="#/biblioteca"&gt;Ver tudo&lt;/a&gt;&lt;/div&gt;
+    &lt;div class="mini-list"&gt;
+      &lt;div class="mini"&gt;
+        &lt;span class="mini-type" title="Artigo"&gt;📄&lt;/span&gt;
+        &lt;div class="grow"&gt;&lt;a class="mini-title" href="#/estudo/3"&gt;Event sourcing sem dor de cabeça&lt;/a&gt;&lt;div class="mini-meta"&gt;🏛 Arquitetura · 12 min · &lt;strong&gt;revisar hoje&lt;/strong&gt;&lt;/div&gt;&lt;/div&gt;
+        &lt;div class="mini-actions"&gt;&lt;button class="icon-btn" type="button" aria-label="Marcar como estudado"&gt;✓&lt;/button&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div class="mini"&gt;
+        &lt;span class="mini-type" title="Vídeo"&gt;🎥&lt;/span&gt;
+        &lt;div class="grow"&gt;&lt;a class="mini-title" href="#/estudo/4"&gt;Kafka em 10 minutos&lt;/a&gt;&lt;div class="mini-meta"&gt;⚙️ Backend · 10 min&lt;/div&gt;&lt;/div&gt;
+        &lt;div class="mini-actions"&gt;&lt;button class="icon-btn" type="button" aria-label="Marcar como estudado"&gt;✓&lt;/button&gt;&lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="st-groups"&gt;
+    &lt;div&gt;
+      &lt;h2&gt;Continuar lendo&lt;/h2&gt;
+      &lt;div class="st-list"&gt;
+        &lt;a class="st-row" href="#/ler/1"&gt;&lt;span class="st-row-icon"&gt;📘&lt;/span&gt;&lt;span class="st-row-text"&gt;&lt;span class="st-row-title"&gt;Arquitetura Limpa&lt;/span&gt;&lt;span class="st-row-meta"&gt;Robert C. Martin · capítulo 20&lt;/span&gt;&lt;/span&gt;&lt;span class="st-row-go"&gt;Abrir →&lt;/span&gt;&lt;/a&gt;
+        &lt;a class="st-row" href="#/ler/2"&gt;&lt;span class="st-row-icon"&gt;📘&lt;/span&gt;&lt;span class="st-row-text"&gt;&lt;span class="st-row-title"&gt;Refatoração&lt;/span&gt;&lt;span class="st-row-meta"&gt;Martin Fowler · capítulo 6&lt;/span&gt;&lt;/span&gt;&lt;span class="st-row-go"&gt;Abrir →&lt;/span&gt;&lt;/a&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="empty"&gt;
+    &lt;div class="empty-icon"&gt;📭&lt;/div&gt;
+    &lt;h3&gt;Nenhum estudo por aqui ainda&lt;/h3&gt;
+    &lt;p class="muted"&gt;Cole um link, solte um PDF ou digite um tópico para pesquisar. Eu organizo o resto.&lt;/p&gt;
+    &lt;div class="row row-wrap center"&gt;&lt;button class="btn btn-primary" type="button"&gt;Adicionar o primeiro estudo&lt;/button&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="06-toolbar-filters-tabs">
+      <header class="sc-head"><h2>Barra de ferramentas, filtros, seleção em lote e abas</h2><code class="faint small">components/06-toolbar-filters-tabs.html</code></header>
+      <pre class="sc-notes">Regras:
+• A .toolbar fica presa no topo da tela (sticky) com o mesmo fundo da tela: busca à esquerda (cresce), ordenação, visão, "Filtros".
+• Filtros ativos viram chips removíveis (.chip-filter) numa linha própria (.active-filters) — a pessoa sempre vê por que a lista está curta.
+Quando há filtro, ofereça "Limpar filtros".
+• Filtros avançados ficam num painel recolhível (.filters-panel), aberto/fechado como a pessoa deixou na sessão.
+• Selecionou itens? A barra de lote (.bulk-bar) aparece ACIMA da lista com a contagem e as ações em massa; "Cancelar" limpa a seleção.
+• Abas de uma seção (.st-tabs): trilho de pílulas, a atual em relevo. É navegação entre telas irmãs (links), não filtro.</pre>
+      <div class="sc-demo"><div class="stack" style="gap:20px">
+  <div class="st-tabs-row">
+    <nav class="st-tabs" aria-label="Seções de Estudar">
+      <a href="#/estudar/inicio" class="is-on" aria-current="page">Início</a>
+      <a href="#/estudar/curso">Curso</a>
+      <a href="#/estudar/leitura">Leitura</a>
+    </nav>
+    <input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" />
+  </div>
+
+  <div class="toolbar" style="position:static">
+    <div class="toolbar-row">
+      <input type="search" placeholder="Buscar por título, assunto, autor ou área" aria-label="Buscar estudos" />
+      <select aria-label="Ordenar"><option>Prioridade</option><option>Mais recentes</option><option>Título (A–Z)</option></select>
+      <div class="segmented" role="group" aria-label="Visualização" style="width:150px"><button type="button" class="is-on">Grade</button><button type="button">Lista</button></div>
+      <button class="btn is-on" type="button">Filtros <span class="count-badge">2</span></button>
+    </div>
+    <div class="toolbar-row">
+      <div class="pills" role="group" aria-label="Status">
+        <button class="pill is-on" type="button">Ativos <em>128</em></button>
+        <button class="pill" type="button">A estudar <em>42</em></button>
+        <button class="pill" type="button">Estudados <em>77</em></button>
+      </div>
+    </div>
+    <div class="active-filters">
+      <span class="small muted">Filtrando por:</span>
+      <span class="chip chip-filter">Arquitetura<button type="button" aria-label="Remover filtro Arquitetura">×</button></span>
+      <span class="chip chip-filter">Só importantes<button type="button" aria-label="Remover filtro Só importantes">×</button></span>
+      <button class="btn btn-ghost btn-sm" type="button">Limpar filtros</button>
+    </div>
+    <div class="filters-panel">
+      <select aria-label="Tipo"><option>Todos os tipos</option><option>Artigo</option><option>Vídeo</option><option>Livro</option></select>
+      <select aria-label="Área"><option>Todas as áreas</option><option>Arquitetura</option></select>
+      <input type="text" placeholder="Assunto" aria-label="Assunto" />
+    </div>
+  </div>
+
+  <div class="bulk-bar" role="region" aria-label="Seleção em lote">
+    <b>3 selecionados</b>
+    <span class="spacer"></span>
+    <button class="btn btn-sm" type="button">✓ Marcar como estudados</button>
+    <select aria-label="Mover para a área"><option>Mover para a área…</option><option>Arquitetura</option></select>
+    <button class="btn btn-sm btn-danger" type="button">Descartar</button>
+    <button class="btn btn-sm btn-ghost" type="button">Cancelar</button>
+  </div>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:20px"&gt;
+  &lt;div class="st-tabs-row"&gt;
+    &lt;nav class="st-tabs" aria-label="Seções de Estudar"&gt;
+      &lt;a href="#/estudar/inicio" class="is-on" aria-current="page"&gt;Início&lt;/a&gt;
+      &lt;a href="#/estudar/curso"&gt;Curso&lt;/a&gt;
+      &lt;a href="#/estudar/leitura"&gt;Leitura&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" /&gt;
+  &lt;/div&gt;
+
+  &lt;div class="toolbar" style="position:static"&gt;
+    &lt;div class="toolbar-row"&gt;
+      &lt;input type="search" placeholder="Buscar por título, assunto, autor ou área" aria-label="Buscar estudos" /&gt;
+      &lt;select aria-label="Ordenar"&gt;&lt;option&gt;Prioridade&lt;/option&gt;&lt;option&gt;Mais recentes&lt;/option&gt;&lt;option&gt;Título (A–Z)&lt;/option&gt;&lt;/select&gt;
+      &lt;div class="segmented" role="group" aria-label="Visualização" style="width:150px"&gt;&lt;button type="button" class="is-on"&gt;Grade&lt;/button&gt;&lt;button type="button"&gt;Lista&lt;/button&gt;&lt;/div&gt;
+      &lt;button class="btn is-on" type="button"&gt;Filtros &lt;span class="count-badge"&gt;2&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="toolbar-row"&gt;
+      &lt;div class="pills" role="group" aria-label="Status"&gt;
+        &lt;button class="pill is-on" type="button"&gt;Ativos &lt;em&gt;128&lt;/em&gt;&lt;/button&gt;
+        &lt;button class="pill" type="button"&gt;A estudar &lt;em&gt;42&lt;/em&gt;&lt;/button&gt;
+        &lt;button class="pill" type="button"&gt;Estudados &lt;em&gt;77&lt;/em&gt;&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class="active-filters"&gt;
+      &lt;span class="small muted"&gt;Filtrando por:&lt;/span&gt;
+      &lt;span class="chip chip-filter"&gt;Arquitetura&lt;button type="button" aria-label="Remover filtro Arquitetura"&gt;×&lt;/button&gt;&lt;/span&gt;
+      &lt;span class="chip chip-filter"&gt;Só importantes&lt;button type="button" aria-label="Remover filtro Só importantes"&gt;×&lt;/button&gt;&lt;/span&gt;
+      &lt;button class="btn btn-ghost btn-sm" type="button"&gt;Limpar filtros&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="filters-panel"&gt;
+      &lt;select aria-label="Tipo"&gt;&lt;option&gt;Todos os tipos&lt;/option&gt;&lt;option&gt;Artigo&lt;/option&gt;&lt;option&gt;Vídeo&lt;/option&gt;&lt;option&gt;Livro&lt;/option&gt;&lt;/select&gt;
+      &lt;select aria-label="Área"&gt;&lt;option&gt;Todas as áreas&lt;/option&gt;&lt;option&gt;Arquitetura&lt;/option&gt;&lt;/select&gt;
+      &lt;input type="text" placeholder="Assunto" aria-label="Assunto" /&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class="bulk-bar" role="region" aria-label="Seleção em lote"&gt;
+    &lt;b&gt;3 selecionados&lt;/b&gt;
+    &lt;span class="spacer"&gt;&lt;/span&gt;
+    &lt;button class="btn btn-sm" type="button"&gt;✓ Marcar como estudados&lt;/button&gt;
+    &lt;select aria-label="Mover para a área"&gt;&lt;option&gt;Mover para a área…&lt;/option&gt;&lt;option&gt;Arquitetura&lt;/option&gt;&lt;/select&gt;
+    &lt;button class="btn btn-sm btn-danger" type="button"&gt;Descartar&lt;/button&gt;
+    &lt;button class="btn btn-sm btn-ghost" type="button"&gt;Cancelar&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="07-overlays-menus">
+      <header class="sc-head"><h2>Sobreposições: diálogo, aviso (toast), menu, popover e paleta</h2><code class="faint small">components/07-overlays-menus.html</code></header>
+      <pre class="sc-notes">Em código real, NÃO escreva este markup à mão: use as funções do sinapse.js, que já montam tudo e cuidam de foco/Esc/Enter:
+toast('Salvo', { type: 'ok' })
+await confirmDialog('Excluir a aula?', { title: 'Excluir aula', okLabel: 'Excluir', danger: true })
+await promptDialog({ title: 'Renomear', label: 'Novo nome', value: nome })
+await openDialog({ title, body: html`…`, actions: [{ label, value, primary, collect(d) }] })
+openPalette({ commands: [{ label, icon, hint, group, run }] })
+Regras:
+• Diálogo é para decidir ou preencher; informação passageira é toast. Toast some sozinho (4,5 s); erro NÃO deve sumir sozinho
+quando a pessoa precisa agir (passe timeout: 0 e uma action).
+• Em diálogo destrutivo o botão de confirmar é .btn-danger e leva o verbo ("Excluir"), nunca "OK". O primário fica à direita.
+• Menu suspenso (&lt;details class="menu"&gt;): item sob o mouse fica na cor de destaque, como no macOS. Itens destrutivos em .is-danger.
+• Vidro (blur) só em coisas flutuantes: menu, toast, popover, paleta, barra de seleção. Nunca em cartões da página.</pre>
+      <div class="sc-demo"><div class="stack" style="gap:20px">
+  <div class="row row-wrap">
+    <button class="btn" type="button" data-demo="toast-ok">Toast de sucesso</button>
+    <button class="btn" type="button" data-demo="toast-error">Toast de erro com ação</button>
+    <button class="btn" type="button" data-demo="confirm">Confirmar exclusão</button>
+    <button class="btn" type="button" data-demo="prompt">Pedir um texto</button>
+    <button class="btn btn-primary" type="button" data-demo="palette">Paleta (Ctrl+K)</button>
+
+    <details class="menu">
+      <summary class="btn">Mais ações ▾</summary>
+      <div class="menu-list">
+        <a class="menu-item" href="#/estudo/1">📄 Abrir o original</a>
+        <button type="button" class="menu-item">✨ Gerar resumo</button>
+        <div class="menu-sep"></div>
+        <button type="button" class="menu-item is-danger">🗑 Excluir</button>
+      </div>
+    </details>
+  </div>
+
+  <!-- aparência estática do diálogo (para ver o desenho) -->
+  <div class="dialog" style="position:static;display:block;width:min(460px,100%)">
+    <form class="dialog-form" onsubmit="return false">
+      <header class="dialog-head"><h2>Excluir aula</h2><button class="icon-btn" type="button" aria-label="Fechar">×</button></header>
+      <div class="dialog-body"><p class="dialog-text">Excluir a aula “Filas: responder agora, trabalhar depois”? O estudo de origem continua; dá para criar a aula de novo.</p></div>
+      <footer class="dialog-foot"><button class="btn" type="button">Cancelar</button><button class="btn btn-danger" type="button">Excluir</button></footer>
+    </form>
+  </div>
+
+  <!-- aparência estática do toast -->
+  <div class="toast toast-ok" style="max-width:440px"><span class="grow">Backup salvo em Documentos.</span><button class="btn btn-sm" type="button">Abrir pasta</button><button class="icon-btn" type="button" aria-label="Fechar">×</button></div>
+
+  <!-- popover de vidro com opções em grade -->
+  <div class="popover" style="position:static">
+    <div><b>Som de fundo</b><div class="small muted">Para estudar com menos distração</div></div>
+    <div class="option-grid">
+      <button class="option-tile is-on" type="button">🔥<span>Fogueira</span></button>
+      <button class="option-tile" type="button">🌊<span>Mar</span></button>
+      <button class="option-tile" type="button">🌧<span>Chuva</span></button>
+    </div>
+    <label class="row small"><span>Volume</span><input type="range" class="grow" /></label>
+  </div>
+
+  <!-- opções grandes (uma escolha entre perfis) -->
+  <div class="perf-options" role="radiogroup" aria-label="Desempenho">
+    <label class="perf-option"><input type="radio" name="perf" /><span class="perf-option-text"><b>PC forte</b><span class="small muted">Tudo ligado: fundo translúcido e animações.</span></span></label>
+    <label class="perf-option is-on"><input type="radio" name="perf" checked /><span class="perf-option-text"><b>PC mediano</b><span class="small muted">Sem desfoque nas barras fixas.</span></span></label>
+    <label class="perf-option"><input type="radio" name="perf" /><span class="perf-option-text"><b>PC fraco</b><span class="small muted">Sem desfoque e sem animações.</span></span></label>
+  </div>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:20px"&gt;
+  &lt;div class="row row-wrap"&gt;
+    &lt;button class="btn" type="button" data-demo="toast-ok"&gt;Toast de sucesso&lt;/button&gt;
+    &lt;button class="btn" type="button" data-demo="toast-error"&gt;Toast de erro com ação&lt;/button&gt;
+    &lt;button class="btn" type="button" data-demo="confirm"&gt;Confirmar exclusão&lt;/button&gt;
+    &lt;button class="btn" type="button" data-demo="prompt"&gt;Pedir um texto&lt;/button&gt;
+    &lt;button class="btn btn-primary" type="button" data-demo="palette"&gt;Paleta (Ctrl+K)&lt;/button&gt;
+
+    &lt;details class="menu"&gt;
+      &lt;summary class="btn"&gt;Mais ações ▾&lt;/summary&gt;
+      &lt;div class="menu-list"&gt;
+        &lt;a class="menu-item" href="#/estudo/1"&gt;📄 Abrir o original&lt;/a&gt;
+        &lt;button type="button" class="menu-item"&gt;✨ Gerar resumo&lt;/button&gt;
+        &lt;div class="menu-sep"&gt;&lt;/div&gt;
+        &lt;button type="button" class="menu-item is-danger"&gt;🗑 Excluir&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/details&gt;
+  &lt;/div&gt;
+
+  &lt;!-- aparência estática do diálogo (para ver o desenho) --&gt;
+  &lt;div class="dialog" style="position:static;display:block;width:min(460px,100%)"&gt;
+    &lt;form class="dialog-form" onsubmit="return false"&gt;
+      &lt;header class="dialog-head"&gt;&lt;h2&gt;Excluir aula&lt;/h2&gt;&lt;button class="icon-btn" type="button" aria-label="Fechar"&gt;×&lt;/button&gt;&lt;/header&gt;
+      &lt;div class="dialog-body"&gt;&lt;p class="dialog-text"&gt;Excluir a aula “Filas: responder agora, trabalhar depois”? O estudo de origem continua; dá para criar a aula de novo.&lt;/p&gt;&lt;/div&gt;
+      &lt;footer class="dialog-foot"&gt;&lt;button class="btn" type="button"&gt;Cancelar&lt;/button&gt;&lt;button class="btn btn-danger" type="button"&gt;Excluir&lt;/button&gt;&lt;/footer&gt;
+    &lt;/form&gt;
+  &lt;/div&gt;
+
+  &lt;!-- aparência estática do toast --&gt;
+  &lt;div class="toast toast-ok" style="max-width:440px"&gt;&lt;span class="grow"&gt;Backup salvo em Documentos.&lt;/span&gt;&lt;button class="btn btn-sm" type="button"&gt;Abrir pasta&lt;/button&gt;&lt;button class="icon-btn" type="button" aria-label="Fechar"&gt;×&lt;/button&gt;&lt;/div&gt;
+
+  &lt;!-- popover de vidro com opções em grade --&gt;
+  &lt;div class="popover" style="position:static"&gt;
+    &lt;div&gt;&lt;b&gt;Som de fundo&lt;/b&gt;&lt;div class="small muted"&gt;Para estudar com menos distração&lt;/div&gt;&lt;/div&gt;
+    &lt;div class="option-grid"&gt;
+      &lt;button class="option-tile is-on" type="button"&gt;🔥&lt;span&gt;Fogueira&lt;/span&gt;&lt;/button&gt;
+      &lt;button class="option-tile" type="button"&gt;🌊&lt;span&gt;Mar&lt;/span&gt;&lt;/button&gt;
+      &lt;button class="option-tile" type="button"&gt;🌧&lt;span&gt;Chuva&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;label class="row small"&gt;&lt;span&gt;Volume&lt;/span&gt;&lt;input type="range" class="grow" /&gt;&lt;/label&gt;
+  &lt;/div&gt;
+
+  &lt;!-- opções grandes (uma escolha entre perfis) --&gt;
+  &lt;div class="perf-options" role="radiogroup" aria-label="Desempenho"&gt;
+    &lt;label class="perf-option"&gt;&lt;input type="radio" name="perf" /&gt;&lt;span class="perf-option-text"&gt;&lt;b&gt;PC forte&lt;/b&gt;&lt;span class="small muted"&gt;Tudo ligado: fundo translúcido e animações.&lt;/span&gt;&lt;/span&gt;&lt;/label&gt;
+    &lt;label class="perf-option is-on"&gt;&lt;input type="radio" name="perf" checked /&gt;&lt;span class="perf-option-text"&gt;&lt;b&gt;PC mediano&lt;/b&gt;&lt;span class="small muted"&gt;Sem desfoque nas barras fixas.&lt;/span&gt;&lt;/span&gt;&lt;/label&gt;
+    &lt;label class="perf-option"&gt;&lt;input type="radio" name="perf" /&gt;&lt;span class="perf-option-text"&gt;&lt;b&gt;PC fraco&lt;/b&gt;&lt;span class="small muted"&gt;Sem desfoque e sem animações.&lt;/span&gt;&lt;/span&gt;&lt;/label&gt;
+  &lt;/div&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="08-table">
+      <header class="sc-head"><h2>Tabela</h2><code class="faint small">components/08-table.html</code></header>
+      <pre class="sc-notes">Regras: dentro de .table-wrap (borda, cantos de 12 px, rola de lado em tela estreita). Cabeçalho pequeno e secundário (12 px, peso 600),
+SEM fundo no cabeçalho e SEM zebra: só uma linha fina entre as linhas e fundo suave ao passar o mouse. Números à direita (.num),
+em algarismos tabulares. Quando a tabela tem mais de ~15 linhas, ofereça busca/ordenar; vazia, use o estado .empty.</pre>
+      <div class="sc-demo"><div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Projeto</th><th>Linguagem</th><th class="num">Nota</th><th class="num">Commits</th><th>Estado</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#/projetos/1">taxtoolkit-sdk</a></td><td>C#</td><td class="num">86</td><td class="num">1.204</td><td><span class="badge badge-done">Estável</span></td></tr>
+      <tr><td><a href="#/projetos/2">sinapse</a></td><td>JavaScript</td><td class="num">78</td><td class="num">412</td><td><span class="badge badge-doing">Em evolução</span></td></tr>
+      <tr><td><a href="#/projetos/3">playwright-eventos</a></td><td>TypeScript</td><td class="num">64</td><td class="num">96</td><td><span class="badge">Parado</span></td></tr>
+    </tbody>
+  </table>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="table-wrap"&gt;
+  &lt;table class="table"&gt;
+    &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Projeto&lt;/th&gt;&lt;th&gt;Linguagem&lt;/th&gt;&lt;th class="num"&gt;Nota&lt;/th&gt;&lt;th class="num"&gt;Commits&lt;/th&gt;&lt;th&gt;Estado&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+    &lt;tbody&gt;
+      &lt;tr&gt;&lt;td&gt;&lt;a href="#/projetos/1"&gt;taxtoolkit-sdk&lt;/a&gt;&lt;/td&gt;&lt;td&gt;C#&lt;/td&gt;&lt;td class="num"&gt;86&lt;/td&gt;&lt;td class="num"&gt;1.204&lt;/td&gt;&lt;td&gt;&lt;span class="badge badge-done"&gt;Estável&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr&gt;&lt;td&gt;&lt;a href="#/projetos/2"&gt;sinapse&lt;/a&gt;&lt;/td&gt;&lt;td&gt;JavaScript&lt;/td&gt;&lt;td class="num"&gt;78&lt;/td&gt;&lt;td class="num"&gt;412&lt;/td&gt;&lt;td&gt;&lt;span class="badge badge-doing"&gt;Em evolução&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr&gt;&lt;td&gt;&lt;a href="#/projetos/3"&gt;playwright-eventos&lt;/a&gt;&lt;/td&gt;&lt;td&gt;TypeScript&lt;/td&gt;&lt;td class="num"&gt;64&lt;/td&gt;&lt;td class="num"&gt;96&lt;/td&gt;&lt;td&gt;&lt;span class="badge"&gt;Parado&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+    &lt;/tbody&gt;
+  &lt;/table&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="09-course">
+      <header class="sc-head"><h2>Curso: áreas, cartões de aula e "continuar"</h2><code class="faint small">components/09-course.html</code></header>
+      <pre class="sc-notes">A cor de cada área entra por UMA variável (--tone) no elemento: o cartão ganha a faixa de 4 px à esquerda, o ícone ganha o
+tom de fundo e a barra de progresso pinta com ela. Use style="--tone:#bf5af2" (ou var(--ok) etc.), nunca cor fixa no CSS.
+A TELA DA AULA (texto + diagrama animado) é montada por assets/lesson.js → mountLesson(view, lesson). Veja templates/lesson.html.</pre>
+      <div class="sc-demo"><div class="cs-home">
+  <div class="cs-overview">
+    <div class="cs-overview-text">
+      <span class="cs-kicker">Aulas interativas · 4 de 18 concluídas</span>
+      <h2 style="font-size:18px">Estude como um curso de system design</h2>
+      <p>Cada aula conta uma história em passos curtos, com um diagrama que muda junto com o texto.</p>
+    </div>
+    <a class="cs-resume" href="#/aula/filas">
+      <span class="cs-kicker">Continuar de onde parou</span>
+      <span class="cs-resume-title">Filas: responder agora, trabalhar depois</span>
+      <span class="cs-resume-meta">🏛 Arquitetura · Mensageria &amp; Eventos · 13 min</span>
+    </a>
+  </div>
+
+  <div class="cs-areas">
+    <a class="cs-area" href="#/trilha/arquitetura" style="--tone:#bf5af2">
+      <span class="cs-area-icon" aria-hidden="true">🏛</span>
+      <span class="cs-area-name">Arquitetura</span>
+      <span class="cs-area-meta">8 aulas · 3 concluídas</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:38%"></span></span>
+    </a>
+    <a class="cs-area" href="#/trilha/dados" style="--tone:#30d158">
+      <span class="cs-area-icon" aria-hidden="true">🗄</span>
+      <span class="cs-area-name">Dados</span>
+      <span class="cs-area-meta">5 aulas · 1 concluída</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:20%"></span></span>
+    </a>
+    <a class="cs-area" href="#/trilha/testes" style="--tone:#ff9f0a">
+      <span class="cs-area-icon" aria-hidden="true">🧪</span>
+      <span class="cs-area-name">Testes</span>
+      <span class="cs-area-meta">nenhuma aula ainda</span>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:0%"></span></span>
+    </a>
+  </div>
+
+  <section class="cs-topic" style="margin-top:26px">
+    <h2>Mensageria &amp; Eventos <span class="muted">2 aulas</span></h2>
+    <div class="cs-cards">
+      <a class="cs-card is-doing" href="#/aula/filas" style="--tone:#bf5af2">
+        <span class="cs-card-state">Em andamento · passo 4 de 9</span>
+        <span class="cs-card-title">Filas: responder agora, trabalhar depois</span>
+        <span class="cs-card-summary">Nem todo trabalho precisa acontecer enquanto a pessoa espera. Uma fila no meio, sem perder nem repetir tarefas.</span>
+        <span class="cs-card-meta">13 min · iniciante</span>
+        <span class="cs-card-bar" aria-hidden="true"><span style="width:44%"></span></span>
+      </a>
+      <a class="cs-card is-done" href="#/aula/saga" style="--tone:#bf5af2">
+        <span class="cs-card-state">✓ Concluída</span>
+        <span class="cs-card-title">Sagas: uma compra, três serviços</span>
+        <span class="cs-card-summary">Como desfazer o que já foi feito quando um passo do meio falha.</span>
+        <span class="cs-card-meta">10 min · intermediário</span>
+        <span class="cs-card-bar" aria-hidden="true"><span style="width:100%"></span></span>
+      </a>
+    </div>
+  </section>
+
+  <div class="cs-jobs" style="margin-top:20px"><div class="cs-job"><span class="cs-spinner" aria-hidden="true"></span><b>Event sourcing</b><span class="muted">lendo o material…</span></div></div>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="cs-home"&gt;
+  &lt;div class="cs-overview"&gt;
+    &lt;div class="cs-overview-text"&gt;
+      &lt;span class="cs-kicker"&gt;Aulas interativas · 4 de 18 concluídas&lt;/span&gt;
+      &lt;h2 style="font-size:18px"&gt;Estude como um curso de system design&lt;/h2&gt;
+      &lt;p&gt;Cada aula conta uma história em passos curtos, com um diagrama que muda junto com o texto.&lt;/p&gt;
+    &lt;/div&gt;
+    &lt;a class="cs-resume" href="#/aula/filas"&gt;
+      &lt;span class="cs-kicker"&gt;Continuar de onde parou&lt;/span&gt;
+      &lt;span class="cs-resume-title"&gt;Filas: responder agora, trabalhar depois&lt;/span&gt;
+      &lt;span class="cs-resume-meta"&gt;🏛 Arquitetura · Mensageria &amp;amp; Eventos · 13 min&lt;/span&gt;
+    &lt;/a&gt;
+  &lt;/div&gt;
+
+  &lt;div class="cs-areas"&gt;
+    &lt;a class="cs-area" href="#/trilha/arquitetura" style="--tone:#bf5af2"&gt;
+      &lt;span class="cs-area-icon" aria-hidden="true"&gt;🏛&lt;/span&gt;
+      &lt;span class="cs-area-name"&gt;Arquitetura&lt;/span&gt;
+      &lt;span class="cs-area-meta"&gt;8 aulas · 3 concluídas&lt;/span&gt;
+      &lt;span class="cs-card-bar" aria-hidden="true"&gt;&lt;span style="width:38%"&gt;&lt;/span&gt;&lt;/span&gt;
+    &lt;/a&gt;
+    &lt;a class="cs-area" href="#/trilha/dados" style="--tone:#30d158"&gt;
+      &lt;span class="cs-area-icon" aria-hidden="true"&gt;🗄&lt;/span&gt;
+      &lt;span class="cs-area-name"&gt;Dados&lt;/span&gt;
+      &lt;span class="cs-area-meta"&gt;5 aulas · 1 concluída&lt;/span&gt;
+      &lt;span class="cs-card-bar" aria-hidden="true"&gt;&lt;span style="width:20%"&gt;&lt;/span&gt;&lt;/span&gt;
+    &lt;/a&gt;
+    &lt;a class="cs-area" href="#/trilha/testes" style="--tone:#ff9f0a"&gt;
+      &lt;span class="cs-area-icon" aria-hidden="true"&gt;🧪&lt;/span&gt;
+      &lt;span class="cs-area-name"&gt;Testes&lt;/span&gt;
+      &lt;span class="cs-area-meta"&gt;nenhuma aula ainda&lt;/span&gt;
+      &lt;span class="cs-card-bar" aria-hidden="true"&gt;&lt;span style="width:0%"&gt;&lt;/span&gt;&lt;/span&gt;
+    &lt;/a&gt;
+  &lt;/div&gt;
+
+  &lt;section class="cs-topic" style="margin-top:26px"&gt;
+    &lt;h2&gt;Mensageria &amp;amp; Eventos &lt;span class="muted"&gt;2 aulas&lt;/span&gt;&lt;/h2&gt;
+    &lt;div class="cs-cards"&gt;
+      &lt;a class="cs-card is-doing" href="#/aula/filas" style="--tone:#bf5af2"&gt;
+        &lt;span class="cs-card-state"&gt;Em andamento · passo 4 de 9&lt;/span&gt;
+        &lt;span class="cs-card-title"&gt;Filas: responder agora, trabalhar depois&lt;/span&gt;
+        &lt;span class="cs-card-summary"&gt;Nem todo trabalho precisa acontecer enquanto a pessoa espera. Uma fila no meio, sem perder nem repetir tarefas.&lt;/span&gt;
+        &lt;span class="cs-card-meta"&gt;13 min · iniciante&lt;/span&gt;
+        &lt;span class="cs-card-bar" aria-hidden="true"&gt;&lt;span style="width:44%"&gt;&lt;/span&gt;&lt;/span&gt;
+      &lt;/a&gt;
+      &lt;a class="cs-card is-done" href="#/aula/saga" style="--tone:#bf5af2"&gt;
+        &lt;span class="cs-card-state"&gt;✓ Concluída&lt;/span&gt;
+        &lt;span class="cs-card-title"&gt;Sagas: uma compra, três serviços&lt;/span&gt;
+        &lt;span class="cs-card-summary"&gt;Como desfazer o que já foi feito quando um passo do meio falha.&lt;/span&gt;
+        &lt;span class="cs-card-meta"&gt;10 min · intermediário&lt;/span&gt;
+        &lt;span class="cs-card-bar" aria-hidden="true"&gt;&lt;span style="width:100%"&gt;&lt;/span&gt;&lt;/span&gt;
+      &lt;/a&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;div class="cs-jobs" style="margin-top:20px"&gt;&lt;div class="cs-job"&gt;&lt;span class="cs-spinner" aria-hidden="true"&gt;&lt;/span&gt;&lt;b&gt;Event sourcing&lt;/b&gt;&lt;span class="muted"&gt;lendo o material…&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+      <section class="sc" id="cena">
+        <header class="sc-head"><h2>Cena animada (diagrama das aulas)</h2><code class="faint small">assets/sinapse.js → createScene</code></header>
+        <pre class="sc-notes">Nós deslizam entre os passos, pontinhos andam pelas ligações. A aula completa (texto + diagrama + testes) é montada por assets/lesson.js.</pre>
+        <div class="sc-demo cs-lesson" style="min-height:0;height:auto;padding:0">
+          <div class="cs-stage"><div class="cs-svg-host" id="demo-scene" style="min-height:0;flex:none;aspect-ratio:900/420;max-width:900px"></div>
+            <div class="row"><button class="btn btn-sm" id="scene-prev" type="button">← Anterior</button><button class="btn btn-sm btn-primary" id="scene-next" type="button">Próximo →</button><span class="small muted" id="scene-label"></span></div></div>
+        </div>
+      </section>
+    </div>
+    <script type="module">
+      import { applyTheme, applyFont, applyAccent, applyBackdrop, initAppearance, toast, confirmDialog, promptDialog, openPalette, createScene } from './assets/sinapse.js';
+      initAppearance();
+      // ?only=cards-lists-empty (ou 05-cards-lists-empty, ou cena) mostra só uma seção (útil para fotografar ou revisar um componente).
+      const only = new URLSearchParams(location.search).get('only');
+      if (only) document.querySelectorAll('.sc').forEach((s) => { s.hidden = s.id !== only && s.id.replace(/^\d+-/, '') !== only; });
+      const root = document.documentElement;
+      const mark = (id, value) => document.querySelectorAll('#' + id + ' button').forEach((b) => b.classList.toggle('is-on', b.dataset.v === value));
+      const sync = () => { mark('sc-theme', root.dataset.tone === 'sepia' ? 'sepia' : root.dataset.theme); mark('sc-font', root.dataset.font || 'opendyslexic'); document.getElementById('sc-mica').checked = root.dataset.backdrop === 'mica'; };
+      document.getElementById('sc-theme').addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v) { applyTheme(v); sync(); } });
+      document.getElementById('sc-font').addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v) { applyFont(v); sync(); } });
+      document.getElementById('sc-accent').addEventListener('input', (e) => applyAccent(e.target.value));
+      document.getElementById('sc-mica').addEventListener('change', (e) => applyBackdrop(e.target.checked));
+      sync();
+
+      const palette = () => openPalette({ commands: [
+        { group: 'Telas', icon: 'home', label: 'Painel', hint: 'início', run: () => toast('Abriria o Painel') },
+        { group: 'Telas', icon: 'library', label: 'Biblioteca', run: () => toast('Abriria a Biblioteca') },
+        { group: 'Ações', icon: 'sparkle', label: 'Gerar resumo com IA', run: () => toast('Resumo pedido', { type: 'ok' }) },
+      ] });
+      document.addEventListener('click', async (e) => {
+        const demo = e.target.closest('[data-demo]')?.dataset.demo;
+        if (demo === 'toast-ok') toast('Backup salvo em Documentos.', { type: 'ok', action: { label: 'Abrir pasta' } });
+        else if (demo === 'toast-error') toast('Não deu para sincronizar.', { type: 'error', timeout: 0, action: { label: 'Tentar de novo' } });
+        else if (demo === 'confirm') { if (await confirmDialog('Excluir a aula “Filas”? O estudo de origem continua.', { title: 'Excluir aula', okLabel: 'Excluir', danger: true })) toast('Aula excluída.'); }
+        else if (demo === 'prompt') { const v = await promptDialog({ title: 'Renomear', label: 'Novo nome', value: 'Minha anotação' }); if (v) toast('Renomeado para “' + v + '”.'); }
+        else if (demo === 'palette') palette();
+      });
+      addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
+
+      const steps = [
+        { label: 'Tudo junto: o comprador espera 6 s', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 330, y: 200, label: 'API', sub: 'grava + PDF + e-mail', load: 0.75, w: 190 }, db: { kind: 'db', x: 600, y: 200, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: '6 s esperando' }, b: { from: 'api', to: 'db' } }, flows: [{ link: 'a', n: 3, dur: 3, tone: 'warn' }, { link: 'b', n: 2 }] },
+        { label: 'Uma fila no meio: responde em 80 ms', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 300, y: 130, label: 'API', sub: 'só grava', tone: 'ok', badge: '80 ms' }, q: { kind: 'queue', x: 330, y: 290, label: 'Fila', sub: '12 tarefas', tone: 'violet' }, w: { kind: 'worker', x: 600, y: 290, label: 'Trabalhador', sub: 'PDF + e-mail', tone: 'accent' }, db: { kind: 'db', x: 600, y: 110, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: 'pedido' }, b: { from: 'api', to: 'db' }, c: { from: 'api', to: 'q', label: 'enfileira' }, d: { from: 'q', to: 'w' } }, flows: [{ link: 'a', n: 4, dur: 1.2 }, { link: 'a', n: 4, dur: 1.2, back: true, tone: 'ok' }, { link: 'c', n: 3, tone: 'violet' }, { link: 'd', n: 2, tone: 'violet' }] },
+      ];
+      const stage = createScene(document.getElementById('demo-scene'), { motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, label: 'Diagrama de exemplo' });
+      let at = 0;
+      const show = (i, instant) => { at = (i + steps.length) % steps.length; stage.update(steps[at], { instant }); document.getElementById('scene-label').textContent = 'Passo ' + (at + 1) + ' de ' + steps.length + ': ' + steps[at].label; };
+      document.getElementById('scene-next').addEventListener('click', () => show(at + 1));
+      document.getElementById('scene-prev').addEventListener('click', () => show(at - 1));
+      show(0, true);
+    </script>
+  </body>
+</html>

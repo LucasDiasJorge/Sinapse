@@ -1,0 +1,61 @@
+<!--
+  BOTÕES, CONTROLES, CHIPS E SELOS
+  Regras:
+  • Um único .btn-primary por área visível (a ação principal). O resto é .btn comum; ações de baixa prioridade, .btn-ghost.
+  • Destrutivo: .btn-danger só muda a COR DO TEXTO; o vermelho cheio aparece só na confirmação do diálogo.
+  • Ícone sozinho: .icon-btn (28×28) com title="" e aria-label. Estado ligado: .is-on (+ .is-star / .is-done / .is-discard para a cor).
+  • .segmented = escolher UMA visão (grade/lista). .pills = filtrar o escopo. Não misture os dois no mesmo lugar.
+  • Chip = rótulo/etiqueta (categoria, assunto). Selo (.badge) = ESTADO (estudado, em andamento, nota).
+-->
+<div class="stack" style="gap:18px">
+  <div class="row row-wrap">
+    <button class="btn btn-primary" type="button">Salvar</button>
+    <button class="btn" type="button">Cancelar</button>
+    <button class="btn btn-ghost" type="button">Ver detalhes</button>
+    <button class="btn btn-danger" type="button">Excluir</button>
+    <button class="btn btn-sm" type="button">Pequeno</button>
+    <button class="btn" type="button" disabled>Desabilitado</button>
+    <button class="btn btn-primary" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Com ícone</button>
+  </div>
+
+  <div class="row row-wrap">
+    <button class="icon-btn is-done is-on" type="button" title="Estudado" aria-label="Estudado">✓</button>
+    <button class="icon-btn is-star is-on" type="button" title="Importante" aria-label="Importante">★</button>
+    <button class="icon-btn" type="button" title="Gerar resumo" aria-label="Gerar resumo">✨</button>
+    <button class="icon-btn is-discard" type="button" title="Descartar" aria-label="Descartar">🗑</button>
+  </div>
+
+  <div class="row row-wrap">
+    <div class="segmented" role="group" aria-label="Visualização" style="max-width:200px">
+      <button type="button" class="is-on">Grade</button>
+      <button type="button">Lista</button>
+    </div>
+    <div class="pills" role="group" aria-label="Status">
+      <button class="pill is-on" type="button">Ativos <em>128</em></button>
+      <button class="pill" type="button">A estudar <em>42</em></button>
+      <button class="pill" type="button">Estudando <em>9</em></button>
+      <button class="pill" type="button">Estudados <em>77</em></button>
+    </div>
+  </div>
+
+  <div class="row row-wrap">
+    <span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span>
+    <span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span>
+    <span class="chip">mensageria</span>
+    <span class="chip">kafka<button type="button" title="Remover" aria-label="Remover kafka">×</button></span>
+    <span class="chip chip-filter">status: estudando<button type="button" title="Remover filtro" aria-label="Remover filtro">×</button></span>
+  </div>
+
+  <div class="row row-wrap">
+    <span class="badge">○ A estudar</span>
+    <span class="badge badge-doing">◐ Estudando</span>
+    <span class="badge badge-done">✓ Estudado</span>
+    <span class="badge badge-danger">Falhou</span>
+    <span class="badge badge-accent">🎯 9</span>
+    <span class="count-badge">3</span>
+  </div>
+
+  <div class="progress" style="max-width:320px" title="62% concluído"><span style="width:62%"></span></div>
+  <div class="row"><span class="spinner" aria-hidden="true"></span><span class="muted small">Carregando…</span></div>
+  <p class="small muted">Atalho: <kbd>Ctrl</kbd> + <kbd>K</kbd></p>
+</div>
