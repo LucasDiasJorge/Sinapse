@@ -25,7 +25,7 @@ class SinapseApp : Application() {
         // Ao abrir o app, puxa o que mudou no computador; ao sair, envia o que mudou aqui.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                if (repository.settings.config.autoSync && repository.isConfigured) repository.syncInBackground()
+                repository.autoSync()
             }
 
             override fun onStop(owner: LifecycleOwner) = repository.pushIfPending()
@@ -34,7 +34,7 @@ class SinapseApp : Application() {
     }
 
     companion object {
-        /** Sincronização periódica em segundo plano (a cada 2 h, com rede), se a automática estiver ligada. */
+        /** Sincronização periódica em segundo plano (a cada 2 h, só no Wi-Fi), se a automática estiver ligada. */
         fun scheduleSync(context: Context) {
             val work = WorkManager.getInstance(context)
             val app = context.applicationContext as SinapseApp
@@ -43,9 +43,9 @@ class SinapseApp : Application() {
                 return
             }
             val request = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
                 .build()
-            work.enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, request)
+            work.enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }
@@ -53,7 +53,8 @@ class SinapseApp : Application() {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repository = (applicationContext as SinapseApp).repository
-        if (!repository.isConfigured) return Result.success()
+        // Confere de novo: o Wi-Fi pode ter caído entre o agendamento e a hora de rodar.
+        if (!repository.canAutoSync) return Result.success()
         val result = repository.syncNow()
         return if (result.error.isEmpty()) Result.success() else Result.retry()
     }

@@ -1,6 +1,8 @@
 package com.lucasjorge.sinapse.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +26,7 @@ data class SyncStatus(
 
 /** O ponto único do app: a biblioteca em memória, as edições (que vão para a cópia local) e a sincronização. */
 class Repository(context: Context) {
+    private val app = context.applicationContext
     val settings = Settings(context)
     private val store = LocalStore(context.filesDir)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,9 +86,27 @@ class Repository(context: Context) {
         scope.launch { syncNow(push) }
     }
 
-    /** Ao sair do app: só envia se houver o que enviar. */
+    /**
+     * Rede sem cobrança por volume (Wi-Fi, cabo): a única em que a sincronização automática roda. Nos dados móveis (ou
+     * num Wi-Fi roteado do celular, que o Android marca como medido) só o botão da nuvem sincroniza.
+     */
+    fun onUnmeteredNetwork(): Boolean {
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** A sincronização automática pode rodar agora: ligada, configurada e no Wi-Fi. */
+    val canAutoSync get() = settings.config.autoSync && isConfigured && onUnmeteredNetwork()
+
+    /** Sincroniza sozinho só no Wi-Fi; nos dados móveis, o que mudou fica esperando o botão da nuvem (ou o Wi-Fi). */
+    fun autoSync(push: Boolean = true) {
+        if (canAutoSync) syncInBackground(push)
+    }
+
+    /** Ao sair do app: só envia se houver o que enviar (e no Wi-Fi). */
     fun pushIfPending() {
-        if (store.dirtyCount() > 0 && settings.config.autoSync) syncInBackground()
+        if (store.dirtyCount() > 0) autoSync()
     }
 
     fun checkConnection(): String = engine().check()
@@ -132,6 +153,25 @@ class Repository(context: Context) {
         }
         if (status != "done") next = next.with("review" to JsonNull)
         next
+    }
+
+    /** O estudo que já tem este link (mesma URL sem rastreio), se houver. */
+    fun itemByUrl(url: String): Item? {
+        val key = Share.canonical(url)
+        return library.value.items.firstOrNull { it.json.str("canonicalUrl").ifEmpty { Share.canonical(it.url) } == key && it.url.isNotEmpty() }
+    }
+
+    /**
+     * Cria um estudo (vindo do Compartilhar). A área sai do classificador (título, descrição e caminho da URL), salvo
+     * quando a pessoa escolheu uma. → o id do estudo.
+     */
+    fun createStudy(title: String, url: String, type: String, meta: LinkMeta = LinkMeta(), notes: String = "", category: String? = null, pages: Int = 0): String {
+        val path = runCatching { android.net.Uri.parse(url).path.orEmpty() }.getOrDefault("").replace(Regex("[/_\\-+]+"), " ")
+        val (auto, subs) = Classifier.classify(listOf(title, meta.description, if (Share.youtubeId(url) == null) path else "", notes).filter { it.isNotBlank() }.joinToString("\n"), library.value.categories)
+        var item = newItem(title, url, type, category ?: auto, if (category == null || category == auto) subs else emptyList(), meta.description, notes, meta, pages)
+        if (category != null) item = item.with("categorySource" to json("user"))
+        writeItem(item)
+        return item.str("id")
     }
 
     fun toggleImportant(id: String) = updateItem(id) { it.with("important" to json(!it.bool("important"))) }
@@ -224,7 +264,34 @@ class Repository(context: Context) {
 
     fun setProjectStatus(projectId: String, status: String) = updateProject(projectId) { it.with("status" to json(status)) }
 
+    /** ★ projeto importante (referência): liga e desliga. */
+    fun toggleProjectImportant(projectId: String) = updateProject(projectId) { project ->
+        if (project.bool("important")) project.without("important") else project.with("important" to json(true))
+    }
+
+    /**
+     * Pede ao PC (reanalisar o código, puxar o repositório ou a análise do Claude Code): grava o pedido no projeto e
+     * envia. A Sinapse aberta no PC acha o pedido na sincronização dela, roda e devolve o resultado no mesmo lugar.
+     */
+    fun requestProject(projectId: String, kind: String) {
+        if (kind !in ProjectRequests.KINDS) return
+        updateProject(projectId) { project ->
+            val requests = project.obj("requests") ?: JsonObject(emptyMap())
+            project.with("requests" to requests.with(kind to ProjectRequests.new().toJson()))
+        }
+        // Um pedido é pequeno, mas a sincronização também puxa: nos dados móveis ele espera o Wi-Fi ou o botão da nuvem.
+        autoSync()
+    }
+
     // ---------- aulas ----------
+
+    /** Recomeçar a aula: o progresso volta ao zero, e a marca resetAt faz isso valer também no computador. */
+    fun resetLesson(lessonId: String) {
+        val meta = library.value.meta ?: return
+        val course = (meta.obj("course") ?: JsonObject(emptyMap())).with(lessonId to LessonProgress.reset().toJson())
+        store.edit(Paths.META, StableJson.write(meta.with("course" to course)))
+        reload()
+    }
 
     fun lessonStep(lessonId: String, step: Int, total: Int) {
         val meta = library.value.meta ?: return

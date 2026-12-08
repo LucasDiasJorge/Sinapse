@@ -83,6 +83,12 @@ async function exclusive(key, run) {
   }
 }
 
+/** A pasta da última vez (ou a raiz dos repositórios), para clonar sem perguntar. */
+export function rememberedFolder() {
+  const remembered = localStorage.getItem(FOLDER_KEY);
+  return remembered === '' || (remembered && state.scan?.folders.includes(remembered)) ? remembered : '';
+}
+
 function askFolder(scan, fullName) {
   const name = fullName.split('/')[1];
   const remembered = localStorage.getItem(FOLDER_KEY);
@@ -128,13 +134,14 @@ function askFolder(scan, fullName) {
 }
 
 /** Pergunta a pasta e clona. Resolve com { path } ou null (cancelado ou falhou, com aviso). */
-export async function cloneRepo(fullName) {
+/** folder: a pasta já escolhida (sem perguntar; para os pedidos do celular, que rodam sem ninguém olhando). */
+export async function cloneRepo(fullName, { folder: given } = {}) {
   const scan = await scanRepos();
   if (!scan) {
     toast(state.error.message, { type: 'error', timeout: 9000 });
     return null;
   }
-  const folder = await askFolder(scan, fullName);
+  const folder = given !== undefined ? given : await askFolder(scan, fullName);
   if (folder == null) return null;
   localStorage.setItem(FOLDER_KEY, folder);
   return exclusive(cloneKey(fullName), async () => {

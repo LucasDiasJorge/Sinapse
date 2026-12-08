@@ -6,7 +6,11 @@ import { renderMarkdown } from '../../lib/markdown.js';
 import { slugify, truncate, downloadText, debounce, uid, uniqueStrings, isHttpUrl, formatDate, relativeTime, normalizeText } from '../../lib/util.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { toast, promptDialog, confirmDialog, openDialog, pickItems } from '../ui.js';
-import { runProjectPlan } from '../actions.js';
+import { addTopics, runProjectPlan } from '../actions.js';
+import { allLessons, loadCatalog } from '../course/catalog.js';
+import { isStudyProject, projectThemes, studiesForTheme, themesOfFindings } from '../../lib/practice.js';
+import { REQUEST_KINDS, describeRequest } from '../../lib/project-requests.js';
+import { claudeStage, isRunning, onProjectJobs, runProjectRequest } from '../project-jobs.js';
 import { addFindingTask, analyzeMany, analyzeProjectRepo, cancelRepoReview, hasCodeAnalysis, pasteRepoReview, repoOfProject, repoReviewJob, runRepoAiAnalysis, takeRepoReviewNow } from '../repos.js';
 import { onAiJobs } from '../ai-browser.js';
 import { sparkline } from '../charts.js';
@@ -39,7 +43,22 @@ const scoreTone = (score) => (score == null ? 'is-none' : score >= 75 ? 'is-good
 const LANG_COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7'];
 const SEVERITY_LABELS = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
 const plural = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
-const reviewer = (provider) => (provider === 'colada' ? 'colada' : `do ${AI_PROVIDERS[provider]?.name || provider || 'IA'}`);
+const reviewer = (provider) => (provider === 'colada' ? 'colada' : provider === 'claude-code' ? 'do Claude Code' : `do ${AI_PROVIDERS[provider]?.name || provider || 'IA'}`);
+
+/** ★ marca um projeto importante (o de referência). Botão no cartão e no topo do projeto. */
+const starButton = (p, extra = '') =>
+  html`<button class="star-toggle${p.important ? ' is-on' : ''}${extra}" type="button" data-star="${p.id}" aria-pressed="${p.important ? 'true' : 'false'}" title="${p.important ? 'Projeto importante (referência). Clique para tirar a estrela' : 'Marcar como projeto importante (referência)'}">${p.important ? '★' : '☆'}</button>`;
+const toggleImportant = (id) => {
+  const p = store.getProject(id);
+  if (!p) return null;
+  return store.updateProject(id, { important: !p.important }, 'project-star');
+};
+/** 📚 Para estudar: o código do projeto toca em muitos temas que pedem estudo (lib/practice.js). */
+const studyBadge = (p) => {
+  if (!isStudyProject(p)) return '';
+  const themes = projectThemes(p);
+  return html`<span class="badge badge-study" title="Projeto para estudar: o código toca em ${String(themes.length)} temas para estudar (${themes.map((t) => t.theme.label).join(', ')})">📚 Para estudar</span>`;
+};
 const pathUrl = (path) => String(path).split('/').map(encodeURIComponent).join('/');
 const blobUrl = (fullName, ref, f) => `https://github.com/${fullName}/blob/${pathUrl(ref || 'HEAD')}/${pathUrl(f.file)}${f.line ? `#L${f.line}` : ''}`;
 /** A análise do código (a versão atual) do projeto, ou null (sem análise ou só a verificação antiga do repositório). */
@@ -112,6 +131,7 @@ function reviewSection(p, open) {
   return html`<details class="repo-ai" ${open ? 'open' : ''}>
     <summary>✨ Revisão ${reviewer(ai.provider)} · ${relativeTime(ai.at)}${ai.score != null ? html` <span class="code-score is-mini ${scoreTone(ai.score)}">${String(ai.score)}</span>` : ''}</summary>
     ${ai.summary ? html`<p class="repo-ai-summary">${ai.summary}</p>` : ''}
+    ${ai.report ? html`<p class="small faint">📄 Relatório completo no workspace: <span class="mono">${ai.report}</span></p>` : ''}
     ${ai.findings.length ? html`<h4 class="repo-sub">Achados da revisão</h4>${findingsList(ai.findings, 'ai', fullName, p.repo.analysis?.ref)}` : ''}
     <div class="markdown">${raw(renderMarkdown(reviewMarkdown(ai.text)))}</div>
   </details>`;
@@ -161,9 +181,65 @@ function repoPanel(p, { reviewOpen = true } = {}) {
     ${dimensionRows(code, p.repo.ai)}
     <p class="small muted">${metricsLine(code.metrics)}</p>
     ${code.findings.length
-      ? html`<details class="code-findings" open><summary>Achados <span class="d-count">${String(code.findings.length)}</span></summary>${findingsList(code.findings, 'a', fullName, code.ref)}</details>`
+      ? html`<details class="code-findings"><summary>Achados <span class="d-count">${String(code.findings.length)}</span></summary>${findingsList(code.findings, 'a', fullName, code.ref)}</details>`
       : html`<p class="small muted">Nenhum achado nas verificações automáticas.</p>`}
     ${tail}
+  </section>`;
+}
+
+/**
+ * 🎯 Para estudar: os achados da análise (e da revisão da IA) agrupados por tema, cada tema com os estudos e aulas da
+ * biblioteca que tratam dele. Sem nada na biblioteca, dá para anotar o tema como tópico para pesquisar.
+ */
+/**
+ * ⚡ Ações no repositório, pedidas aqui ou no celular: reanalisar o código, puxar o repositório e a análise do Claude
+ * Code (read-only, no clone deste PC), que gera a nota da IA e um relatório .md no workspace. O pedido do celular
+ * chega pela sincronização e roda com a Sinapse aberta neste PC (project-jobs.js).
+ */
+function requestsPanel(p) {
+  if (!repoOfProject(p)) return '';
+  const rows = Object.entries(REQUEST_KINDS).map(([kind, info]) => {
+    const request = p.requests?.[kind];
+    const busy = isRunning(p.id, kind);
+    const stage = kind === 'claude' && busy ? claudeStage(p.id) : '';
+    const state = busy ? 'running' : request?.state || '';
+    const text = busy ? `rodando${stage ? `: ${stage}` : '…'}` : describeRequest(request);
+    const when = request && !busy ? relativeTime(request.doneAt || request.at) : '';
+    return html`<li class="p-request is-${state || 'idle'}">
+      <button class="btn btn-sm${kind === 'claude' ? ' btn-ai' : ''}" type="button" data-request="${kind}" ${busy ? 'disabled' : ''} title="${info.hint || info.label}">${info.icon} ${info.label}</button>
+      ${text ? html`<span class="small ${state === 'error' ? 'p-request-error' : 'muted'}">${busy ? html`<span class="spinner" aria-hidden="true"></span> ` : ''}${text}${when ? html` <span class="faint">· ${when}</span>` : ''}</span>` : ''}
+    </li>`;
+  });
+  return html`<section class="panel p-requests">
+    <header class="panel-head"><h2>⚡ Ações no repositório</h2></header>
+    <ul class="p-request-list">${rows}</ul>
+    <p class="small faint">Pelo celular também dá para pedir: o pedido chega pela sincronização e roda aqui, com a Sinapse aberta. A análise do Claude Code só lê o código e salva um .md em analises/ no workspace.</p>
+  </section>`;
+}
+
+function practicePanel(p) {
+  const findings = [...(codeAnalysis(p)?.findings || []), ...(p.repo?.ai?.findings || [])];
+  const groups = themesOfFindings(findings).slice(0, 5);
+  if (!groups.length) return '';
+  const pool = { items: store.allItems(), lessons: allLessons() };
+  const linked = new Set(p.itemIds);
+  const row = (s) => {
+    const href = s.kind === 'lesson' ? `#/aula/${s.id}` : `#/item/${s.id}`;
+    const link = s.kind === 'item' && !linked.has(s.id) ? html`<button class="icon-btn" type="button" data-p="practice-link" data-item="${s.id}" title="Vincular este estudo ao projeto">⊕</button>` : '';
+    return html`<li><a href="${href}"><span aria-hidden="true">${s.kind === 'lesson' ? '🧭' : '📄'}</span> ${s.title}</a>${s.kind === 'lesson' ? html`<span class="practice-kind">aula</span>` : ''}${link}</li>`;
+  };
+  return html`<section class="panel practice-panel">
+    <header class="panel-head"><h2>🎯 Para estudar</h2></header>
+    <p class="small muted">O que a biblioteca tem sobre os problemas que a análise achou neste código.</p>
+    ${groups.map(({ theme, findings: list }) => {
+      const studies = studiesForTheme(theme.id, pool);
+      return html`<div class="practice-theme">
+        <h3>${theme.label} <span class="d-count" title="Achados deste tema">${String(list.length)}</span></h3>
+        ${studies.length
+          ? html`<ul class="practice-list">${studies.map(row)}</ul>`
+          : html`<p class="small muted">Nada na biblioteca sobre isso. <button class="btn btn-sm btn-ghost" type="button" data-p="practice-topic" data-topic="${theme.label}">💡 Anotar para pesquisar</button></p>`}
+      </div>`;
+    })}
   </section>`;
 }
 
@@ -282,6 +358,12 @@ function githubNewUrl(project) {
 
 const SCOPES = {
   all: () => true,
+  important: (p) => !!p.important,
+  study: (p) => isStudyProject(p),
+  tasks: (p) => p.tasks.some((t) => !t.done),
+  idea: (p) => p.status === 'idea',
+  active: (p) => p.status === 'active',
+  done: (p) => p.status === 'done',
   cloned: (p) => !!localRepo(p)?.local,
   missing: (p) => localRepo(p)?.local === null,
   warn: (p) => {
@@ -291,17 +373,48 @@ const SCOPES = {
   },
 };
 
+/** O último commit no GitHub, lido na análise (de qualquer versão); 0 quando não há. */
+const lastCommitOf = (p) => Number(p.repo?.analysis?.stats?.lastCommitAt) || 0;
+const openTasks = (p) => p.tasks.filter((t) => !t.done).length;
+
+/** As ordens da lista (as mesmas do celular); os importantes (★) ficam sempre no topo. */
+const PROJECT_SORTS = {
+  commit: { label: 'Último commit', compare: (a, b) => lastCommitOf(b) - lastCommitOf(a) || b.updatedAt - a.updatedAt },
+  updated: { label: 'Atualizados por último', compare: (a, b) => b.updatedAt - a.updatedAt },
+  score: { label: 'Nota do código', compare: (a, b) => (codeAnalysis(b)?.score ?? -1) - (codeAnalysis(a)?.score ?? -1) || b.updatedAt - a.updatedAt },
+  tasks: { label: 'Tarefas abertas', compare: (a, b) => openTasks(b) - openTasks(a) || b.updatedAt - a.updatedAt },
+  name: { label: 'Nome', compare: (a, b) => a.name.localeCompare(b.name, 'pt-BR') },
+};
+const SORT_KEY = 'sinapse:projects-sort';
+
+/** Os números do topo: projetos, em andamento, nota média do código e tarefas abertas. */
+function projectStats(projects) {
+  const scores = projects.map((p) => codeAnalysis(p)?.score).filter((s) => s != null);
+  const mean = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const tile = (icon, value, label, extra = '') => html`<div class="p-stat"><span class="p-stat-icon" aria-hidden="true">${icon}</span><span><b class="${extra}">${value}</b><small>${label}</small></span></div>`;
+  return html`${tile('🚀', String(projects.length), 'projetos')}${tile('◐', String(projects.filter((p) => p.status === 'active').length), 'em andamento')}${tile('🧪', mean == null ? '—' : String(mean), 'nota média do código', `code-score-text ${scoreTone(mean)}`)}${tile('☑', String(projects.reduce((n, p) => n + openTasks(p), 0)), 'tarefas abertas')}`;
+}
+
 function projectCard(p) {
   const done = p.tasks.filter((t) => t.done).length;
   const cats = uniqueStrings(p.itemIds.map(store.getItem).filter(Boolean).map((it) => it.category));
   const score = codeAnalysis(p)?.score;
-  return html`<article class="project-card">
-    <div class="row small"><span class="badge badge-${p.status === 'done' ? 'done' : p.status === 'active' ? 'doing' : 'todo'}">${statusLabel(p.status)}</span>${score != null ? html`<span class="code-score is-mini ${scoreTone(score)}" title="Nota da análise do código">🧪 ${String(score)}</span>` : ''}<span class="spacer"></span><span class="faint">atualizado ${relativeTime(p.updatedAt)}</span></div>
+  const languages = p.repo?.analysis?.languages || [];
+  const commit = lastCommitOf(p);
+  const counts = [
+    p.itemIds.length ? `📚 ${p.itemIds.length} estudo(s)` : '',
+    p.tasks.length ? `☑ ${done}/${p.tasks.length} tarefa(s)` : '',
+    languages.slice(0, 3).map((l) => l.name).join(' · '),
+  ].filter(Boolean);
+  return html`<article class="project-card${p.important ? ' is-important' : ''}">
+    <div class="p-card-top">${starButton(p, ' is-card')}<span class="badge badge-${p.status === 'done' ? 'done' : p.status === 'active' ? 'doing' : 'todo'}">${statusLabel(p.status)}</span>${score != null ? html`<span class="code-score is-mini ${scoreTone(score)}" title="Nota da análise do código">🧪 ${String(score)}</span>` : ''}${studyBadge(p)}</div>
     <h3><a class="project-link" href="#/projeto/${p.id}">${p.name}</a></h3>
-    <p class="small muted">${truncate(p.description || p.goal || 'Sem descrição ainda.', 180)}</p>
-    <div class="small muted">📚 ${p.itemIds.length} estudo(s) · ☑ ${done}/${p.tasks.length} tarefa(s)</div>
+    <p class="small muted p-card-desc">${truncate(p.description || p.goal || 'Sem descrição ainda.', 180)}</p>
+    ${languages.length ? html`<div class="lang-bar is-thin" title="${languages.map((l) => `${l.name} ${l.pct}%`).join(', ')}">${languages.map((l, i) => html`<span style="width:${String(l.pct)}%;background:${LANG_COLORS[i % LANG_COLORS.length]}"></span>`)}</div>` : ''}
+    ${counts.length ? html`<div class="small muted p-card-counts">${counts.join(' · ')}</div>` : ''}
+    <div class="small faint p-card-when">${commit ? `último commit ${relativeTime(commit)}` : `atualizado ${relativeTime(p.updatedAt)}`}</div>
     ${p.tasks.length ? html`<div class="progress"><span style="width:${String(Math.round((done / p.tasks.length) * 100))}%"></span></div>` : ''}
-    ${cats.length ? html`<div class="chips">${cats.map((c) => html`<span class="chip chip-cat" style="--cat:${store.category(c).color}">${store.category(c).icon} ${store.category(c).name}</span>`)}</div>` : ''}
+    ${cats.length ? html`<div class="chips">${cats.slice(0, 3).map((c) => html`<span class="chip chip-cat" style="--cat:${store.category(c).color}">${store.category(c).icon} ${store.category(c).name}</span>`)}${cats.length > 3 ? html`<span class="chip" title="${cats.slice(3).map((c) => store.category(c).name).join(', ')}">+${String(cats.length - 3)}</span>` : ''}</div>` : ''}
     <footer class="project-local" data-local-for="${p.id}">${localFooter(p)}</footer>
   </article>`;
 }
@@ -309,6 +422,7 @@ function projectCard(p) {
 export function renderList(view) {
   let query = '';
   let scope = 'all';
+  let sort = PROJECT_SORTS[localStorage.getItem(SORT_KEY)] ? localStorage.getItem(SORT_KEY) : 'commit';
   // Lendo o código de todos os projetos (o botão fica desligado).
   let reading = false;
   view.innerHTML = String(html`
@@ -325,24 +439,29 @@ export function renderList(view) {
         </div>
       </header>
       <section class="panel rating-panel" id="rating-panel" aria-labelledby="ov-title"></section>
+      <div class="p-stats" id="p-stats"></div>
       <div class="toolbar p-toolbar" id="p-toolbar">
         <div class="p-bar">
           <label class="p-search">
             <span class="fi" aria-hidden="true">&#xE721;</span>
             <input type="search" id="p-search" data-slash-search placeholder="Buscar projeto, repositório ou stack  ( / )" aria-label="Buscar projeto, repositório ou stack" autocomplete="off" spellcheck="false" />
           </label>
-          <div class="pills" id="p-scope"></div>
+          <label class="p-sort"><span class="small muted">Ordem</span>
+            <select id="p-sort" aria-label="Ordenar projetos">${Object.entries(PROJECT_SORTS).map(([id, s]) => html`<option value="${id}">${s.label}</option>`)}</select>
+          </label>
           <span class="p-count" id="p-count" role="status"></span>
           <button class="btn btn-sm p-read" type="button" id="p-read-all" title="Lê o código de todos os projetos da lista no GitHub e mede cada um (organização, funções, erros, segurança…)">🔎 Ler todos</button>
           <button class="btn btn-sm p-update" type="button" id="p-update-all" title="git fetch e avanço da main/master só por fast-forward, em todos os projetos clonados da lista">Atualizar clonados</button>
         </div>
+        <div class="pills p-filters" id="p-scope" role="group" aria-label="Filtros"></div>
         <div class="p-local" id="p-local-line"></div>
       </div>
       <div id="p-grid"></div>
     </div>`);
   const grid = view.querySelector('#p-grid');
   const unmountRating = mountRatingPanel(view.querySelector('#rating-panel'));
-  const all = () => store.allProjects().sort((a, b) => b.updatedAt - a.updatedAt);
+  // Os importantes (★) primeiro; dentro de cada grupo, o mais mexido antes.
+  const all = () => store.allProjects().sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0) || PROJECT_SORTS[sort].compare(a, b));
   // Cada palavra da busca precisa aparecer no nome, no repositório, na descrição, nas linguagens ou na stack.
   const haystack = (p) => normalizeText(`${p.name} ${repoOfProject(p)} ${p.description} ${(p.repo?.analysis?.languages || []).map((l) => l.name).join(' ')} ${(p.repo?.analysis?.stack || []).join(' ')}`);
   const matches = (p) => {
@@ -356,9 +475,21 @@ export function renderList(view) {
     const projects = all();
     const { scan, error, scanning } = reposState();
     view.querySelector('#p-toolbar').hidden = !projects.length;
-    if (!scan && scope !== 'all') scope = 'all';
+    if (!scan && ['cloned', 'missing', 'warn'].includes(scope)) scope = 'all';
     const counts = Object.fromEntries(Object.entries(SCOPES).map(([id, test]) => [id, projects.filter(test).length]));
-    const pills = [['all', 'Todos'], ...(scan ? [['cloned', 'Clonados'], ['missing', 'Não clonados']] : []), ...(counts.warn || scope === 'warn' ? [['warn', 'Com aviso']] : [])];
+    const pills = [
+      ['all', 'Todos'],
+      ['important', '★ Importantes'],
+      ['study', '📚 Para estudar'],
+      ['tasks', '☑ Com tarefas'],
+      ['idea', '💡 Ideia'],
+      ['active', '◐ Em andamento'],
+      ['done', '✓ Concluído'],
+      ...(scan ? [['cloned', '📁 Clonados'], ['missing', 'Não clonados']] : []),
+      ['warn', '⚠ Com aviso'],
+    ].filter(([id]) => id === 'all' || id === scope || counts[id]);
+    view.querySelector('#p-stats').innerHTML = String(projects.length ? projectStats(projects) : '');
+    view.querySelector('#p-sort').value = sort;
     view.querySelector('#p-scope').innerHTML = String(html`${pills.map(([id, label]) => html`<button class="pill${id === scope ? ' is-on' : ''}" type="button" data-scope="${id}">${label} <em>${String(counts[id])}</em></button>`)}`);
     view.querySelector('#p-count').textContent = query ? `${projects.filter(matches).length} de ${counts[scope]}` : '';
     view.querySelector('#p-update-all').hidden = !scan || !counts.cloned;
@@ -479,6 +610,12 @@ export function renderList(view) {
   };
 
   const onClick = async (e) => {
+    const star = e.target.closest('[data-star]');
+    if (star) {
+      e.preventDefault();
+      await toggleImportant(star.dataset.star);
+      return;
+    }
     const local = e.target.closest('[data-local-act]');
     if (local) {
       runLocalAction(local);
@@ -515,6 +652,12 @@ export function renderList(view) {
   const onInput = (e) => {
     if (e.target.id === 'p-search') search(e.target.value);
   };
+  const onChange = (e) => {
+    if (e.target.id !== 'p-sort' || !PROJECT_SORTS[e.target.value]) return;
+    sort = e.target.value;
+    localStorage.setItem(SORT_KEY, sort);
+    drawGrid();
+  };
   // Esc na busca limpa o que foi digitado (e mostra todos de novo).
   const onKeydown = (e) => {
     if (e.target.id !== 'p-search' || e.key !== 'Escape' || !e.target.value) return;
@@ -525,6 +668,7 @@ export function renderList(view) {
   };
   view.addEventListener('click', onClick);
   view.addEventListener('input', onInput);
+  view.addEventListener('change', onChange);
   view.addEventListener('keydown', onKeydown);
   const unsubscribe = store.subscribe((change) => {
     if (change.projects.length || change.items.length) drawGrid();
@@ -541,6 +685,7 @@ export function renderList(view) {
   return () => {
     view.removeEventListener('click', onClick);
     view.removeEventListener('input', onInput);
+    view.removeEventListener('change', onChange);
     view.removeEventListener('keydown', onKeydown);
     search.cancel();
     unsubscribe();
@@ -575,6 +720,18 @@ export function renderDetail(view, route) {
   const drawRepo = () => {
     view.querySelector('#p-repo-panel').innerHTML = String(repoPanel(project(), { reviewOpen }));
     drawRepoActions();
+    drawPractice();
+    drawRequests();
+    drawHead();
+  };
+  const drawHead = () => {
+    const p = project();
+    view.querySelector('#p-star').innerHTML = String(starButton(p, ' is-big'));
+    view.querySelector('#p-study-badge').innerHTML = String(studyBadge(p));
+  };
+  const drawRequests = () => {
+    const slot = view.querySelector('#p-requests-panel');
+    if (slot && project()) slot.innerHTML = String(requestsPanel(project()));
   };
   // Os botões e a etapa da revisão mudam sozinhos (o pedido anda no navegador ao lado): o resto do painel fica.
   const drawRepoActions = () => {
@@ -613,6 +770,32 @@ export function renderDetail(view, route) {
     const where = localRepo(project())?.local?.path;
     if (where && localStatus?.path !== where) loadLocalStatus();
   };
+  const drawPractice = () => {
+    const slot = view.querySelector('#p-practice-panel');
+    if (slot && project()) slot.innerHTML = String(practicePanel(project()));
+    drawTabs();
+  };
+  // A análise e o "Para estudar" dividem uma caixa larga, com abas (a escolhida fica para os próximos projetos).
+  let tab = localStorage.getItem('sinapse:project-tab') === 'study' ? 'study' : 'code';
+  const drawTabs = () => {
+    const box = view.querySelector('#p-insights');
+    if (!box || !project()) return;
+    const p = project();
+    const has = { code: !!view.querySelector('#p-repo-panel').innerHTML.trim(), study: !!view.querySelector('#p-practice-panel').innerHTML.trim() };
+    box.hidden = !has.code && !has.study;
+    const active = has[tab] ? tab : has.code ? 'code' : 'study';
+    const score = codeAnalysis(p)?.score;
+    view.querySelector('#p-tab-code').textContent = score != null ? String(score) : '';
+    view.querySelector('#p-tab-code').className = score != null ? `code-score is-mini ${scoreTone(score)}` : '';
+    const themes = projectThemes(p).length;
+    view.querySelector('#p-tab-study').textContent = themes ? String(themes) : '';
+    for (const button of box.querySelectorAll('[data-tab]')) {
+      button.hidden = !has[button.dataset.tab];
+      button.classList.toggle('is-on', button.dataset.tab === active);
+      button.setAttribute('aria-selected', String(button.dataset.tab === active));
+    }
+    for (const pane of box.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== active;
+  };
   const drawItems = () => {
     const items = project().itemIds.map(store.getItem).filter(Boolean);
     view.querySelector('#p-items').innerHTML = items.length
@@ -635,7 +818,7 @@ export function renderDetail(view, route) {
       <header class="page-head">
         <div class="grow">
           <a class="small" href="#/projetos">← Projetos</a>
-          <input type="text" class="title-input big" id="p-name" value="${p.name}" aria-label="Nome do projeto" />
+          <div class="row p-title-row"><span id="p-star"></span><input type="text" class="title-input big" id="p-name" value="${p.name}" aria-label="Nome do projeto" /><span id="p-study-badge"></span></div>
         </div>
         <div class="row row-wrap">
           <button class="btn btn-ai" type="button" data-p="plan" data-provider="claude" title="Abre o Claude com o projeto e os estudos vinculados">✨ Planejar com Claude</button>
@@ -679,13 +862,13 @@ export function renderDetail(view, route) {
               <button type="button" data-notes-mode="edit" title="Editar">✎</button>
               <button type="button" data-notes-mode="preview" title="Visualizar">👁</button>
             </div>
-            <textarea class="md-editor" id="p-notes" rows="10" placeholder="Decisões, arquitetura, links úteis, aprendizados…">${p.notes}</textarea>
+            <textarea class="md-editor" id="p-notes" rows="6" placeholder="Decisões, arquitetura, links úteis, aprendizados…">${p.notes}</textarea>
             <div class="md-preview markdown" id="p-notes-preview"></div>
           </div>
         </section>
         <div class="project-side">
+          <div id="p-requests-panel"></div>
           <div id="p-local-panel"></div>
-          <div id="p-repo-panel"></div>
           <section class="panel">
             <header class="panel-head"><h2>📚 Estudos de referência</h2><button class="btn btn-sm" type="button" data-p="add-items">＋ Vincular estudos</button></header>
             <div class="mini-list" id="p-items"></div>
@@ -693,12 +876,22 @@ export function renderDetail(view, route) {
           </section>
         </div>
       </div>
+      <section class="panel p-insights" id="p-insights" hidden>
+        <div class="p-tabs" role="tablist" aria-label="Código e estudo">
+          <button class="p-tab" type="button" role="tab" data-tab="code">🧪 Análise do código <em id="p-tab-code"></em></button>
+          <button class="p-tab" type="button" role="tab" data-tab="study">🎯 Para estudar <em id="p-tab-study"></em></button>
+        </div>
+        <div class="p-pane" role="tabpanel" data-pane="code" id="p-repo-panel"></div>
+        <div class="p-pane" role="tabpanel" data-pane="study" id="p-practice-panel"></div>
+      </section>
       <div class="danger-zone"><button class="btn btn-sm btn-danger" type="button" data-p="delete">Excluir projeto</button></div>
     </div>`);
   drawTasks();
   drawItems();
   drawNotes();
   drawRepo();
+  // As aulas do workspace chegam depois (armazenamento): o painel "Para estudar" é refeito com elas.
+  loadCatalog().then(() => alive && project() && drawPractice());
   refreshLocal();
   if (repoOfProject(p)) scanRepos();
 
@@ -762,6 +955,23 @@ export function renderDetail(view, route) {
       if (notesMode === 'edit') view.querySelector('#p-notes').focus();
       return;
     }
+    if (t.closest('[data-star]')) {
+      await toggleImportant(id);
+      return;
+    }
+    const tabButton = t.closest('[data-tab]');
+    if (tabButton) {
+      tab = tabButton.dataset.tab;
+      localStorage.setItem('sinapse:project-tab', tab);
+      drawTabs();
+      return;
+    }
+    const requestKind = t.closest('[data-request]')?.dataset.request;
+    if (requestKind) {
+      saveText.flush();
+      runProjectRequest(id, requestKind);
+      return;
+    }
     const action = t.closest('[data-p]')?.dataset.p;
     if (!action) return;
     saveText.flush();
@@ -809,6 +1019,12 @@ export function renderDetail(view, route) {
       const added = await addFindingTask(id, finding);
       toast(added ? 'Tarefa criada no projeto.' : 'Essa tarefa já está no projeto.', { type: added ? 'ok' : 'info' });
       drawTasks();
+    } else if (action === 'practice-link') {
+      await save({ itemIds: uniqueStrings([...project().itemIds, t.closest('[data-p]').dataset.item]) });
+      drawItems();
+      drawPractice();
+    } else if (action === 'practice-topic') {
+      await addTopics(t.closest('[data-p]').dataset.topic);
     } else if (action === 'add-items') {
       const ids = await pickItems({ title: 'Vincular estudos ao projeto', exclude: new Set(current.itemIds), okLabel: 'Vincular' });
       if (ids?.length) {
@@ -835,7 +1051,10 @@ export function renderDetail(view, route) {
       if (change.projects.includes(id)) location.hash = '#/projetos';
       return;
     }
-    if (change.items.length) drawItems();
+    if (change.items.length) {
+      drawItems();
+      drawPractice();
+    }
     if (change.projects.includes(id)) {
       drawRepo();
       refreshLocal();
@@ -847,6 +1066,7 @@ export function renderDetail(view, route) {
   });
   const offRepos = onReposChange(() => project() && refreshLocal());
   const offJobs = onAiJobs(() => alive && project() && drawRepoActions());
+  const offRequests = onProjectJobs(() => alive && project() && drawRequests());
   return () => {
     alive = false;
     saveText.flush();
@@ -859,5 +1079,6 @@ export function renderDetail(view, route) {
     unsubscribe();
     offRepos();
     offJobs();
+    offRequests();
   };
 }

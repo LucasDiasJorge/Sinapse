@@ -7,6 +7,7 @@ import { call, onHostEvent } from './sync.js';
 import { currentFocus, onFocusChange, startFocus, stopFocus, togglePause } from './focus.js';
 import { isReadable } from './palette.js';
 import { toast } from './ui.js';
+import { batchState, onJobsChange, runningJobs } from './course/jobs.js';
 
 const PER_GROUP = 4;
 const KEEPALIVE_MS = 60_000;
@@ -39,6 +40,17 @@ function topics(session) {
   );
 }
 
+/** As aulas sendo escritas pelo Claude Code, como um tópico à frente na barra: "Aulas 2/5 · Escrevendo a aula". */
+function lessonTopics() {
+  const lot = batchState();
+  const jobs = runningJobs();
+  if (!lot && !jobs.length) return [];
+  const job = jobs[0];
+  const title = lot ? `🧭 Aulas ${Math.min(lot.total, lot.done + lot.failed + 1)}/${lot.total}` : '🧭 Criando aula';
+  const meta = [job?.title, job?.stage].filter(Boolean).join(' · ');
+  return [{ id: 'lesson-jobs', title, group: 'Aulas', meta, color: '', href: '#/estudar', focusable: false, active: false }];
+}
+
 function snapshot() {
   const { focusMinutes, breakMinutes, accentColor } = store.settings();
   const session = currentFocus();
@@ -46,7 +58,7 @@ function snapshot() {
     focusMinutes,
     // A cor escolhida nas Configurações; vazia, a barra segue a do Windows (que ela mesma lê).
     accent: accentColor || '',
-    topics: topics(session),
+    topics: [...lessonTopics(), ...topics(session)],
     focus: session && {
       itemId: session.itemId,
       title: session.title,
@@ -125,5 +137,6 @@ export function initStudyBar() {
   store.subscribe((change) => {
     if (change.items.length || change.meta) push();
   });
+  onJobsChange(push);
   send();
 }

@@ -10,9 +10,6 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,7 +29,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.lucasjorge.sinapse.data.dueCards
 import com.lucasjorge.sinapse.ui.GlassBackdrop
 import com.lucasjorge.sinapse.ui.sideFill
 import com.lucasjorge.sinapse.ui.Appearance
@@ -52,24 +48,26 @@ import com.lucasjorge.sinapse.ui.ProjectsScreen
 import com.lucasjorge.sinapse.ui.ReviewScreen
 import com.lucasjorge.sinapse.ui.SettingsScreen
 import com.lucasjorge.sinapse.ui.SinapseTheme
+import com.lucasjorge.sinapse.ui.ShareScreen
+import com.lucasjorge.sinapse.data.Share
+import com.lucasjorge.sinapse.data.Shared
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab("library", "Biblioteca", Icons.AutoMirrored.Outlined.MenuBook),
     Tab("notes", "Anotações", Icons.Outlined.Mic),
-    Tab("review", "Revisar", Icons.Outlined.Style),
     Tab("lessons", "Aulas", Icons.Outlined.Explore),
     Tab("projects", "Projetos", Icons.Outlined.RocketLaunch),
 )
 
 class MainActivity : ComponentActivity() {
-    private var shared by mutableStateOf<String?>(null)
+    private var shared by mutableStateOf<Shared?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        shared = sharedText(intent)
+        shared = Share.parse(intent)
         setContent {
             // Muda quando a pessoa mexe na aparência nas Configurações; a do computador vem junto com a biblioteca.
             var appearanceVersion by remember { mutableIntStateOf(0) }
@@ -88,14 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        sharedText(intent)?.let { shared = it }
-    }
-
-    private fun sharedText(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_SEND) return null
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        return listOf(subject, text).filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
+        Share.parse(intent)?.let { shared = it }
     }
 }
 
@@ -111,7 +102,7 @@ fun appearanceOf(settings: Settings, desktop: JsonObject?): Appearance =
     else Appearance(theme = settings.theme, font = if (settings.dyslexicFont) "opendyslexic" else "system", backdrop = "mica")
 
 @Composable
-private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -> Unit) {
+private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = context.repository
     val library by repository.library.collectAsStateWithLifecycle()
@@ -119,12 +110,17 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val start = if (repository.isConfigured) "library" else "settings"
-    // Contar os cartões a revisar percorre todos os baralhos: só quando a biblioteca muda.
-    val due = remember(library) { dueCards(library.items).size }
 
+    // Texto compartilhado vira anotação; link ou PDF, estudo (tela de confirmação). noteText: o texto da anotação nova.
+    var noteText by remember { mutableStateOf("") }
     LaunchedEffect(shared) {
-        if (shared != null) {
-            nav.navigate("note/new")
+        when (shared) {
+            is Shared.Text -> {
+                noteText = shared.text
+                nav.navigate("note/new")
+            }
+            is Shared.Link, is Shared.Pdf -> nav.navigate("share")
+            null -> {}
         }
     }
 
@@ -148,10 +144,7 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -
                                     restoreState = true
                                 }
                             },
-                            icon = {
-                                if (tab.route == "review" && due > 0) BadgedBox(badge = { Badge(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary) { Text(if (due > 99) "99+" else "$due") } }) { Icon(tab.icon, null) }
-                                else Icon(tab.icon, null)
-                            },
+                            icon = { Icon(tab.icon, null) },
                             label = { Text(tab.label, maxLines = 1, softWrap = false) },
                         )
                     }
@@ -163,11 +156,10 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -
         NavHost(nav, startDestination = start, modifier = Modifier) {
             composable("library") { LibraryScreen(padding, onOpen = { nav.navigate("item/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("notes") { NotesScreen(padding, onOpen = { nav.navigate("note/$it") }, onSettings = { nav.navigate("settings") }) }
-            composable("review") { ReviewScreen(padding, itemId = "", onBack = null, onSettings = { nav.navigate("settings") }) }
             composable("lessons") { LessonsScreen(padding, onOpen = { nav.navigate("lesson/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("projects") { ProjectsScreen(padding, onOpen = { nav.navigate("project/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("project/{id}") { back ->
-                ProjectScreen(id = back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("item/$it") })
+                ProjectScreen(id = back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("item/$it") }, onOpenLesson = { nav.navigate("lesson/$it") })
             }
             composable("item/{id}") { back ->
                 ItemScreen(
@@ -184,12 +176,37 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -
                 val id = back.arguments?.getString("id").orEmpty()
                 NoteEditorScreen(
                     id = id,
-                    initialText = if (id == "new") shared.orEmpty() else "",
+                    initialText = if (id == "new") noteText else "",
                     onDone = {
+                        noteText = ""
                         onSharedHandled()
                         nav.popBackStack()
                     },
                 )
+            }
+            composable("share") {
+                val current = shared
+                if (current == null || current is Shared.Text) {
+                    LaunchedEffect(Unit) { nav.popBackStack() }
+                } else {
+                    ShareScreen(
+                        shared = current,
+                        // Sai da tela antes de limpar o compartilhamento (sem ele, a rota "share" volta sozinha).
+                        onSaved = { id ->
+                            nav.navigate("item/$id") { popUpTo("share") { inclusive = true } }
+                            onSharedHandled()
+                        },
+                        onAsNote = { text ->
+                            noteText = text
+                            nav.navigate("note/new") { popUpTo("share") { inclusive = true } }
+                            onSharedHandled()
+                        },
+                        onCancel = {
+                            nav.popBackStack()
+                            onSharedHandled()
+                        },
+                    )
+                }
             }
             composable("lesson/{id}") { back ->
                 LessonScreen(

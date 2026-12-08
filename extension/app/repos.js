@@ -149,9 +149,10 @@ export const cancelRepoReview = (projectId) => cancelAiJob(reviewKey(projectId))
 /** "✓ Usar a resposta": o que a IA já escreveu na tela vira a revisão agora. */
 export const takeRepoReviewNow = (projectId) => takeAnswerNow(reviewKey(projectId));
 
-async function saveReview(projectId, text, provider) {
+/** Grava a revisão (texto com o bloco JSON) no projeto. extra: campos a mais, como o report do Claude Code. */
+export async function saveReview(projectId, text, provider, extra = {}) {
   const parsed = parseReviewAnswer(text) || {};
-  const review = { text: text.trim(), provider, at: Date.now(), score: parsed.score ?? null, summary: parsed.summary || '', dimensions: parsed.dimensions || [], findings: parsed.findings || [] };
+  const review = { text: text.trim(), provider, at: Date.now(), score: parsed.score ?? null, summary: parsed.summary || '', dimensions: parsed.dimensions || [], findings: parsed.findings || [], ...extra };
   await store.updateProject(projectId, (current) => ({ repo: { ...current.repo, ai: review } }), 'repo-ai');
   return review;
 }

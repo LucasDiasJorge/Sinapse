@@ -10,6 +10,7 @@ import { newerPriority } from './insights.js';
 import { normalizeNote } from './notes.js';
 import { mergeWeeklyReviews } from './weekly.js';
 import { mergeCourseProgress, normalizeCourseProgress } from './course.js';
+import { mergeRequests, normalizeRequests } from './project-requests.js';
 
 export { normalizeNote };
 
@@ -364,6 +365,8 @@ function normalizeReview(ai) {
       .map((d) => ({ id: String(d?.id || '').slice(0, 40), label: String(d?.label || '').slice(0, 80), score: score100(d?.score), comment: String(d?.comment || '').slice(0, 400) }))
       .filter((d) => d.id && d.score != null),
     findings: list(ai.findings).slice(0, 20).map(normalizeFinding).filter(Boolean),
+    // O relatório em Markdown gravado na pasta de dados (análise do Claude Code), quando há.
+    ...(/^analises\/[\w.-]+\.md$/.test(String(ai.report || '')) ? { report: String(ai.report) } : {}),
   };
 }
 
@@ -400,6 +403,9 @@ export function normalizeProject(raw = {}) {
     notes: String(raw.notes || ''),
     createdAt: Number(raw.createdAt) || Date.now(),
     updatedAt: Number(raw.updatedAt) || Date.now(),
+    // Só aparecem no arquivo quando valem: projeto importante (a estrela) e pedidos ao PC (project-requests.js).
+    ...(raw.important === true ? { important: true } : {}),
+    ...(normalizeRequests(raw.requests) ? { requests: normalizeRequests(raw.requests) } : {}),
   };
 }
 
@@ -698,6 +704,7 @@ function mergeProjects(local, incoming) {
     itemIds: uniqueStrings([...newer.itemIds, ...older.itemIds]),
     tasks: mergeById(newer.tasks, older.tasks),
     notes: mergeText(newer.notes, older.notes),
+    requests: mergeRequests(newer.requests, older.requests),
     createdAt: Math.min(local.createdAt, incoming.createdAt),
     updatedAt: Math.max(local.updatedAt, incoming.updatedAt),
   });
