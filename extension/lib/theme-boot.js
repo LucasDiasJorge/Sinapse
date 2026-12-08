@@ -19,7 +19,8 @@
     }
     var theme = localStorage.getItem('estudoteca:theme');
     if (theme === 'system') theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+    root.dataset.theme = theme === 'light' || theme === 'sepia' ? 'light' : 'dark';
+    if (theme === 'sepia') root.dataset.tone = 'sepia';
     var accent = JSON.parse(localStorage.getItem('estudoteca:accent') || 'null');
     var vars = accent && accent.vars && accent.vars[root.dataset.theme];
     if (vars) Object.keys(vars).forEach(function (name) { root.style.setProperty(name, vars[name]); });
