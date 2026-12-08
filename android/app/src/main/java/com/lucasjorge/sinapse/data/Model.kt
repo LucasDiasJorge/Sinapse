@@ -1,0 +1,341 @@
+package com.lucasjorge.sinapse.data
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+// O modelo visto pela tela: leituras dos JSONs da biblioteca, com os mesmos rótulos da extensão
+// (extension/lib/taxonomy.js, db.js, course.js e flashcards.js).
+
+data class Option(val id: String, val label: String, val icon: String)
+
+val STATUSES = listOf(
+    Option("todo", "A estudar", "○"),
+    Option("doing", "Estudando", "◐"),
+    Option("done", "Estudado", "✓"),
+    Option("discarded", "Descartável", "🗑"),
+)
+
+val TYPES = listOf(
+    Option("video", "Vídeo", "🎬"),
+    Option("article", "Artigo", "📄"),
+    Option("course", "Curso", "🎓"),
+    Option("docs", "Documentação", "📚"),
+    Option("repo", "Repositório", "💻"),
+    Option("paper", "Paper / PDF", "📑"),
+    Option("book", "Livro", "📖"),
+    Option("podcast", "Podcast / áudio", "🎧"),
+    Option("topic", "Tópico para pesquisar", "💡"),
+    Option("other", "Outro", "🔗"),
+)
+
+const val FALLBACK_CATEGORY = "outros"
+const val DAY_MS = 86_400_000L
+
+fun statusOf(id: String) = STATUSES.firstOrNull { it.id == id } ?: STATUSES[0]
+fun typeOf(id: String) = TYPES.firstOrNull { it.id == id } ?: TYPES.last()
+
+data class Subcategory(val name: String, val keywords: List<String>)
+
+data class Category(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val color: String,
+    val keywords: List<String>,
+    val subcategories: List<Subcategory>,
+) {
+    companion object {
+        fun from(json: JsonObject) = Category(
+            id = json.str("id"),
+            name = json.str("name", "Sem nome"),
+            icon = json.str("icon", "📁"),
+            color = json.str("color", "#64748b"),
+            keywords = json.strings("keywords"),
+            subcategories = json.objects("subcategories").map { Subcategory(it.str("name"), it.strings("keywords")) },
+        )
+
+        val FALLBACK = Category(FALLBACK_CATEGORY, "Outros", "📦", "#64748b", emptyList(), emptyList())
+    }
+}
+
+class Card(val json: JsonObject) {
+    val id get() = json.str("id")
+    val q get() = json.str("q")
+    val a get() = json.str("a")
+    val box get() = json.long("box").toInt()
+    val due get() = json.long("due")
+    val reviewedAt get() = json.long("reviewedAt")
+    fun isDue(now: Long = System.currentTimeMillis()) = due == 0L || due <= now
+}
+
+class Material(val json: JsonObject) {
+    val id get() = json.str("id")
+    val kind get() = json.str("kind")
+    val title get() = json.str("title")
+    val text get() = json.str("text")
+    val url get() = json.str("url")
+    val cards get() = json.objects("cards").map(::Card)
+}
+
+class Item(val json: JsonObject) {
+    val id get() = json.str("id")
+    val title get() = json.str("title", "Sem título")
+    val url get() = json.str("url")
+    val type get() = json.str("type", "article")
+    val status get() = json.str("status", "todo")
+    val category get() = json.str("category", FALLBACK_CATEGORY)
+    val subcategories get() = json.strings("subcategories")
+    val important get() = json.bool("important")
+    val description get() = json.str("description")
+    val notes get() = json.str("notes")
+    val summary get() = json.str("summary")
+    val thumbnail get() = json.str("thumbnail")
+    val estimatedMinutes get() = json.long("estimatedMinutes").toInt()
+    val percent get() = json.obj("progress")?.double("percent")?.toInt() ?: 0
+    val page get() = json.obj("progress")?.long("page")?.toInt() ?: 0
+    val createdAt get() = json.long("createdAt")
+    val updatedAt get() = json.long("updatedAt")
+    val openedAt get() = json.long("openedAt")
+    val author get() = json.obj("source")?.str("author").orEmpty()
+    val siteName get() = json.obj("source")?.str("siteName").orEmpty()
+    val domain get() = json.obj("source")?.str("domain").orEmpty()
+    val aiScore get() = json.obj("aiPriority")?.let { if (it["score"] != null) it.long("score").toInt() else null }
+    val aiReason get() = json.obj("aiPriority")?.str("reason").orEmpty()
+    val reviewAt get() = json.obj("review")?.long("nextAt") ?: 0L
+    val highlights get() = json.objects("highlights")
+    val materials get() = json.objects("materials").map(::Material)
+    val decks get() = materials.filter { it.kind == "flashcards" }
+    val lessons get() = json.objects("lessons")
+    val hasText get() = json.bool("hasArticle") || json.bool("hasTranscript") || json.bool("hasPdfText")
+    val fileName get() = json.obj("file")?.str("name").orEmpty()
+    val pages get() = json.obj("file")?.long("pages")?.toInt() ?: 0
+    val youtubeId get() = json.obj("video")?.str("id").orEmpty()
+}
+
+class Reply(val json: JsonObject) {
+    val provider get() = json.str("provider")
+    val question get() = json.str("question")
+    val text get() = json.str("text")
+    val createdAt get() = json.long("createdAt")
+}
+
+class Note(val json: JsonObject) {
+    val id get() = json.str("id")
+    val text get() = json.str("text")
+    val category get() = json.str("category", FALLBACK_CATEGORY)
+    val categorySource get() = json.str("categorySource", "auto")
+    val subcategories get() = json.strings("subcategories")
+    val source get() = json.str("source", "voice")
+    val replies get() = json.objects("replies").map(::Reply)
+    val createdAt get() = json.long("createdAt")
+    val updatedAt get() = json.long("updatedAt")
+}
+
+/** Rótulos dos capítulos e quadros das aulas (extension/lib/course.js). */
+val CHAPTERS = mapOf(
+    "contexto" to ("Contexto" to 0xFFC8A165),
+    "problema" to ("Problema" to 0xFFE5484D),
+    "tecnica" to ("Técnica" to 0xFF3E8EF7),
+    "solucao" to ("Solução" to 0xFF30A46C),
+    "tradeoff" to ("Trade-off" to 0xFFF5A524),
+    "insight" to ("Insight" to 0xFF8E4EC6),
+    "recap" to ("Resumo" to 0xFF8B8D98),
+)
+
+val CALLOUTS = mapOf(
+    "insight" to ("Para guardar" to "💡"),
+    "dica" to ("Dica" to "👉"),
+    "alerta" to ("Cuidado" to "⚠️"),
+    "proxima" to ("Próxima aula" to "➜"),
+)
+
+val LEVELS = mapOf("iniciante" to "iniciante", "intermediario" to "intermediário", "avancado" to "avançado")
+
+class Lesson(val json: JsonObject, val path: String) {
+    val id get() = json.str("id")
+    val title get() = json.str("title")
+    val summary get() = json.str("summary")
+    val minutes get() = json.long("minutes").toInt()
+    val level get() = LEVELS[json.str("level")] ?: json.str("level")
+    val area get() = json.str("area", path.split('/').getOrElse(1) { FALLBACK_CATEGORY })
+    val topic get() = json.str("topic")
+    val order get() = json.long("order", 9999)
+    val steps get() = json.objects("steps")
+    val goals get() = json.objects("goals")
+    val metrics get() = json.objects("metrics")
+    val sourceItemId get() = json.obj("source")?.str("itemId").orEmpty()
+    val sourceTitle get() = json.obj("source")?.str("title").orEmpty()
+}
+
+data class LessonProgress(val step: Int, val seen: Int, val done: Long, val updatedAt: Long) {
+    val state get() = if (done > 0) "done" else if (seen > 0 || step > 0) "doing" else "new"
+
+    fun toJson() = JsonObject(mapOf("step" to json(step), "seen" to json(seen), "done" to json(done), "updatedAt" to json(updatedAt)))
+
+    companion object {
+        fun from(json: JsonObject?): LessonProgress? = json?.let {
+            val step = maxOf(0, it.long("step").toInt())
+            LessonProgress(step, maxOf(step, it.long("seen").toInt()), maxOf(0, it.long("done")), maxOf(0, it.long("updatedAt")))
+        }
+
+        /** advanceProgress: ir ao passo `step` de `total`; chegar ao último conclui a aula. */
+        fun advance(current: LessonProgress?, step: Int, total: Int, now: Long = System.currentTimeMillis()): LessonProgress {
+            val before = current ?: LessonProgress(0, 0, 0, 0)
+            val last = maxOf(0, total - 1)
+            val at = step.coerceIn(0, last)
+            return LessonProgress(at, maxOf(before.seen, at), if (before.done > 0) before.done else if (at >= last && total > 0) now else 0, now)
+        }
+    }
+}
+
+/** Flashcards: a revisão Leitner da extensão. */
+object Leitner {
+    val BOX_DAYS = listOf(0, 1, 3, 7, 14, 30, 60)
+    const val MAX_BOX = 6
+    private const val AGAIN_DELAY_MS = 10 * 60 * 1000L
+
+    fun grade(card: JsonObject, grade: String, now: Long = System.currentTimeMillis()): JsonObject {
+        val box = card.long("box").toInt()
+        return when (grade) {
+            "again" -> card.with("box" to json(0), "due" to json(now + AGAIN_DELAY_MS), "reviewedAt" to json(now))
+            "hard" -> card.with("box" to json(maxOf(1, box)), "due" to json(now + DAY_MS), "reviewedAt" to json(now))
+            else -> {
+                val next = minOf(MAX_BOX, box + 1)
+                card.with("box" to json(next), "due" to json(now + BOX_DAYS[next] * DAY_MS), "reviewedAt" to json(now))
+            }
+        }
+    }
+
+    /** Quando o cartão volta, para o rótulo do botão. */
+    fun hint(card: Card, grade: String): String = when (grade) {
+        "again" -> "10 min"
+        "hard" -> "1 dia"
+        else -> BOX_DAYS[minOf(MAX_BOX, card.box + 1)].let { if (it == 1) "1 dia" else "$it dias" }
+    }
+}
+
+data class DueCard(val itemId: String, val itemTitle: String, val deckId: String, val card: Card)
+
+/** dueCards: os já revisados antes dos novos; em cada grupo, pela ordem de vencimento. */
+fun dueCards(items: List<Item>, now: Long = System.currentTimeMillis(), itemId: String = "", all: Boolean = false): List<DueCard> =
+    items.asSequence()
+        .filter { it.status != "discarded" && (itemId.isEmpty() || it.id == itemId) }
+        .flatMap { item -> item.decks.asSequence().flatMap { deck -> deck.cards.asSequence().map { DueCard(item.id, item.title, deck.id, it) } } }
+        .filter { all || it.card.isDue(now) }
+        .sortedWith(compareBy<DueCard> { if (it.card.reviewedAt == 0L) 1 else 0 }.thenBy { it.card.due })
+        .toList()
+
+/**
+ * Área e subcategorias de um texto pelas palavras-chave das áreas da biblioteca (uma versão enxuta do classify da
+ * extensão: n-gramas das palavras, a 1ª linha pesando como título).
+ */
+object Classifier {
+    private val TOKEN = Regex("[\\p{L}\\p{N}+#.]+")
+
+    private fun tokens(text: String) = TOKEN.findAll(normalizeText(text)).map { it.value.trim('.') }.filter { it.isNotEmpty() }.toList()
+
+    fun classify(text: String, categories: List<Category>): Pair<String, List<String>> {
+        data class Entry(val cat: String, val sub: String?, val words: Int)
+        val index = HashMap<String, MutableList<Entry>>()
+        var maxN = 1
+        for (category in categories) {
+            fun add(keyword: String, sub: String?) {
+                val gram = tokens(keyword).joinToString(" ")
+                if (gram.isEmpty()) return
+                val words = gram.count { it == ' ' } + 1
+                maxN = maxOf(maxN, words)
+                index.getOrPut(gram) { mutableListOf() } += Entry(category.id, sub, words)
+            }
+            add(category.name, null)
+            category.keywords.forEach { add(it, null) }
+            category.subcategories.forEach { sub ->
+                add(sub.name, sub.name)
+                sub.keywords.forEach { add(it, sub.name) }
+            }
+        }
+        val catScores = HashMap<String, Double>()
+        val subScores = HashMap<Pair<String, String>, Double>()
+        val title = text.trim().lineSequence().firstOrNull().orEmpty()
+        for ((part, weight) in listOf(title to 3.0, text to 1.0)) {
+            val words = tokens(part)
+            val counts = HashMap<String, Int>()
+            for (n in 1..maxN) for (start in 0..words.size - n) counts.merge(words.subList(start, start + n).joinToString(" "), 1, Int::plus)
+            for ((gram, count) in counts) {
+                val entries = index[gram] ?: continue
+                for (entry in entries) {
+                    val value = weight * minOf(count, 3) * (1 + 0.5 * (entry.words - 1))
+                    catScores.merge(entry.cat, value, Double::plus)
+                    if (entry.sub != null) subScores.merge(entry.cat to entry.sub, value, Double::plus)
+                }
+            }
+        }
+        val top = catScores.filterKeys { it != FALLBACK_CATEGORY }.maxByOrNull { it.value }?.key ?: return FALLBACK_CATEGORY to emptyList()
+        val subs = subScores.filterKeys { it.first == top }.entries.sortedByDescending { it.value }.take(3).map { it.key.second }
+        return top to subs
+    }
+}
+
+/** A biblioteca inteira, lida da cópia local. */
+data class Library(
+    val items: List<Item> = emptyList(),
+    val notes: List<Note> = emptyList(),
+    val categories: List<Category> = listOf(Category.FALLBACK),
+    val lessons: List<Lesson> = emptyList(),
+    val course: Map<String, LessonProgress> = emptyMap(),
+    val meta: JsonObject? = null,
+) {
+    fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.firstOrNull { it.id == FALLBACK_CATEGORY } ?: Category.FALLBACK
+    fun item(id: String) = items.firstOrNull { it.id == id }
+    fun note(id: String) = notes.firstOrNull { it.id == id }
+    fun lesson(id: String) = lessons.firstOrNull { it.id == id }
+
+    companion object {
+        fun from(files: Map<String, String>): Library {
+            val items = ArrayList<Item>()
+            val notes = ArrayList<Note>()
+            val lessons = ArrayList<Lesson>()
+            var meta: JsonObject? = null
+            for ((path, text) in files) {
+                val value = StableJson.parseObject(text) ?: continue
+                when {
+                    path == Paths.META -> meta = value
+                    value.bool("deleted") -> Unit
+                    path.startsWith(Paths.ITEMS) -> items += Item(value)
+                    path.startsWith(Paths.NOTES) -> notes += Note(value)
+                    path.startsWith(Paths.LESSONS) -> if (value.arr("steps").isNotEmpty()) lessons += Lesson(value, path)
+                }
+            }
+            val categories = meta?.objects("categories")?.map(Category::from)?.takeIf { it.isNotEmpty() } ?: listOf(Category.FALLBACK)
+            val course = meta?.obj("course")?.mapNotNull { (id, value) -> LessonProgress.from(value as? JsonObject)?.let { id to it } }?.toMap().orEmpty()
+            return Library(
+                items = items.sortedByDescending { it.createdAt },
+                notes = notes.sortedByDescending { it.createdAt },
+                categories = if (categories.any { it.id == FALLBACK_CATEGORY }) categories else categories + Category.FALLBACK,
+                lessons = lessons.sortedWith(compareBy({ it.area }, { it.order }, { it.title })),
+                course = course,
+                meta = meta,
+            )
+        }
+    }
+}
+
+/** Uma anotação nova ou editada no formato de normalizeNote. */
+fun newNote(text: String, category: String, categorySource: String, subcategories: List<String>, source: String, now: Long = System.currentTimeMillis()) =
+    JsonObject(
+        mapOf(
+            "id" to json(uid("nte")),
+            "text" to json(text),
+            "category" to json(category),
+            "categorySource" to json(categorySource),
+            "subcategories" to jsonArray(subcategories),
+            "source" to json(source),
+            "lang" to json("pt-BR"),
+            "replies" to JsonArray(emptyList()),
+            "createdAt" to json(now),
+            "updatedAt" to json(now),
+        ),
+    )
+
+fun tombstone(id: String, now: Long = System.currentTimeMillis()) =
+    JsonObject(mapOf("id" to json(id), "deleted" to JsonPrimitive(true), "updatedAt" to json(now)))
