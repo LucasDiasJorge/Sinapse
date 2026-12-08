@@ -65,6 +65,17 @@ body {
   --win-accent: var(--accent-strong);
   --win-on-accent: #fff;
 }
+:root[data-theme='light'][data-tone='sepia'] {
+  --field-fill: rgb(255 250 235 / 0.7);
+  --field-fill-hover: rgb(252 245 225 / 0.6);
+  --field-stroke: rgb(90 60 20 / 0.12);
+  --field-stroke-strong: rgb(90 60 20 / 0.5);
+  --card-fill: rgb(255 250 235 / 0.7);
+  --card-stroke: rgb(90 60 20 / 0.12);
+  --subtle-hover: rgb(90 60 20 / 0.06);
+  --subtle-press: rgb(90 60 20 / 0.04);
+}
+
 .fi {
   display: inline-block;
   font: normal 16px/1 var(--fluent);
