@@ -11,13 +11,15 @@ import { readSystemAccent, readSystemWallpaper } from './system.js';
 import { raiseWindow, stretchWindow, frameWindow } from './window.js';
 import { createBar } from './bar.js';
 import { createTts } from './tts.js';
+import { createLessons } from './lessons.js';
 
 // O Chrome recusa mensagens do host com mais de 1 MB.
 const MAX_RESPONSE_BYTES = 1000 * 1024;
 // Os pedidos dos repositórios dos projetos (clonar, atualizar, abrir) mexem em outras pastas, não no workspace: rodam em
 // paralelo, sem esperar a fila da sincronização, e um clone demorado não segura o resto. Os da barra de estudo e os da
-// voz (baixar uma voz leva minutos; falar, até o áudio acabar) também.
-const PARALLEL = /^(repo|bar|tts)[A-Z]/;
+// voz (baixar uma voz leva minutos; falar, até o áudio acabar) também, e os das aulas (o Claude Code leva minutos
+// para escrever uma).
+const PARALLEL = /^(repo|bar|tts|lesson)[A-Z]/;
 const configFile = process.env.ESTUDOTECA_HOST_CONFIG || path.join(path.dirname(fileURLToPath(import.meta.url)), 'config.json');
 
 function loadConfig() {
@@ -45,6 +47,8 @@ async function handle(message) {
   // As vozes neurais (Piper) ficam na pasta do usuário, fora do workspace.
   if (/^tts[A-Z]/.test(message?.type) && Object.hasOwn(tts, message.type)) return tts[message.type](message);
   const config = loadConfig();
+  // As aulas escritas pelo Claude Code: avisam cada etapa à extensão com { event: 'lesson' }.
+  if (/^lesson[A-Z]/.test(message?.type) && Object.hasOwn(lessons, message.type)) return lessons[message.type](message, config);
   const operations = { ...createWorkspace(config, { saveConfig }), ...createRepos(config) };
   const operation = Object.hasOwn(operations, message?.type) ? operations[message.type] : null;
   if (!operation) throw new HostError(`Pedido desconhecido: ${message?.type}`, 'INVALID');
@@ -61,6 +65,7 @@ function send(message) {
 
 const bar = createBar(send);
 const tts = createTts();
+const lessons = createLessons(send);
 
 let buffer = Buffer.alloc(0);
 let queue = Promise.resolve();

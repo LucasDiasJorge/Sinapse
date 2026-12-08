@@ -5,3 +5,6 @@ host/com.lucasjorge.estudoteca.json
 # Gerados pelo desktop\install.ps1 (o ícone leva no nome um pedaço do hash do desenho).
 desktop/*.ico
 desktop/EstudotecaBarra.json
+
+# Textos preparados para o Claude Code escrever aulas (scripts/aula-conteudo.mjs).
+.cache/

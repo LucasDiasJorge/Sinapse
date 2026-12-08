@@ -25,6 +25,8 @@ import { renderDiagrams } from '../diagrams.js';
 import { zoomFigureOnClick } from '../figure-zoom.js';
 import { cancelTldr, onTldrChange, takeTldrNow, tldrJob } from '../tldr-ai.js';
 import { setDockContext } from '../web-dock.js';
+import { loadCatalog, lessonsOfItem } from '../course/catalog.js';
+import { jobOf, onJobsChange, openCreateDialog } from '../course/jobs.js';
 
 // Preferências da sessão (sobrevivem à troca de item).
 const prefs = { side: 'notes', notesMode: 'edit', summaryMode: 'preview', follow: true, fontSize: null };
@@ -54,6 +56,10 @@ function renderHead(ctx) {
   const head = ctx.view.querySelector('#head');
   // O cabeçalho é redesenhado a cada gravação de progresso (o vídeo tocando, por exemplo): o menu aberto continua aberto.
   const menuOpen = !!head.querySelector('details.menu')?.open;
+  // A aula interativa feita deste estudo (pelo Claude Code): abrir, acompanhar a criação ou criar.
+  const readable = isReadable(it);
+  const lesson = readable ? lessonsOfItem(it.id)[0] : null;
+  const job = readable ? jobOf(it.id) : null;
   head.innerHTML = String(html`
     <a class="icon-btn" href="#/biblioteca" title="Voltar para a biblioteca">←</a>
     <div class="grow study-title">
@@ -74,6 +80,8 @@ function renderHead(ctx) {
       <button class="icon-btn is-tired${it.tired ? ' is-on' : ''}" type="button" data-head="tired" title="${it.tired ? 'Associado aos dias cansados (clique para tirar)' : 'Associar aos dias cansados (aparece na lista de até 15 min)'}" aria-pressed="${String(it.tired)}">⚡</button>
       <span class="divider"></span>
       ${isReadable(it) ? html`<a class="btn btn-sm" href="#/estudar/${it.id}" title="Ler sem distrações, na aba Estudar: só o texto, com sumário e notas ao lado">📖 Estudar</a>` : ''}
+      ${lesson ? html`<a class="btn btn-sm" href="#/aula/${lesson.id}" title="${`Aula interativa feita deste estudo: ${lesson.title}`}">🧭 Aula</a>` : ''}
+      ${!lesson && job ? html`<button class="btn btn-sm" type="button" disabled title="${job.stage || 'O Claude Code está escrevendo a aula'}"><span class="cs-spinner"></span> Criando aula…</button>` : ''}
       ${isListenable(it) ? html`<button class="btn btn-sm" type="button" data-head="listen" title="Ouvir com a voz neural, num player com pausar, continuar e ±10 s">🔊 Ouvir</button>` : ''}
       <button class="btn btn-sm btn-ai" type="button" data-head="tldr" data-provider="${provider}" title="Abre o ${AI_NAMES[provider]} com o conteúdo e pede uma explicação enxuta e estruturada">✨ TL;DR</button>
       <button class="btn btn-sm${focusing ? ' is-on' : ''}" type="button" data-head="focus" title="${focusing ? 'Encerrar a sessão de foco' : `Sessão de foco de ${store.settings().focusMinutes} min, com pausa no fim`}">${focusing ? '■ Parar foco' : '⏱ Foco'}</button>
@@ -81,6 +89,7 @@ function renderHead(ctx) {
         <summary class="icon-btn" title="Mais ações" aria-label="Mais ações">⋯</summary>
         <div class="menu-list">
           <button class="menu-item" type="button" data-head="tldr" data-provider="${other}">✨ TL;DR com ${AI_NAMES[other]}</button>
+          ${readable && !job ? html`<button class="menu-item" type="button" data-head="lesson" title="O Claude Code lê este estudo e escreve uma aula com passos e diagrama animado, na trilha da área">${lesson ? '🧭 Refazer a aula com o Claude Code…' : '🧭 Criar aula interativa com o Claude Code…'}</button>` : ''}
           ${isHttpUrl(it.url) ? html`<button class="menu-item" type="button" data-head="original">↗ Abrir o original em outra aba</button>` : ''}
           ${hasProgress(it) ? html`<button class="menu-item" type="button" data-head="reset" title="Estudar de novo do começo: zera posição, página, rolagem e aulas e volta para A estudar. Notas, destaques e materiais ficam">↺ Reiniciar progresso</button>` : ''}
           <button class="menu-item${discarded ? '' : ' is-danger'}" type="button" data-head="discard">${discarded ? '↩ Tirar dos descartáveis' : '🗑 Marcar como descartável'}</button>
@@ -97,7 +106,10 @@ async function onHeadClick(ctx, event) {
   if (action === 'done') await changeStatusWithFeedback(ctx.id, 'done');
   else if (action === 'discard') await changeStatusWithFeedback(ctx.id, 'discarded');
   else if (action === 'reset') await resetProgressWithFeedback([ctx.id], { before: () => stopTracking(ctx), after: () => ctx.mode && ctx.rerender() });
-  else if (action === 'important') await store.toggleImportant(ctx.id);
+  else if (action === 'lesson') {
+    button.closest('details')?.removeAttribute('open');
+    openCreateDialog(ctx.item(), { redo: lessonsOfItem(ctx.id).length > 0 });
+  } else if (action === 'important') await store.toggleImportant(ctx.id);
   else if (action === 'tired') await toggleTiredItem(ctx.id);
   else if (action === 'tldr') await startTldr(ctx, button.dataset.provider);
   else if (action === 'focus') (isFocusing(ctx.id) ? stopFocus : startFocus)(ctx.id);
@@ -1540,6 +1552,11 @@ export function render(view, route) {
   const unsubscribe = store.subscribe((change) => onStoreChange(ctx, change));
   const unfocus = onFocusChange(() => renderHead(ctx));
   const offTldr = onTldrChange(() => refreshTldrJob(ctx));
+  // As aulas do workspace vêm do cache da sincronização: quando ele chega ou muda (ou uma criação anda), o botão 🧭 muda.
+  const offJobs = onJobsChange(() => renderHead(ctx));
+  const onLessons = () => loadCatalog({ force: true }).then(() => renderHead(ctx));
+  window.addEventListener('estudoteca:aulas', onLessons);
+  loadCatalog().then(() => renderHead(ctx));
   // O navegador ao lado sabe qual estudo está aberto: sugere pesquisas sobre ele e salva páginas ligadas a ele.
   const offDockContext = setDockContext(() => ({ title: ctx.item()?.title || '', itemId: id }));
 
@@ -1557,6 +1574,8 @@ export function render(view, route) {
     unsubscribe();
     unfocus();
     offTldr();
+    offJobs();
+    window.removeEventListener('estudoteca:aulas', onLessons);
     offDockContext();
   };
 }

@@ -25,6 +25,7 @@ import { initAmbient, toggleAmbientMenu } from './ambient.js';
 import { initDoubts } from './doubt.js';
 import * as dashboard from './views/dashboard.js';
 import * as study from './views/study.js';
+import * as course from './views/course.js';
 import * as library from './views/library.js';
 import * as itemView from './views/item.js';
 import * as graph from './views/graph.js';
@@ -42,6 +43,8 @@ import { reviewDue } from '../lib/weekly.js';
 const ROUTES = {
   painel: { render: dashboard.render, title: 'Painel' },
   estudar: { render: study.render, title: 'Estudar' },
+  trilha: { render: course.renderTrail, title: 'Trilha', nav: 'estudar' },
+  aula: { render: course.render, title: 'Aula', nav: 'estudar' },
   biblioteca: { render: library.render, title: 'Biblioteca' },
   anotacoes: { render: notes.render, title: 'Anotações' },
   item: { render: itemView.render, title: 'Estudo', nav: 'biblioteca' },

@@ -9,6 +9,7 @@ import { deleteFiles, clearFiles, fileIdsOfItem } from './files.js';
 import { newerPriority } from './insights.js';
 import { normalizeNote } from './notes.js';
 import { mergeWeeklyReviews } from './weekly.js';
+import { mergeCourseProgress, normalizeCourseProgress } from './course.js';
 
 export { normalizeNote };
 
@@ -199,6 +200,8 @@ export function normalizeMeta(raw = {}) {
   // 📈 As avaliações técnicas e os ids das excluídas (para elas não voltarem pela sincronização de outra máquina).
   meta.ratingsDeleted = uniqueStrings(meta.ratingsDeleted).slice(-2000);
   meta.weeklyReviews = mergeWeeklyReviews(meta.weeklyReviews);
+  // 🧭 O progresso das aulas do curso da aba Estudar.
+  meta.course = normalizeCourseProgress(meta.course);
   meta.ratings = mergeRatings((Array.isArray(meta.ratings) ? meta.ratings : []).map(normalizeRating).filter(Boolean), [], meta.ratingsDeleted);
   return meta;
 }
@@ -585,7 +588,7 @@ export async function exportData({ includeContent = true } = {}) {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog, ratings: meta.ratings, ratingsDeleted: meta.ratingsDeleted, weeklyReviews: meta.weeklyReviews },
+    meta: { settings: meta.settings, categories: meta.categories, hints: meta.hints, studyLog: meta.studyLog, ratings: meta.ratings, ratingsDeleted: meta.ratingsDeleted, weeklyReviews: meta.weeklyReviews, course: meta.course },
     items,
     projects,
     notes,
@@ -725,6 +728,7 @@ function mergeMeta(local, incoming = {}) {
   const incomingRatings = (Array.isArray(incoming.ratings) ? incoming.ratings : []).map(normalizeRating).filter(Boolean);
   meta.ratings = mergeRatings(meta.ratings, incomingRatings, meta.ratingsDeleted);
   meta.weeklyReviews = mergeWeeklyReviews(meta.weeklyReviews, incoming.weeklyReviews);
+  meta.course = mergeCourseProgress(meta.course, incoming.course);
   return meta;
 }
 

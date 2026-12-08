@@ -136,9 +136,43 @@ Pelo **＋ Adicionar → Arquivos** (ou arrastando), um `.md` vira um artigo com
 - **Diagramas Mermaid** (blocos ` ```mermaid `: fluxogramas, sequência, estados, classes, ER…) viram o desenho, nas cores do tema. Um diagrama com erro continua como código (passe o mouse para ver o erro).
 - **Figuras ampliadas:** clique numa imagem ou diagrama para vê-lo do tamanho da janela (clique ou <kbd>Esc</kbd> fecha). No livro, um diagrama largo fica do tamanho de uma coluna; ampliado, fica legível.
 
+### 🧭 Aulas interativas em trilhas (aba Estudar)
+
+A aba **Estudar** abre em **🧭 Aulas**: um cartão por área (Arquitetura, Banco de Dados, IA…), com quantas aulas há, quantas você concluiu e quantos estudos com texto ainda não viraram aula. O cartão **Continuar** leva à aula em andamento. Clicar numa área abre a **trilha** dela: as aulas agrupadas por assunto (a subcategoria), cada uma com o tempo, o nível e até onde você chegou, e embaixo **Estudos sem aula**.
+
+Cada aula é uma sequência de passos, e cada passo tem:
+
+- **o capítulo**, numa etiqueta colorida: Contexto, Problema, Técnica, Solução, Trade-off, Insight ou Resumo. A faixa de passos no topo mostra as cores, então dá para ver a forma da aula (problema → técnica → solução…) e pular para qualquer passo;
+- **o texto**, curto, com um quadro de destaque (**Para guardar**, **Dica**, **Cuidado**) e a lista **O que mudou** (+ entrou, ~ mudou, − saiu);
+- **o diagrama**: servidores, bancos, filas e caches ligados por setas, com os pedidos andando como pontinhos. Ao trocar de passo, os nós deslizam para o novo lugar, os novos aparecem e os que saem somem: dá para ver o que a técnica mudou. A barra embaixo de cada nó é a carga dele; um nó que caiu fica tracejado em vermelho;
+- **os números** do sistema (tempo de resposta, CPU, erros…), com uma seta verde ou vermelha quando melhoram ou pioram em relação ao passo anterior.
+
+O primeiro passo lista os objetivos (cada um leva ao passo que o explica); o último resume a aula, traz um **Teste rápido** e o botão para a próxima. <kbd>←</kbd> e <kbd>→</kbd> trocam de passo (<kbd>Home</kbd> e <kbd>End</kbd>, primeiro e último). Com movimento reduzido no Windows ou no modo de desempenho leve, os pontinhos viram setas.
+
+O progresso de cada aula (o passo em que parou e se terminou) vai para o workspace e para os backups, e a sincronização junta o de duas máquinas sem desfazer uma aula concluída. A busca da aba também acha as aulas.
+
+#### Criar uma aula com o Claude Code
+
+Em **Estudos sem aula**, **🧭 Criar aula** chama o Claude Code pelo host local: ele lê o texto do estudo (artigo, transcrição ou PDF), escreve a aula no padrão acima e confere o arquivo. Dá para dizer um **foco** (por exemplo, “só a parte de particionamento”). Enquanto roda, a trilha e a tela inicial mostram a etapa (lendo, escrevendo, conferindo); leva de 2 a 5 minutos e conta no uso da sua conta do Claude. No menu **⋯** de uma aula, **Refazer com o Claude Code…** escreve de novo e **Excluir esta aula** apaga o arquivo.
+
+- O estudo precisa estar no workspace: se ainda não foi sincronizado, o aviso oferece **Sincronizar e criar**.
+- Sem o host ou sem o Claude Code, **Copiar comando** copia `/criar-aula <id>` para colar no Claude Code aberto no workspace (a skill fica em `.claude/skills/criar-aula/`).
+- O host acha o `claude` no PATH, em `~/.local/bin`, em `~/.claude/local` ou na extensão do VS Code (também Insiders, Cursor e Windsurf). Se estiver em outro lugar, ponha o caminho em `claudeExe` no `config.json` do host.
+- As aulas ficam em `docs/estudoteca/aulas/<área>/<id>.json` e vão para o Git pelo **Sincronizar**, como o resto dos dados. Uma aula do workspace com o mesmo `id` de uma aula embutida a substitui.
+
+Pelo terminal, na raiz do workspace:
+
+| Comando | O que faz |
+|---|---|
+| `node tools/estudoteca/scripts/criar-aulas.mjs <id…>` | Cria as aulas desses estudos (`--todas`: todos sem aula; `--paralelo 3`; `--foco "…"`; `--refazer`) |
+| `node tools/estudoteca/scripts/aula-conteudo.mjs <id>` | Prepara o texto do estudo para o Claude ler (`--lista`: estudos com ✓ e sem aula) |
+| `node tools/estudoteca/scripts/check-aulas.mjs` | Confere todas as aulas do workspace (formato, área, pasta, nome do arquivo, id repetido, estudo de origem) |
+
+**Aulas embutidas:** as 6 primeiras (escala, cache, filas, resiliência, índices e réplicas) estão em `extension/app/course/lessons/` e entram nas trilhas por `extension/app/course/index.js`. `npm test` confere capítulos, nós, ligações, fluxos, métricas e perguntas, e se os nós cabem no palco (760 × 400).
+
 ### 📖 Aba Estudar (leitura sem distrações)
 
-**Estudar**, na barra lateral, junta o que dá para ler: **Continuar** (o que você leu por último), **Em andamento**, **Documentos .md** e **Para ler**, com busca. **📄 Abrir arquivo .md…** lê um `.md` do computador sem importar (escolha junto as imagens dele para as figuras aparecerem); **Salvar na biblioteca** o importa depois. Na página de um estudo, **📖 Estudar** abre o mesmo texto nessa leitura; na busca rápida, <kbd>Shift</kbd>+<kbd>Enter</kbd>.
+Na outra aba do **Estudar**, **📄 Seus textos**, fica o que dá para ler: **Continuar** (o que você leu por último), **Em andamento**, **Documentos .md** e **Para ler**, com busca. **📄 Abrir arquivo .md…** lê um `.md` do computador sem importar (escolha junto as imagens dele para as figuras aparecerem); **Salvar na biblioteca** o importa depois. Na página de um estudo, **📖 Estudar** abre o mesmo texto nessa leitura; na busca rápida, <kbd>Shift</kbd>+<kbd>Enter</kbd>.
 
 A leitura esconde a barra lateral e deixa só o texto, numa largura confortável medida em letras por linha (igual em qualquer fonte). Ela vale para artigos, documentos `.md` (com imagens e diagramas), PDFs e transcrições de vídeos.
 
@@ -609,6 +643,7 @@ O item é encontrado por `id`, `url` ou `sha256` (basta um; o `sha256` e o `id` 
 | <kbd>Ctrl</kbd>+<kbd>\</kbd> | Recolher ou mostrar a barra lateral |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Configurações |
 | <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>Alt</kbd>+<kbd>→</kbd> | Voltar e avançar entre as telas (também nas setas da barra de título) |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Numa aula do curso: passo anterior, próximo, primeiro e último |
 | <kbd>T</kbd> <kbd>N</kbd> <kbd>W</kbd> <kbd>C</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>−</kbd> <kbd>+</kbd> <kbd>F</kbd> <kbd>R</kbd> <kbd>[</kbd> <kbd>]</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>Esc</kbd> | Na leitura da aba Estudar: sumário, notas, largura, livro ou rolagem, páginas ou texto (PDF), navegador ao lado, letra, foco, foco no parágrafo, seção anterior e próxima, rolar (com o foco no parágrafo, o próximo e o anterior) e sair |
 | <kbd>→</kbd> <kbd>←</kbd> <kbd>PgDn</kbd> <kbd>PgUp</kbd> espaço <kbd>Home</kbd> <kbd>End</kbd> | Na leitura como livro: próxima página, página anterior, começo e fim |
 
@@ -649,6 +684,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `extension/app/note-ai.js` | ✨ Perguntar à IA nas anotações: monta o pedido, pergunta no navegador ao lado (`ai-browser.js`) e guarda a resposta na anotação; e o 📋 Colar a resposta |
 | `extension/app/` | Tela principal: roteador (`app.js`), estado sincronizado com o storage (`store.js`), ações (`actions.js`), diálogo de adicionar (`add.js`), materiais e Gemini Notebook (`materials.js`), player de arquivos (`media.js`), componentes, player do YouTube via `postMessage`, destaques (CSS Custom Highlight API), foco e motor do grafo em canvas; a barra de título no jeito da do VS Code (`titlebar.js`: menus, voltar e avançar, a busca e os botões de layout), a barra lateral recolhível e redimensionável (`shell.js`), a busca rápida Ctrl+K (`palette.js`) e a barra de estudo (`study-bar.js`: o estado que vai para a barra e os cliques que voltam dela) |
 | `extension/app/views/` | Painel, Biblioteca, Anotações (`notes.js`), Estudo (`item.js` e os modos de tópico, PDF e mídia em `item-extra.js`), Dias cansados, Flashcards, Grafo, Roadmap (`roadmap.js`) e a tela de estudo de cada conhecimento (`roadmap-topic.js`), Projetos, importação do GitHub (`github.js`), Configurações, a aba Estudar (`study.js`: leitura sem distrações como um livro aberto, com duas páginas que viram para o lado, ou em rolagem, com sumário, notas e progresso) e o salvamento do arquivo aberto numa aba (`import.js`) |
+| `extension/app/course/` e `extension/app/views/course.js` | As aulas da aba Estudar: as embutidas (`lessons/`, uma por arquivo, com os passos e as cenas), o catálogo que junta essas às do workspace e agrupa por área e assunto (`catalog.js`), a criação pelo Claude Code e o andamento dela (`jobs.js`), as peças das cenas (`kit.js`), o palco em SVG que anima os nós e os pedidos entre os passos (`scene.js`) e as telas de trilha e de aula. O progresso e a conferência das aulas ficam em `extension/lib/course.js` |
 | `extension/app/pdf-pages.js` | PDF nas páginas de verdade na aba Estudar: cada página num canvas do pdf.js com a camada de texto por cima (seleção, destaques), desenhadas só perto da vista e liberadas longe dela; o tamanho vem do CSS, e o sumário, dos marcadores do PDF |
 | `extension/app/diagrams.js`, `figure-zoom.js` | Os blocos ` ```mermaid ` dos `.md` viram diagramas (o mermaid carrega só quando há diagrama); clicar numa imagem ou diagrama amplia do tamanho da janela |
 | `extension/app/web-panel.js`, `web-dock.js` | O navegador ao lado: iframe, barra de endereço, histórico próprio (pelo `webNavigation`, com o quadro reconhecido por uma página-marca), sites e IAs, a pergunta pelo endereço ou escrita no campo, o ☆ e o menu de salvar, a faixa de andamento e a regra de sessão que deixa os sites abrirem ali; e a doca que o põe à direita de todas as telas, com o que cada tela tem aberto |
@@ -659,7 +695,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `extension/lib/workspace.js` | Biblioteca ↔ arquivos da pasta de dados (um JSON por estudo, projeto, anotação e texto), marcas de exclusão e a regra de quem ganha entre exclusão e edição |
 | `extension/app/sync.js`, `workspace-panel.js` | Conversa com o host local, a sincronização (pull, mesclar, gravar, commit e push), a leitura do roadmap e dos livros, o botão **Sincronizar** e o painel das configurações |
 | `install.ps1`, `Instalar Sinapse.cmd`, `uninstall.ps1` | O instalador do zero (dependências, workspace, app, host, extensão no Chrome, app na Área de Trabalho e voz) e o desinstalador |
-| `host/` | Host local de native messaging: `host.js` (protocolo), `workspace.js` (arquivos da pasta de dados, livros em blocos e Git), `repos.js` (clones dos projetos: busca no workspace, clonar, atualizar por fast-forward e abrir no VS Code), `system.js` (cor de destaque e papel de parede do Windows), `bar.js` (o pipe da barra de estudo), `tts.js` e `tts.py` (as vozes neurais do Piper: instalar num ambiente Python próprio e falar), `window.js` e `window.ps1` (janelas da Sinapse pelo Windows: trazer para a frente a anotação aberta pela voz, esticar a janela do app até a borda de baixo e tirar dela a borda e os cantos do Windows 11; só janelas da Sinapse) e `install.ps1` / `uninstall.ps1` |
+| `host/` | Host local de native messaging: `host.js` (protocolo), `workspace.js` (arquivos da pasta de dados, livros em blocos e Git), `repos.js` (clones dos projetos: busca no workspace, clonar, atualizar por fast-forward e abrir no VS Code), `system.js` (cor de destaque e papel de parede do Windows), `bar.js` (o pipe da barra de estudo), `tts.js` e `tts.py` (as vozes neurais do Piper: instalar num ambiente Python próprio e falar), `lessons.js` (cria uma aula chamando o Claude Code sem janela e avisa a etapa; apaga uma aula), `window.js` e `window.ps1` (janelas da Sinapse pelo Windows: trazer para a frente a anotação aberta pela voz, esticar a janela do app até a borda de baixo e tirar dela a borda e os cantos do Windows 11; só janelas da Sinapse) e `install.ps1` / `uninstall.ps1` |
 | `desktop/` | `install.ps1` / `uninstall.ps1` do app na área de trabalho (atalhos que abrem a tela principal com `--app`, ligados à janela do app pelo AppUserModelID, e o ícone gerado dos PNGs) e a barra de estudo (`barra/`: o programa WPF em C# e o script que o compila e abre) |
 | `extension/styles/base.css`, `extension/fonts/opendyslexic/` | Tema (neutros do macOS, cores de sistema, controles) e a fonte OpenDyslexic com a licença |
 | `extension/lib/accent.js`, `theme-boot.js`, `backdrop.js` | Cor de destaque (a do Windows ou a escolhida) → variáveis CSS de cada tema, com contraste garantido; o fundo translúcido (papel de parede reduzido, desfocado e alinhado com a tela); e o script que aplica o último tema, fonte, fundo e cor antes do primeiro desenho |

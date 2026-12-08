@@ -27,6 +27,7 @@ import { closeFigureZoom, zoomFigureOnClick } from '../figure-zoom.js';
 import { isListenable, readAloud } from '../read-aloud.js';
 import { perfProfile } from '../../lib/performance.js';
 import { ambientState, onAmbientChange, toggleAmbientMenu } from '../ambient.js';
+import { lessonResults, mountCourseHome } from './course.js';
 
 const PREFS_KEY = 'estudoteca:study';
 const WIDTHS = ['narrow', 'medium', 'wide', 'full'];
@@ -146,13 +147,15 @@ function row(item) {
 function homeBody(query) {
   const readable = store.allItems().filter((item) => item.status !== 'discarded' && isReadable(item));
   const byRecent = (a, b) => recent(b) - recent(a);
-  if (!readable.length) {
-    return emptyState({ icon: '📖', title: 'Nada para ler ainda', text: 'Importe documentos .md (＋ Adicionar → Arquivos), salve artigos ou PDFs, ou abra um .md do computador aqui em cima.' });
-  }
   const q = normalizeText(query.trim());
   if (q) {
+    const lessons = lessonResults(query);
     const found = readable.filter((item) => normalizeText(`${item.title} ${item.subcategories.join(' ')} ${store.category(item.category).name}`).includes(q)).sort(byRecent);
-    return found.length ? html`<div class="st-list">${found.slice(0, 60).map(row)}</div>` : html`<p class="muted">Nenhum estudo com texto para ler combina com a busca.</p>`;
+    if (!lessons.length && !found.length) return html`<p class="muted">Nenhuma aula nem estudo com texto para ler combina com a busca.</p>`;
+    return html`<div class="st-list">${lessons}${found.slice(0, 60).map(row)}</div>`;
+  }
+  if (!readable.length) {
+    return emptyState({ icon: '📖', title: 'Nada para ler ainda', text: 'Importe documentos .md (＋ Adicionar → Arquivos), salve artigos ou PDFs, ou abra um .md do computador aqui em cima.' });
   }
   const doing = readable.filter((item) => item.status === 'doing').sort(byRecent);
   const markdown = readable.filter((item) => item.source.siteName === MARKDOWN_SITE).sort(byRecent);
@@ -175,26 +178,39 @@ function homeBody(query) {
     <div class="st-groups">${groups.map(([title, list]) => html`<section><h2>${title}</h2><div class="st-list">${list.map(row)}</div></section>`)}</div>`;
 }
 
-function renderHome(view) {
+function renderHome(view, route) {
   setImmersive(false);
+  const tab = route?.params?.get('ver') === 'textos' ? 'textos' : 'aulas';
   view.innerHTML = String(html`
     <div class="page st-home">
       <header class="page-head">
         <div class="grow">
           <h1>📖 Estudar</h1>
-          <p class="muted">Leitura sem distrações: só o texto, com sumário, progresso salvo e notas ao lado quando quiser. Boa para documentos .md.</p>
+          <p class="muted">Aulas interativas em trilhas por área, criadas a partir dos seus estudos, e leitura sem distrações dos seus textos e documentos .md.</p>
         </div>
         <div class="row">
           <label class="btn" title="Abre um .md do computador só para ler (escolha junto as imagens dele para as figuras aparecerem); dá para salvar na biblioteca depois">📄 Abrir arquivo .md…<input type="file" id="st-file" accept=".md,.markdown,.mdown,.mkd,text/markdown,image/*" multiple hidden /></label>
         </div>
       </header>
-      <input type="search" class="st-search" id="st-q" placeholder="Buscar um estudo para ler…" aria-label="Buscar um estudo para ler" data-slash-search />
+      <div class="st-tabs-row">
+        <nav class="st-tabs" role="tablist" aria-label="O que estudar">
+          <a role="tab" href="#/estudar" class="${tab === 'aulas' ? 'is-on' : ''}" aria-selected="${tab === 'aulas'}">🧭 Aulas</a>
+          <a role="tab" href="#/estudar?ver=textos" class="${tab === 'textos' ? 'is-on' : ''}" aria-selected="${tab === 'textos'}">📄 Seus textos</a>
+        </nav>
+        <input type="search" class="st-search" id="st-q" placeholder="Buscar uma aula ou um texto…" aria-label="Buscar uma aula ou um texto" data-slash-search />
+      </div>
+      <div id="st-tab"></div>
       <div id="st-home-body"></div>
     </div>`);
   const input = view.querySelector('#st-q');
   const body = view.querySelector('#st-home-body');
+  const tabEl = view.querySelector('#st-tab');
+  // Aulas: as trilhas (views/course.js). Textos: o que dá para ler, como antes.
+  const unmountCourse = tab === 'aulas' ? mountCourseHome(tabEl) : () => {};
   const draw = () => {
-    body.innerHTML = String(homeBody(input.value));
+    const query = input.value.trim();
+    tabEl.hidden = !!query;
+    body.innerHTML = query || tab === 'textos' ? String(homeBody(input.value)) : '';
   };
   const search = debounce(draw, 120);
   draw();
@@ -218,6 +234,7 @@ function renderHome(view) {
   return () => {
     search.cancel();
     unsubscribe();
+    unmountCourse();
   };
 }
 
@@ -1321,5 +1338,5 @@ function renderReader(view, id) {
 }
 
 export function render(view, route) {
-  return route.id ? renderReader(view, route.id) : renderHome(view);
+  return route.id ? renderReader(view, route.id) : renderHome(view, route);
 }

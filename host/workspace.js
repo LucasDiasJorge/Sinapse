@@ -48,6 +48,8 @@ export function normalizeConfig(raw) {
     commitMessage: String(raw.commitMessage || DEFAULTS.commitMessage).trim().slice(0, 200),
     includeTexts: raw.includeTexts !== false,
     gitExe: typeof raw.gitExe === 'string' && path.isAbsolute(raw.gitExe) ? raw.gitExe : 'git',
+    // Opcional: o executável do Claude Code, para as aulas (sem ele, o host procura sozinho).
+    claudeExe: typeof raw.claudeExe === 'string' && path.isAbsolute(raw.claudeExe) ? raw.claudeExe : '',
   };
   inside(workspace, config.dataDir);
   inside(workspace, config.booksDir);

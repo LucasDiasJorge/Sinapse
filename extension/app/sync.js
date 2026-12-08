@@ -11,6 +11,8 @@ const HOST = 'com.lucasjorge.estudoteca';
 const STATE_KEY = 'workspace';
 // Cópia dos arquivos do roadmap e do catálogo de livros, para a tela abrir sem o host.
 const ROADMAP_KEY = 'roadmap-files';
+// Cópia das aulas do workspace (aulas/<área>/<id>.json), escritas pelo Claude Code, para a aba Estudar abrir sem o host.
+const LESSONS_KEY = 'lesson-files';
 const WRITE_BATCH_CHARS = 4_000_000;
 const inLibrary = (path) => path.startsWith(`${LIBRARY_DIR}/`);
 
@@ -235,6 +237,7 @@ async function run({ pull, push }, report) {
   let listing = await listAll();
   await importFolder(listing, state, result);
   await cacheRoadmap(listing);
+  await cacheLessons(listing);
   let sent = state.sent;
   if (push) {
     report('Gravando a biblioteca na pasta…');
@@ -306,6 +309,28 @@ export async function loadRoadmap() {
     // catálogo ilegível: o roadmap abre sem os livros do workspace
   }
   return { roadmap: assembleRoadmap(files), catalog, loadedAt: cache.loadedAt };
+}
+
+// ---------- aulas ----------
+
+async function cacheLessons(listing) {
+  const paths = listing.filter((file) => /^aulas\/[^/]+\/[^/]+\.json$/.test(file.path)).map((file) => file.path);
+  const files = paths.length ? await readFiles(paths) : {};
+  const { [LESSONS_KEY]: previous } = await chrome.storage.local.get(LESSONS_KEY);
+  if (previous && JSON.stringify(previous.files) === JSON.stringify(files)) return false;
+  await chrome.storage.local.set({ [LESSONS_KEY]: { files, loadedAt: Date.now() } });
+  // A aba Estudar, se estiver aberta, se redesenha com as aulas novas.
+  window.dispatchEvent(new Event('estudoteca:aulas'));
+  return true;
+}
+
+/** Relê as aulas da pasta do workspace (sem Git). → true se alguma mudou. */
+export const refreshLessons = async () => cacheLessons(await listAll());
+
+/** Os arquivos das aulas da última leitura do workspace: { files: { caminho: texto }, loadedAt } ou null. */
+export async function loadLessonFiles() {
+  const { [LESSONS_KEY]: cache } = await chrome.storage.local.get(LESSONS_KEY);
+  return cache || null;
 }
 
 /** Abre o PDF do workspace numa aba, na página pedida (visualizador do Chrome). */
