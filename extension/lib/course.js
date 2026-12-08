@@ -131,7 +131,9 @@ export function validateLesson(lesson) {
     for (const key of Object.keys(step.metrics || {})) if (!metricKeys.has(key)) problems.push(`${where(index)}: métrica não declarada ${key}`);
     const nodes = step.scene?.nodes || {};
     const links = step.scene?.links || {};
-    if (!step.scene || !Object.keys(nodes).length) problems.push(`${where(index)}: sem diagrama`);
+    const figures = ['timeline', 'chart', 'cells'].filter((key) => step.scene?.[key] && Object.keys(step.scene[key]).length);
+    if (!step.scene || (!Object.keys(nodes).length && !figures.length)) problems.push(`${where(index)}: sem diagrama`);
+    if (step.scene) problems.push(...validateFigures(step.scene).map((problem) => `${where(index)}: ${problem}`));
     for (const [id, node] of Object.entries(nodes)) {
       if (!NODE_KINDS.includes(node.kind)) problems.push(`${where(index)}: nó ${id} de tipo desconhecido ${node.kind}`);
       if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) problems.push(`${where(index)}: nó ${id} sem posição`);
@@ -152,6 +154,99 @@ export function validateLesson(lesson) {
       if (!step.check.q || options.length < 2 || !(answer >= 0 && answer < options.length)) problems.push(`${where(index)}: pergunta incompleta`);
     }
   });
+  return problems;
+}
+
+export const FIGURE_TONES = ['accent', 'ok', 'warn', 'danger', 'violet', 'ink'];
+const TIMELINE_ITEMS = ['bar', 'dot', 'msg', 'mark'];
+const CHART_TYPES = ['bars', 'line'];
+const num = Number.isFinite;
+
+/** Uma caixa (centro x, y e tamanho w, h, no palco) que cabe no palco. */
+function boxProblem(box, what) {
+  if (!box) return null;
+  if (![box.x, box.y, box.w, box.h].every(num)) return `${what} sem x, y, w e h`;
+  if (box.x - box.w / 2 < 0 || box.x + box.w / 2 > STAGE.w || box.y - box.h / 2 < 0 || box.y + box.h / 2 > STAGE.h) return `${what} sai do palco (${STAGE.w} × ${STAGE.h})`;
+  return null;
+}
+
+/**
+ * Confere as figuras de uma cena além dos nós: áreas (zones), fileiras de células (cells), linha do tempo (timeline)
+ * e gráfico (chart). → lista de problemas.
+ */
+export function validateFigures(scene) {
+  const problems = [];
+  const tone = (value, what) => {
+    if (value != null && !FIGURE_TONES.includes(value)) problems.push(`${what}: tom desconhecido ${value}`);
+  };
+  for (const [id, zone] of Object.entries(scene.zones || {})) {
+    const problem = boxProblem(zone, `área ${id}`);
+    if (problem) problems.push(problem);
+    tone(zone.tone, `área ${id}`);
+  }
+  for (const [id, row] of Object.entries(scene.cells || {})) {
+    if (!num(row.x) || !num(row.y)) problems.push(`células ${id} sem posição`);
+    else if (!Array.isArray(row.items) || !row.items.length) problems.push(`células ${id} sem itens`);
+    else {
+      const sx = 900 / STAGE.w;
+      const half = (row.items.length * (row.cw || 56) + (row.items.length - 1) * (row.gap ?? 6)) / 2;
+      // As células são desenhadas num palco ~1,18× mais largo; a conta usa a largura do desenho.
+      if (row.x * sx - half * sx < 4 || row.x * sx + half * sx > 896) problems.push(`células ${id} saem do palco (largura ${Math.round(half * 2)})`);
+      row.items.forEach((item, i) => item && typeof item === 'object' && tone(item.tone, `células ${id}[${i}]`));
+      for (const pointer of row.pointers || []) {
+        if (!num(pointer.at)) problems.push(`células ${id}: ponteiro ${pointer.label || ''} sem at`);
+        tone(pointer.tone, `células ${id}: ponteiro`);
+      }
+    }
+  }
+  const timeline = scene.timeline;
+  if (timeline) {
+    const lanes = new Set((timeline.lanes || []).map((lane) => lane.id));
+    if (!lanes.size) problems.push('linha do tempo sem faixas (lanes)');
+    if (lanes.size > 7) problems.push('linha do tempo com mais de 7 faixas');
+    if (lanes.size !== (timeline.lanes || []).length) problems.push('linha do tempo com faixas de id repetido');
+    const problem = boxProblem(timeline.box, 'linha do tempo');
+    if (problem) problems.push(problem);
+    if (timeline.span && !(Array.isArray(timeline.span) && timeline.span.length === 2 && timeline.span.every(num) && timeline.span[0] < timeline.span[1])) problems.push('linha do tempo com span inválido (use [início, fim])');
+    (timeline.items || []).forEach((item, i) => {
+      const what = `linha do tempo, item ${i + 1} (${item.type})`;
+      if (!TIMELINE_ITEMS.includes(item.type)) return problems.push(`${what}: tipo desconhecido; use ${TIMELINE_ITEMS.join(', ')}`);
+      tone(item.tone, what);
+      if (item.type === 'bar' && (!lanes.has(item.lane) || !num(item.from) || !num(item.to) || item.to < item.from)) problems.push(`${what}: precisa de lane existente e from ≤ to`);
+      if (item.type === 'dot' && (!lanes.has(item.lane) || !num(item.at))) problems.push(`${what}: precisa de lane existente e at`);
+      if (item.type === 'msg' && (!lanes.has(item.from) || !lanes.has(item.to) || item.from === item.to || !num(item.at) || (item.end != null && !num(item.end)))) problems.push(`${what}: precisa de from e to (faixas diferentes) e at`);
+      if (item.type === 'mark' && !num(item.at)) problems.push(`${what}: precisa de at`);
+      if (timeline.span) {
+        const times = [item.from, item.to, item.at, item.end].filter((t) => typeof t === 'number');
+        if (times.some((t) => t < timeline.span[0] || t > timeline.span[1])) problems.push(`${what}: fora do span`);
+      }
+    });
+  }
+  const chart = scene.chart;
+  if (chart) {
+    if (!CHART_TYPES.includes(chart.type)) problems.push(`gráfico de tipo desconhecido ${chart.type}; use ${CHART_TYPES.join(' ou ')}`);
+    const problem = boxProblem(chart.box, 'gráfico');
+    if (problem) problems.push(problem);
+    if (chart.type === 'bars') {
+      if (!(chart.bars || []).length) problems.push('gráfico de barras sem barras');
+      (chart.bars || []).forEach((bar, i) => {
+        if (!num(bar.value)) problems.push(`gráfico: barra ${bar.label || i + 1} sem valor`);
+        tone(bar.tone, `gráfico: barra ${bar.label || i + 1}`);
+      });
+    }
+    if (chart.type === 'line') {
+      if (!(chart.series || []).length) problems.push('gráfico de linha sem séries');
+      for (const series of chart.series || []) {
+        if (!series.id) problems.push('gráfico: série sem id');
+        if (!(series.points || []).length || !series.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(num))) problems.push(`gráfico: série ${series.id} com pontos inválidos (use [[x, y], …])`);
+        tone(series.tone, `gráfico: série ${series.id}`);
+      }
+    }
+    for (const ref of [...(chart.refs || []), ...(chart.marks || [])]) {
+      if (!num(ref.value ?? ref.at)) problems.push(`gráfico: referência ${ref.label || ''} sem valor`);
+      tone(ref.tone, `gráfico: referência ${ref.label || ''}`);
+    }
+  }
   return problems;
 }
 
