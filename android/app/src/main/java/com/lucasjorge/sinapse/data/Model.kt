@@ -132,6 +132,94 @@ class Note(val json: JsonObject) {
     val updatedAt get() = json.long("updatedAt")
 }
 
+/** Projetos (extension/lib/db.js: PROJECT_STATUSES e normalizeProject; app/views/projects.js). */
+val PROJECT_STATUSES = listOf(
+    Option("idea", "Ideia", "💡"),
+    Option("active", "Em andamento", "◐"),
+    Option("done", "Concluído", "✓"),
+)
+
+fun projectStatusOf(id: String) = PROJECT_STATUSES.firstOrNull { it.id == id } ?: PROJECT_STATUSES[0]
+
+/** A versão da análise do código que a extensão considera atual (lib/repo-analysis.js). */
+const val ANALYSIS_VERSION = 2L
+
+/** scoreTone da extensão: 75+ bom, 55+ médio, abaixo disso baixo. */
+fun scoreTone(score: Int?) = when {
+    score == null -> "faint"
+    score >= 75 -> "ok"
+    score >= 55 -> "warn"
+    else -> "danger"
+}
+
+private fun JsonObject.intOrNull(key: String): Int? =
+    (this[key] as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull && !it.isString }?.let { long(key).toInt() }
+
+class Task(val json: JsonObject) {
+    val id get() = json.str("id")
+    val text get() = json.str("text")
+    val done get() = json.bool("done")
+}
+
+data class Dimension(val id: String, val label: String, val score: Int?, val detail: String)
+data class Finding(val severity: String, val text: String, val fix: String, val file: String, val line: Int)
+data class Language(val name: String, val pct: Int)
+
+private fun dimensions(json: JsonObject?) = json?.objects("dimensions").orEmpty().map {
+    Dimension(it.str("id"), it.str("label"), it.intOrNull("score"), it.str("detail").ifEmpty { it.str("comment") })
+}
+
+private fun findings(json: JsonObject?) = json?.objects("findings").orEmpty().map {
+    Finding(it.str("severity", "baixa"), it.str("text"), it.str("fix"), it.str("file"), it.long("line").toInt())
+}.sortedBy { listOf("alta", "media", "baixa").indexOf(it.severity).let { i -> if (i < 0) 3 else i } }
+
+/** A análise do código no GitHub (só a versão atual) e a revisão da IA, quando há. */
+class Analysis(val json: JsonObject) {
+    val score get() = json.intOrNull("score")
+    val summary get() = json.str("summary")
+    val ref get() = json.str("ref")
+    val stack get() = json.strings("stack")
+    val languages get() = json.objects("languages").map { Language(it.str("name"), it.long("pct").toInt()) }
+    val dimensions get() = dimensions(json)
+    val findings get() = findings(json)
+    val metrics get() = json.obj("metrics")
+    val stats get() = json.obj("stats")
+}
+
+class Review(val json: JsonObject) {
+    val provider get() = json.str("provider")
+    val at get() = json.long("at")
+    val score get() = json.intOrNull("score")
+    val summary get() = json.str("summary")
+    val dimensions get() = dimensions(json)
+    val findings get() = findings(json)
+}
+
+class Project(val json: JsonObject) {
+    val id get() = json.str("id")
+    val name get() = json.str("name", "Sem nome")
+    val description get() = json.str("description")
+    val goal get() = json.str("goal")
+    val notes get() = json.str("notes")
+    val status get() = json.str("status", "idea")
+    val itemIds get() = json.strings("itemIds")
+    val tasks get() = json.objects("tasks").map(::Task)
+    val createdAt get() = json.long("createdAt")
+    val updatedAt get() = json.long("updatedAt")
+    private val repo get() = json.obj("repo")
+    val fullName get() = repo?.str("fullName").orEmpty().ifEmpty {
+        Regex("github\\.com/([^/]+/[^/#?]+)").find(json.str("repoUrl"))?.groupValues?.get(1)?.removeSuffix(".git").orEmpty()
+    }
+    val repoUrl get() = json.str("repoUrl").ifEmpty { if (fullName.isNotEmpty()) "https://github.com/$fullName" else "" }
+    val isPrivate get() = repo?.bool("private") ?: false
+    val analysis get() = repo?.obj("analysis")?.takeIf { it.long("version") == ANALYSIS_VERSION }?.let(::Analysis)
+    val review get() = repo?.obj("ai")?.let(::Review)
+    val history get() = repo?.objects("history").orEmpty().map { it.long("at") to it.long("score").toInt() }
+    val score get() = analysis?.score
+    /** O último commit no GitHub, lido na análise do código (de qualquer versão); 0 quando não há. */
+    val lastCommitAt get() = repo?.obj("analysis")?.obj("stats")?.long("lastCommitAt") ?: 0L
+}
+
 /** Rótulos dos capítulos e quadros das aulas (extension/lib/course.js). */
 val CHAPTERS = mapOf(
     "contexto" to ("Contexto" to 0xFFC8A165),
@@ -280,6 +368,7 @@ object Classifier {
 data class Library(
     val items: List<Item> = emptyList(),
     val notes: List<Note> = emptyList(),
+    val projects: List<Project> = emptyList(),
     val categories: List<Category> = listOf(Category.FALLBACK),
     val lessons: List<Lesson> = emptyList(),
     val course: Map<String, LessonProgress> = emptyMap(),
@@ -288,12 +377,14 @@ data class Library(
     fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.firstOrNull { it.id == FALLBACK_CATEGORY } ?: Category.FALLBACK
     fun item(id: String) = items.firstOrNull { it.id == id }
     fun note(id: String) = notes.firstOrNull { it.id == id }
+    fun project(id: String) = projects.firstOrNull { it.id == id }
     fun lesson(id: String) = lessons.firstOrNull { it.id == id }
 
     companion object {
         fun from(files: Map<String, String>): Library {
             val items = ArrayList<Item>()
             val notes = ArrayList<Note>()
+            val projects = ArrayList<Project>()
             val lessons = ArrayList<Lesson>()
             var meta: JsonObject? = null
             for ((path, text) in files) {
@@ -303,6 +394,7 @@ data class Library(
                     value.bool("deleted") -> Unit
                     path.startsWith(Paths.ITEMS) -> items += Item(value)
                     path.startsWith(Paths.NOTES) -> notes += Note(value)
+                    path.startsWith(Paths.PROJECTS) -> projects += Project(value)
                     path.startsWith(Paths.LESSONS) -> if (value.arr("steps").isNotEmpty()) lessons += Lesson(value, path)
                 }
             }
@@ -311,6 +403,7 @@ data class Library(
             return Library(
                 items = items.sortedByDescending { it.createdAt },
                 notes = notes.sortedByDescending { it.createdAt },
+                projects = projects.sortedByDescending { it.updatedAt },
                 categories = if (categories.any { it.id == FALLBACK_CATEGORY }) categories else categories + Category.FALLBACK,
                 lessons = lessons.sortedWith(compareBy({ it.area }, { it.order }, { it.title })),
                 course = course,

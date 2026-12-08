@@ -63,7 +63,16 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
     var sort by rememberSaveable { mutableStateOf("priority") }
     var sortMenu by remember { mutableStateOf(false) }
 
-    val shown = remember(library, query, status, category, sort) { filterItems(library, query, status, category, sort) }
+    // O texto de busca de cada estudo, já normalizado: refeito só quando a biblioteca muda, não a cada letra digitada.
+    val index = remember(library) { searchIndex(library) }
+    val shown = remember(library, index, query, status, category, sort) { filterItems(library, index, query, status, category, sort) }
+    val counts = remember(library) {
+        Triple(library.items.count { it.status == "doing" }, com.lucasjorge.sinapse.data.dueCards(library.items).size, library.lessons.size)
+    }
+    val categories = remember(library) {
+        val used = library.items.mapTo(HashSet()) { it.category }
+        library.categories.filter { it.id in used }
+    }
 
     Screen(
         title = "Biblioteca",
@@ -86,7 +95,7 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
                     placeholder = { Text("Buscar nos estudos") },
                     leadingIcon = { Icon(Icons.Outlined.Search, null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = glassFill(true), unfocusedContainerColor = glassFill(),
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -96,9 +105,9 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("📖", library.items.count { it.status == "doing" }, "Estudando", Modifier.weight(1f))
-                    StatTile("🃏", com.lucasjorge.sinapse.data.dueCards(library.items).size, "Revisar", Modifier.weight(1f))
-                    StatTile("🧭", library.lessons.size, "Aulas", Modifier.weight(1f))
+                    StatTile("📖", counts.first, "Estudando", Modifier.weight(1f))
+                    StatTile("🃏", counts.second, "Revisar", Modifier.weight(1f))
+                    StatTile("🧭", counts.third, "Aulas", Modifier.weight(1f))
                 }
             }
             item {
@@ -108,8 +117,6 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
                 }
             }
             item {
-                val used = library.items.map { it.category }.toSet()
-                val categories = library.categories.filter { it.id in used }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { FilterChip(selected = category.isEmpty(), onClick = { category = "" }, label = { Text("Todas as áreas") }) }
                     items(categories) { c -> FilterChip(selected = category == c.id, onClick = { category = if (category == c.id) "" else c.id }, label = { Text("${c.icon} ${c.name}") }) }
@@ -138,7 +145,12 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
     }
 }
 
-private fun filterItems(library: Library, query: String, status: String, category: String, sort: String): List<Item> {
+private fun searchIndex(library: Library): Map<String, String> =
+    library.items.associate { item ->
+        item.id to normalizeText("${item.title} ${item.description} ${item.author} ${item.siteName} ${item.subcategories.joinToString(" ")} ${library.category(item.category).name}")
+    }
+
+private fun filterItems(library: Library, index: Map<String, String>, query: String, status: String, category: String, sort: String): List<Item> {
     val words = normalizeText(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val filtered = library.items.filter { item ->
         val statusOk = when (status) {
@@ -148,7 +160,7 @@ private fun filterItems(library: Library, query: String, status: String, categor
             else -> item.status == status
         }
         val categoryOk = category.isEmpty() || item.category == category
-        val textOk = words.isEmpty() || normalizeText("${item.title} ${item.description} ${item.author} ${item.siteName} ${item.subcategories.joinToString(" ")} ${library.category(item.category).name}").let { hay -> words.all { hay.contains(it) } }
+        val textOk = words.isEmpty() || index[item.id].orEmpty().let { hay -> words.all { hay.contains(it) } }
         statusOk && categoryOk && textOk
     }
     return when (sort) {
@@ -172,7 +184,7 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
     val stripe = parseColor(library.category(item.category).color).copy(alpha = 0.85f)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = glassFill(), border = glassBorder(),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
@@ -184,7 +196,7 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
                     val origin = listOf(item.author, item.siteName.ifEmpty { item.domain }).filter { it.isNotBlank() }.joinToString(" · ")
                     if (origin.isNotEmpty()) Text(origin, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (item.important) Icon(Icons.Filled.Star, "Importante", tint = Color(0xFFF5A524), modifier = Modifier.padding(start = 6.dp))
+                if (item.important) Icon(Icons.Filled.Star, "Importante", tint = Sinapse.tokens.star, modifier = Modifier.padding(start = 6.dp))
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -196,7 +208,7 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
             if (item.status == "doing" && item.percent > 0) {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LinearProgressIndicator(progress = { item.percent / 100f }, modifier = Modifier.weight(1f).height(4.dp))
+                    SinapseProgress(item.percent / 100f, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     Text("${item.percent}%", style = MaterialTheme.typography.labelSmall)
                 }
@@ -208,7 +220,7 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
 /** Um número em destaque no topo da biblioteca. */
 @Composable
 private fun StatTile(icon: String, value: Int, label: String, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = glassFill(), border = glassBorder(), modifier = modifier) {
+    Surface(shape = RoundedCornerShape(12.dp), color = glassFill(), border = glassBorder(), modifier = modifier) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(icon, style = MaterialTheme.typography.titleMedium)
             Column(Modifier.padding(start = 8.dp)) {

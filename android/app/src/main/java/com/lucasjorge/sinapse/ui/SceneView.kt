@@ -108,10 +108,10 @@ private fun parse(scene: JsonObject?): Parsed {
 
 @Composable
 private fun toneColor(tone: String): Color = when (tone) {
-    "ok" -> Color(0xFF30A46C)
-    "warn" -> Color(0xFFF5A524)
-    "danger" -> Color(0xFFE5484D)
-    "violet" -> Color(0xFF8E4EC6)
+    "ok" -> Sinapse.tokens.ok
+    "warn" -> Sinapse.tokens.warn
+    "danger" -> Sinapse.tokens.danger
+    "violet" -> Sinapse.tokens.violet
     "ink" -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.primary
 }
@@ -166,11 +166,11 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier) {
         bg = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
     val tones = mapOf(
-        "accent" to MaterialTheme.colorScheme.primary, "ok" to Color(0xFF30A46C), "warn" to Color(0xFFF5A524),
-        "danger" to Color(0xFFE5484D), "violet" to Color(0xFF8E4EC6), "ink" to MaterialTheme.colorScheme.onSurfaceVariant,
+        "accent" to Sinapse.tokens.accentInk, "ok" to Sinapse.tokens.ok, "warn" to Sinapse.tokens.warn,
+        "danger" to Sinapse.tokens.danger, "violet" to Sinapse.tokens.violet, "ink" to Sinapse.tokens.textDim,
     )
 
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(glassFill(true)).border(glassBorder(), RoundedCornerShape(16.dp))) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(glassFill(true)).border(glassBorder(), RoundedCornerShape(14.dp))) {
         // Em telas estreitas o palco fica com uma largura legível e dá para arrastar para os lados.
         val stageW = max(maxWidth.value, 590f)
         Canvas(

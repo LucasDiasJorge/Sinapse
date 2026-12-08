@@ -180,6 +180,34 @@ class Repository(context: Context) {
 
     fun restoreNote(json: JsonObject) = writeNote(json.with("updatedAt" to json(System.currentTimeMillis())))
 
+    // ---------- projetos ----------
+
+    private fun updateProject(id: String, change: (JsonObject) -> JsonObject) {
+        val current = library.value.project(id)?.json ?: return
+        val next = change(current).with("updatedAt" to json(System.currentTimeMillis()))
+        store.edit(Paths.project(id), StableJson.write(next))
+        reload()
+    }
+
+    fun toggleTask(projectId: String, taskId: String) = updateProject(projectId) { project ->
+        project.with("tasks" to JsonArray(project.objects("tasks").map { if (it.str("id") == taskId) it.with("done" to json(!it.bool("done"))) else it }))
+    }
+
+    fun addTask(projectId: String, text: String) {
+        val clean = text.trim().take(500)
+        if (clean.isEmpty()) return
+        updateProject(projectId) { project ->
+            val task = JsonObject(mapOf("id" to json(uid("tsk")), "text" to json(clean), "done" to json(false)))
+            project.with("tasks" to JsonArray(project.objects("tasks") + task))
+        }
+    }
+
+    fun deleteTask(projectId: String, taskId: String) = updateProject(projectId) { project ->
+        project.with("tasks" to JsonArray(project.objects("tasks").filter { it.str("id") != taskId }))
+    }
+
+    fun setProjectStatus(projectId: String, status: String) = updateProject(projectId) { it.with("status" to json(status)) }
+
     // ---------- aulas ----------
 
     fun lessonStep(lessonId: String, step: Int, total: Int) {

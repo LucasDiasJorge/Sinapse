@@ -38,6 +38,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Slider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -98,7 +101,7 @@ fun ItemScreen(id: String, onBack: () -> Unit, onReview: (String) -> Unit, onLes
         onBack = onBack,
         actions = {
             IconButton(onClick = { repository.toggleImportant(id) }) {
-                if (item.important) Icon(Icons.Filled.Star, "Tirar de importantes", tint = Color(0xFFF5A524)) else Icon(Icons.Outlined.StarOutline, "Marcar como importante")
+                if (item.important) Icon(Icons.Filled.Star, "Tirar de importantes", tint = Sinapse.tokens.star) else Icon(Icons.Outlined.StarOutline, "Marcar como importante")
             }
         },
     ) { padding ->
@@ -117,7 +120,7 @@ fun ItemScreen(id: String, onBack: () -> Unit, onReview: (String) -> Unit, onLes
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, onLesson: (String) -> Unit) {
     val context = LocalContext.current
@@ -141,7 +144,7 @@ private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, o
         }
 
         if (item.url.isNotBlank()) {
-            FilledTonalButton(onClick = {
+            FilledTonalButton(shape = ControlShape, onClick = {
                 // Como na extensão: abrir o original marca openedAt, sem contar como edição.
                 repository.markOpened(item.id)
                 openUrl(context, item.url)
@@ -170,6 +173,15 @@ private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, o
                     valueRange = 0f..100f,
                     steps = 19,
                     modifier = Modifier.weight(1f),
+                    // O trilho e o botão do PC: barra fina de --chip com o destaque e um círculo, sem os tiques do Material.
+                    thumb = {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.size(20.dp)
+                                .background(Sinapse.tokens.accent, androidx.compose.foundation.shape.CircleShape)
+                                .border(2.dp, Sinapse.tokens.bgElev.copy(alpha = 1f), androidx.compose.foundation.shape.CircleShape),
+                        )
+                    },
+                    track = { SinapseProgress(percent / 100f, Modifier.fillMaxWidth(), height = 6.dp) },
                 )
                 Text("${percent.toInt()}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp))
             }
@@ -190,7 +202,7 @@ private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, o
             Section("🃏 Flashcards") {
                 Text("${decks.sumOf { it.cards.size }} cartão(ões) · $due para revisar agora", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onReview(item.id) }, enabled = decks.any { it.cards.isNotEmpty() }) { Text(if (due > 0) "Revisar $due" else "Revisar todos") }
+                    Button(shape = ControlShape, onClick = { onReview(item.id) }, enabled = decks.any { it.cards.isNotEmpty() }) { Text(if (due > 0) "Revisar $due" else "Revisar todos") }
                 }
             }
         }
@@ -199,7 +211,7 @@ private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, o
         if (lessons.isNotEmpty()) {
             Section("🧭 Aulas deste estudo") {
                 lessons.forEach { lesson ->
-                    OutlinedButton(onClick = { onLesson(lesson.id) }, modifier = Modifier.fillMaxWidth()) { Text(lesson.title) }
+                    OutlinedButton(shape = ControlShape, onClick = { onLesson(lesson.id) }, modifier = Modifier.fillMaxWidth()) { Text(lesson.title) }
                 }
             }
         }
@@ -218,7 +230,7 @@ private fun Overview(item: Item, library: Library, onReview: (String) -> Unit, o
         if (item.highlights.isNotEmpty()) {
             Section("Destaques") {
                 item.highlights.forEach { highlight ->
-                    Surface(shape = RoundedCornerShape(8.dp), color = Color(0x33F5A524), modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = Sinapse.tokens.star.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(10.dp)) {
                             Text(highlight.str("text"), style = MaterialTheme.typography.bodyMedium)
                             val page = highlight.long("page")
@@ -260,14 +272,14 @@ private fun NotesTab(item: Item) {
                 label = { Text("Notas (Markdown)") },
             )
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { repository.setNotes(item.id, draft); editing = false }) { Text("Salvar") }
+                Button(shape = ControlShape, onClick = { repository.setNotes(item.id, draft); editing = false }) { Text("Salvar") }
                 TextButton(onClick = { draft = item.notes; editing = false }) { Text("Cancelar") }
             }
         }
         return
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        FilledTonalButton(onClick = { draft = item.notes; editing = true }) {
+        FilledTonalButton(shape = ControlShape, onClick = { draft = item.notes; editing = true }) {
             Icon(Icons.Outlined.Edit, null)
             Text("  Editar notas")
         }

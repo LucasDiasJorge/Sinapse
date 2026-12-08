@@ -43,9 +43,9 @@ import com.lucasjorge.sinapse.data.dueCards
 import com.lucasjorge.sinapse.repository
 
 private val GRADES = listOf(
-    Triple("again", "Errei", Color(0xFFE5484D)),
-    Triple("hard", "Difícil", Color(0xFFF5A524)),
-    Triple("good", "Acertei", Color(0xFF30A46C)),
+    Triple("again", "Errei", "danger"),
+    Triple("hard", "Difícil", "warn"),
+    Triple("good", "Acertei", "ok"),
 )
 
 private const val SESSION_SIZE = 20
@@ -82,11 +82,11 @@ fun ReviewScreen(outer: PaddingValues, itemId: String, onBack: (() -> Unit)?, on
                     },
                     Modifier.weight(1f),
                 )
-                if (remaining > 0) Button(onClick = { all = false; session++ }, modifier = Modifier.fillMaxWidth()) { Text("Continuar ($remaining)") }
-                else if (total > 0 && itemId.isNotEmpty()) OutlinedButton(onClick = { all = true; session++ }, modifier = Modifier.fillMaxWidth()) { Text("Revisar todos os $total mesmo assim") }
+                if (remaining > 0) Button(shape = ControlShape, onClick = { all = false; session++ }, modifier = Modifier.fillMaxWidth()) { Text("Continuar ($remaining)") }
+                else if (total > 0 && itemId.isNotEmpty()) OutlinedButton(shape = ControlShape, onClick = { all = true; session++ }, modifier = Modifier.fillMaxWidth()) { Text("Revisar todos os $total mesmo assim") }
                 return@Column
             }
-            LinearProgressIndicator(progress = { index.toFloat() / queue.size }, modifier = Modifier.fillMaxWidth())
+            SinapseProgress(index.toFloat() / queue.size, Modifier.fillMaxWidth())
             Text(
                 "${index + 1} de ${queue.size} · ${entry.itemTitle}",
                 style = MaterialTheme.typography.labelMedium,
@@ -96,7 +96,7 @@ fun ReviewScreen(outer: PaddingValues, itemId: String, onBack: (() -> Unit)?, on
             )
             Surface(
                 onClick = { flipped = true },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = glassFill(), border = glassBorder(),
                 modifier = Modifier.fillMaxWidth().weight(1f),
             ) {
@@ -116,11 +116,11 @@ fun ReviewScreen(outer: PaddingValues, itemId: String, onBack: (() -> Unit)?, on
             }
             Spacer(Modifier.height(12.dp))
             if (!flipped) {
-                Button(onClick = { flipped = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Mostrar resposta") }
+                Button(shape = ControlShape, onClick = { flipped = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Mostrar resposta") }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GRADES.forEachIndexed { gradeIndex, (grade, label, color) ->
-                        Button(
+                        Button(shape = ControlShape, 
                             onClick = {
                                 repository.gradeCard(entry.itemId, entry.deckId, entry.card.id, grade)
                                 counts[gradeIndex] = counts[gradeIndex] + 1
@@ -129,7 +129,7 @@ fun ReviewScreen(outer: PaddingValues, itemId: String, onBack: (() -> Unit)?, on
                                 index++
                                 flipped = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = color.copy(alpha = 0.18f), contentColor = MaterialTheme.colorScheme.onSurface),
+                            colors = ButtonDefaults.buttonColors(containerColor = Sinapse.tokens.tone(color).copy(alpha = 0.16f), contentColor = MaterialTheme.colorScheme.onSurface),
                             modifier = Modifier.weight(1f).height(60.dp),
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

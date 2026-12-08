@@ -37,14 +37,29 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.SinapseApp
 import com.lucasjorge.sinapse.data.SyncConfig
 import com.lucasjorge.sinapse.repository
+import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TOKEN_URL = "https://github.com/settings/personal-access-tokens/new"
 
+/** "Sépia · fonte do sistema · fundo translúcido · cor do sistema", o que vem do PC. */
+private fun describeDesktop(desktop: kotlinx.serialization.json.JsonObject): String {
+    val theme = when (desktop.str("theme", "system")) { "dark" -> "Escuro"; "light" -> "Claro"; "sepia" -> "Sépia"; else -> "Tema do sistema" }
+    val font = when (desktop.str("font", "opendyslexic")) {
+        "opendyslexic" -> "OpenDyslexic"
+        // Atkinson, Lexend e Literata ainda não vêm no app: usa a do sistema.
+        else -> "fonte do sistema"
+    }
+    val backdrop = if (desktop.str("backdrop") == "mica") "fundo translúcido" else "fundo sólido"
+    val accent = desktop.str("accentColor").ifEmpty { "cor do Windows" }
+    return "$theme · $font · $backdrop · $accent"
+}
+
 @Composable
-fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: (String, Boolean) -> Unit) {
+fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () -> Unit) {
     val context = LocalContext.current
     val repository = context.repository
     val settings = repository.settings
@@ -59,6 +74,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: (St
     var token by remember { mutableStateOf("") }
     var theme by remember { mutableStateOf(settings.theme) }
     var dyslexic by remember { mutableStateOf(settings.dyslexicFont) }
+    var followDesktop by remember { mutableStateOf(settings.followDesktop) }
+    val library by repository.library.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf(false) }
     var confirmMove by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -136,7 +153,7 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: (St
                 }
                 Switch(autoSync, { autoSync = it })
             }
-            Button(
+            Button(shape = ControlShape, 
                 onClick = {
                     val moved = owner.trim() != saved.owner || repo.trim() != saved.repo || branch.trim() != saved.branch || dataDir.trim().trim('/') != saved.dataDir
                     if (moved && sync.pending > 0) confirmMove = true else connect()
@@ -159,26 +176,45 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: (St
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Aparência", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("system" to "Sistema", "dark" to "Escuro", "light" to "Claro", "sepia" to "Sépia").forEach { (id, label) ->
-                    FilterChip(selected = theme == id, onClick = {
-                        theme = id
-                        settings.theme = id
-                        onAppearance(theme, dyslexic)
-                    }, label = { Text(label) })
-                }
-            }
+            val desktop = library.meta?.obj("settings")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Fonte OpenDyslexic", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(dyslexic, {
-                    dyslexic = it
-                    settings.dyslexicFont = it
-                    onAppearance(theme, dyslexic)
+                Column(Modifier.weight(1f)) {
+                    Text("Igual ao computador", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (desktop == null) "Sincronize para trazer o tema, a fonte, o fundo e a cor de destaque do PC."
+                        else describeDesktop(desktop),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(followDesktop, {
+                    followDesktop = it
+                    settings.followDesktop = it
+                    onAppearance()
                 })
+            }
+            if (!followDesktop || desktop == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to "Sistema", "dark" to "Escuro", "light" to "Claro", "sepia" to "Sépia").forEach { (id, label) ->
+                        FilterChip(selected = theme == id, onClick = {
+                            theme = id
+                            settings.theme = id
+                            onAppearance()
+                        }, label = { Text(label) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Fonte OpenDyslexic", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(dyslexic, {
+                        dyslexic = it
+                        settings.dyslexicFont = it
+                        onAppearance()
+                    })
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            OutlinedButton(onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) { Text("Apagar a cópia local e baixar de novo") }
+            OutlinedButton(shape = ControlShape, onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth()) { Text("Apagar a cópia local e baixar de novo") }
         }
     }
 

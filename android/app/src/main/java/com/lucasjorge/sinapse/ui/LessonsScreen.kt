@@ -82,7 +82,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
             if (area.isEmpty()) {
                 resume(library)?.let { lesson ->
                     item {
-                        Surface(onClick = { onOpen(lesson.id) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                        Surface(onClick = { onOpen(lesson.id) }, shape = RoundedCornerShape(12.dp), color = Color.Transparent, border = glassBorder(), modifier = Modifier.fillMaxWidth().background(resumeBrush(), RoundedCornerShape(12.dp))) {
                             Column(Modifier.padding(16.dp)) {
                                 Text("Continuar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 Text(lesson.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -95,7 +95,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
                 items(library.categories.filter { it.id in byArea }, key = { it.id }) { category ->
                     val lessons = byArea.getValue(category.id)
                     val done = lessons.count { library.course[it.id]?.state == "done" }
-                    Surface(onClick = { area = category.id }, shape = RoundedCornerShape(16.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                    Surface(onClick = { area = category.id }, shape = RoundedCornerShape(12.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(category.icon, style = MaterialTheme.typography.headlineMedium)
                             Spacer(Modifier.width(14.dp))
@@ -103,7 +103,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
                                 Text(category.name, style = MaterialTheme.typography.titleMedium)
                                 Text("${lessons.size} aula(s) · $done concluída(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
-                                LinearProgressIndicator(progress = { done.toFloat() / lessons.size }, color = parseColor(category.color), modifier = Modifier.fillMaxWidth())
+                                SinapseProgress(done.toFloat() / lessons.size, Modifier.fillMaxWidth(), color = parseColor(category.color))
                             }
                         }
                     }
@@ -131,7 +131,7 @@ private fun LessonRow(lesson: Lesson, library: Library, onClick: () -> Unit) {
                 Text(
                     when (progress?.state) { "done" -> "✓"; "doing" -> "◐"; else -> "○" },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (progress?.state == "done") Color(0xFF30A46C) else MaterialTheme.colorScheme.primary,
+                    color = if (progress?.state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(lesson.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -196,17 +196,17 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                 if (step == steps.size - 1) {
                     val trail = library.lessons.filter { it.area == lesson.area }
                     val next = trail.getOrNull(trail.indexOfFirst { it.id == lesson.id } + 1)
-                    if (next != null) Button(onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
-                        OutlinedButton(onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        OutlinedButton(shape = ControlShape, onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { step-- }, enabled = step > 0) { Text("‹ Anterior") }
                 Text("${step + 1} / ${steps.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (step < steps.size - 1) Button(onClick = { step++ }) { Text("Próximo ›") }
-                else Button(onClick = onBack) { Text("Concluir") }
+                if (step < steps.size - 1) Button(shape = ControlShape, onClick = { step++ }) { Text("Próximo ›") }
+                else Button(shape = ControlShape, onClick = onBack) { Text("Concluir") }
             }
         }
     }
@@ -248,7 +248,7 @@ private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
     if (changes.isNotEmpty()) {
         Section("O que mudou") {
             changes.forEach { change ->
-                val color = when (change.firstOrNull()) { '+' -> Color(0xFF30A46C); '−', '-' -> Color(0xFFE5484D); else -> Color(0xFFF5A524) }
+                val color = when (change.firstOrNull()) { '+' -> Sinapse.tokens.ok; '−', '-' -> Sinapse.tokens.danger; else -> Sinapse.tokens.warn }
                 Text(change, style = MaterialTheme.typography.bodyMedium, color = color)
             }
         }
@@ -281,7 +281,7 @@ private fun Metrics(lesson: Lesson, index: Int) {
                             Text(metric.str("label"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("$value ${metric.str("unit")}".trim(), style = MaterialTheme.typography.titleMedium)
-                                if (arrow.isNotEmpty()) Text(" $arrow", style = MaterialTheme.typography.titleMedium, color = if (good) Color(0xFF30A46C) else Color(0xFFE5484D))
+                                if (arrow.isNotEmpty()) Text(" $arrow", style = MaterialTheme.typography.titleMedium, color = if (good) Sinapse.tokens.ok else Sinapse.tokens.danger)
                             }
                         }
                     }
@@ -303,8 +303,8 @@ private fun Check(check: JsonObject, key: String) {
             val text = (option as? JsonPrimitive)?.content.orEmpty()
             val color = when {
                 picked < 0 -> glassFill()
-                index == answer -> Color(0x5530A46C)
-                index == picked -> Color(0x55E5484D)
+                index == answer -> Sinapse.tokens.ok.copy(alpha = 0.33f)
+                index == picked -> Sinapse.tokens.danger.copy(alpha = 0.33f)
                 else -> glassFill()
             }
             Surface(onClick = { if (picked < 0) picked = index }, shape = RoundedCornerShape(10.dp), color = color, modifier = Modifier.fillMaxWidth()) {
@@ -313,7 +313,7 @@ private fun Check(check: JsonObject, key: String) {
             }
         }
         if (picked >= 0) {
-            Text(if (picked == answer) "✓ Isso mesmo." else "✕ Não é essa.", style = MaterialTheme.typography.titleSmall, color = if (picked == answer) Color(0xFF30A46C) else Color(0xFFE5484D))
+            Text(if (picked == answer) "✓ Isso mesmo." else "✕ Não é essa.", style = MaterialTheme.typography.titleSmall, color = if (picked == answer) Sinapse.tokens.ok else Sinapse.tokens.danger)
             HtmlText(lessonHtml(check.str("why")), sizeSp = 14f)
         }
     }

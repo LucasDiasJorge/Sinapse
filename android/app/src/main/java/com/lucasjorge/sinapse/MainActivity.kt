@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -33,13 +34,21 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.lucasjorge.sinapse.data.dueCards
 import com.lucasjorge.sinapse.ui.GlassBackdrop
-import com.lucasjorge.sinapse.ui.glassFill
+import com.lucasjorge.sinapse.ui.sideFill
+import com.lucasjorge.sinapse.ui.Appearance
+import com.lucasjorge.sinapse.data.Settings
+import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.str
+import kotlinx.serialization.json.JsonObject
+import androidx.compose.runtime.mutableIntStateOf
 import com.lucasjorge.sinapse.ui.ItemScreen
 import com.lucasjorge.sinapse.ui.LessonScreen
 import com.lucasjorge.sinapse.ui.LessonsScreen
 import com.lucasjorge.sinapse.ui.LibraryScreen
 import com.lucasjorge.sinapse.ui.NoteEditorScreen
 import com.lucasjorge.sinapse.ui.NotesScreen
+import com.lucasjorge.sinapse.ui.ProjectScreen
+import com.lucasjorge.sinapse.ui.ProjectsScreen
 import com.lucasjorge.sinapse.ui.ReviewScreen
 import com.lucasjorge.sinapse.ui.SettingsScreen
 import com.lucasjorge.sinapse.ui.SinapseTheme
@@ -51,6 +60,7 @@ private val TABS = listOf(
     Tab("notes", "Anotações", Icons.Outlined.Mic),
     Tab("review", "Revisar", Icons.Outlined.Style),
     Tab("lessons", "Aulas", Icons.Outlined.Explore),
+    Tab("projects", "Projetos", Icons.Outlined.RocketLaunch),
 )
 
 class MainActivity : ComponentActivity() {
@@ -61,16 +71,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         shared = sharedText(intent)
         setContent {
-            var theme by remember { mutableStateOf(repository.settings.theme) }
-            var dyslexic by remember { mutableStateOf(repository.settings.dyslexicFont) }
-            SinapseTheme(theme, dyslexic) {
+            // Muda quando a pessoa mexe na aparência nas Configurações; a do computador vem junto com a biblioteca.
+            var appearanceVersion by remember { mutableIntStateOf(0) }
+            val library by repository.library.collectAsStateWithLifecycle()
+            val desktop = library.meta?.obj("settings")
+            val appearance = remember(appearanceVersion, desktop) { appearanceOf(repository.settings, desktop) }
+            SinapseTheme(appearance) {
                 App(
                     shared = shared,
                     onSharedHandled = { shared = null },
-                    onAppearance = { newTheme, newDyslexic ->
-                        theme = newTheme
-                        dyslexic = newDyslexic
-                    },
+                    onAppearance = { appearanceVersion++ },
                 )
             }
         }
@@ -89,8 +99,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** A aparência em uso: a do computador (configurações sincronizadas) ou a escolhida no celular. */
+fun appearanceOf(settings: Settings, desktop: JsonObject?): Appearance =
+    if (settings.followDesktop && desktop != null) Appearance(
+        theme = desktop.str("theme", "system"),
+        font = desktop.str("font", "opendyslexic"),
+        backdrop = desktop.str("backdrop", "solid"),
+        // Sem cor escolhida, o PC segue a do Windows; a paleta padrão dele é a mesma da WINDOWS_PALETTE.
+        accent = desktop.str("accentColor").ifEmpty { "windows" },
+    )
+    else Appearance(theme = settings.theme, font = if (settings.dyslexicFont) "opendyslexic" else "system", backdrop = "mica")
+
 @Composable
-private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: (String, Boolean) -> Unit) {
+private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = context.repository
     val library by repository.library.collectAsStateWithLifecycle()
@@ -98,6 +119,8 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: (Str
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val start = if (repository.isConfigured) "library" else "settings"
+    // Contar os cartões a revisar percorre todos os baralhos: só quando a biblioteca muda.
+    val due = remember(library) { dueCards(library.items).size }
 
     LaunchedEffect(shared) {
         if (shared != null) {
@@ -114,8 +137,7 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: (Str
             if (TABS.any { it.route == route }) {
                 androidx.compose.foundation.layout.Column {
                 androidx.compose.material3.HorizontalDivider(color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                NavigationBar(containerColor = glassFill(true), tonalElevation = androidx.compose.ui.unit.Dp.Hairline) {
-                    val due = dueCards(library.items).size
+                NavigationBar(containerColor = sideFill(), tonalElevation = androidx.compose.ui.unit.Dp.Hairline) {
                     TABS.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
@@ -127,10 +149,10 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: (Str
                                 }
                             },
                             icon = {
-                                if (tab.route == "review" && due > 0) BadgedBox(badge = { Badge { Text(if (due > 99) "99+" else "$due") } }) { Icon(tab.icon, null) }
+                                if (tab.route == "review" && due > 0) BadgedBox(badge = { Badge(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary) { Text(if (due > 99) "99+" else "$due") } }) { Icon(tab.icon, null) }
                                 else Icon(tab.icon, null)
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -143,6 +165,10 @@ private fun App(shared: String?, onSharedHandled: () -> Unit, onAppearance: (Str
             composable("notes") { NotesScreen(padding, onOpen = { nav.navigate("note/$it") }, onSettings = { nav.navigate("settings") }) }
             composable("review") { ReviewScreen(padding, itemId = "", onBack = null, onSettings = { nav.navigate("settings") }) }
             composable("lessons") { LessonsScreen(padding, onOpen = { nav.navigate("lesson/$it") }, onSettings = { nav.navigate("settings") }) }
+            composable("projects") { ProjectsScreen(padding, onOpen = { nav.navigate("project/$it") }, onSettings = { nav.navigate("settings") }) }
+            composable("project/{id}") { back ->
+                ProjectScreen(id = back.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("item/$it") })
+            }
             composable("item/{id}") { back ->
                 ItemScreen(
                     id = back.arguments?.getString("id").orEmpty(),

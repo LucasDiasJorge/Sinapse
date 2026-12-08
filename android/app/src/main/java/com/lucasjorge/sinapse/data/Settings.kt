@@ -43,6 +43,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("dyslexicFont", true)
         set(value) = prefs.edit().putBoolean("dyslexicFont", value).apply()
 
+    /** Aparência igual à do computador (tema, fonte, fundo e cor de destaque das configurações sincronizadas). */
+    var followDesktop: Boolean
+        get() = prefs.getBoolean("followDesktop", true)
+        set(value) = prefs.edit().putBoolean("followDesktop", value).apply()
+
     var token: String
         get() = prefs.getString("token", null)?.let { runCatching { decrypt(it) }.getOrNull() } ?: ""
         set(value) {

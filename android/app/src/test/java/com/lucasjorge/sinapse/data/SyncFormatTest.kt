@@ -81,6 +81,20 @@ class SyncFormatTest {
     }
 
     @Test
+    fun `projeto editado nos dois lados junta estudos e tarefas`() {
+        // No celular, marcou t1 e criou t3; no PC (mais novo), mudou o nome e ligou outro estudo.
+        val phone = obj("""{"id":"p","name":"velho","itemIds":["a"],"tasks":[{"id":"t1","text":"x","done":true},{"id":"t3","text":"nova","done":false}],"notes":"","createdAt":1,"updatedAt":10}""")
+        val pc = obj("""{"id":"p","name":"novo","itemIds":["b"],"tasks":[{"id":"t1","text":"x","done":false},{"id":"t2","text":"y","done":false}],"notes":"","createdAt":2,"updatedAt":20}""")
+        val merged = Merge.projects(phone, pc)
+        assertEquals("novo", merged.str("name"))
+        assertEquals(listOf("b", "a"), merged.strings("itemIds"))
+        assertEquals(listOf("t1", "t3", "t2"), merged.objects("tasks").map { it.str("id") })
+        assertEquals(1L, merged.long("createdAt"))
+        assertEquals(20L, merged.long("updatedAt"))
+        assertTrue(Paths.isMirrored("library/projects/p.json"))
+    }
+
+    @Test
     fun `progresso das aulas junta as duas máquinas`() {
         val local = obj("""{"settings":{"x":1},"course":{"a":{"step":3,"seen":3,"done":0,"updatedAt":50}}}""")
         val remote = obj("""{"settings":{"x":2},"course":{"a":{"step":1,"seen":5,"done":40,"updatedAt":10},"b":{"step":0,"seen":0,"done":0,"updatedAt":1}}}""")

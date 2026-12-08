@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +86,25 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier, sizeSp: Float 
         factory = { TextView(it) },
         update = { view ->
             view.style(color, sizeSp, dyslexic, accent, selectable)
-            markwon(view.context).setMarkdown(view, text)
+            // Refazer o Markdown só quando o texto muda: o update roda a cada recomposição da tela.
+            if (view.tag != text) {
+                markwon(view.context).setMarkdown(view, text)
+                view.tag = text
+            }
+        },
+    )
+}
+
+/** A barra de progresso do PC: trilho de --chip, preenchimento na cor de destaque (ou na dada), cantos redondos. */
+@Composable
+fun SinapseProgress(progress: Float, modifier: Modifier = Modifier, color: Color = Sinapse.tokens.accent, height: androidx.compose.ui.unit.Dp = 4.dp) {
+    val track = Sinapse.tokens.chip
+    val value = progress.coerceIn(0f, 1f)
+    Box(
+        modifier.height(height).drawBehind {
+            val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            drawRoundRect(track, cornerRadius = r)
+            if (value > 0f) drawRoundRect(color, size = size.copy(width = size.width * value), cornerRadius = r)
         },
     )
 }
@@ -142,8 +162,15 @@ fun ArticleView(html: String, modifier: Modifier = Modifier) {
                 }
             }
         },
-        // Base em android_res para a página achar a fonte; as imagens do artigo têm endereço completo.
-        update = { it.loadDataWithBaseURL("file:///android_res/", page, "text/html", "utf-8", null) },
+        // Base em android_res para a página achar a fonte; as imagens do artigo têm endereço completo. Só recarrega
+        // quando a página muda: recarregar a cada recomposição piscava e voltava a leitura para o topo.
+        update = { view ->
+            if (view.tag != page) {
+                view.setBackgroundColor(bg)
+                view.loadDataWithBaseURL("file:///android_res/", page, "text/html", "utf-8", null)
+                view.tag = page
+            }
+        },
     )
 }
 
@@ -214,3 +241,10 @@ private fun startOfDay(at: Long): Long {
 
 fun formatDateTime(at: Long): String =
     if (at <= 0) "" else java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(at))
+
+/** O degradê do "continuar" do PC (.cs-resume): destaque a 20% no canto de cima, indo para o fundo do cartão. */
+@Composable
+fun resumeBrush(): androidx.compose.ui.graphics.Brush {
+    val t = Sinapse.tokens
+    return androidx.compose.ui.graphics.Brush.linearGradient(listOf(t.accent.copy(alpha = 0.2f), t.bgElev))
+}

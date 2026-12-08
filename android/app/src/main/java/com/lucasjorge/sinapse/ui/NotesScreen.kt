@@ -240,7 +240,7 @@ fun NoteEditorScreen(id: String, initialText: String, onDone: () -> Unit) {
                 placeholder = { Text("O que você quer lembrar de estudar?") },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { listen() }) {
+                FilledTonalButton(shape = ControlShape, onClick = { listen() }) {
                     Icon(Icons.Outlined.Mic, null)
                     Text("  Ditar")
                 }
@@ -256,7 +256,7 @@ fun NoteEditorScreen(id: String, initialText: String, onDone: () -> Unit) {
                     }
                 }
             }
-            Button(onClick = { finish() }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
+            Button(shape = ControlShape, onClick = { finish() }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Salvar") }
 
             existing?.let { note ->
                 Text("Criada em ${formatDateTime(note.createdAt)} · ${if (note.source == "typed") "digitada" else "ditada"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

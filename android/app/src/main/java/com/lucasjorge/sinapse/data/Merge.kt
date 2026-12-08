@@ -12,6 +12,7 @@ object Paths {
     const val META = "library/meta.json"
     const val ITEMS = "library/items/"
     const val NOTES = "library/notes/"
+    const val PROJECTS = "library/projects/"
     const val CONTENTS = "library/contents/"
     const val LESSONS = "aulas/"
 
@@ -28,13 +29,15 @@ object Paths {
 
     fun item(id: String) = "$ITEMS${fileNameOf(id)}.json"
     fun note(id: String) = "$NOTES${fileNameOf(id)}.json"
+    fun project(id: String) = "$PROJECTS${fileNameOf(id)}.json"
     fun content(id: String) = "$CONTENTS${fileNameOf(id)}.json"
 
-    /** O que o celular guarda em cópia: estudos, anotações, a meta e as aulas. Textos capturados vêm sob demanda. */
+    /** O que o celular guarda em cópia: estudos, anotações, projetos, a meta e as aulas. Textos capturados vêm sob demanda. */
     fun isMirrored(path: String) =
         path == META ||
             (path.startsWith(ITEMS) && path.endsWith(".json")) ||
             (path.startsWith(NOTES) && path.endsWith(".json")) ||
+            (path.startsWith(PROJECTS) && path.endsWith(".json")) ||
             Regex("^aulas/[^/]+/[^/]+\\.json$").matches(path)
 }
 
@@ -52,6 +55,7 @@ object Merge {
             path == Paths.META -> meta(mine, theirs)
             path.startsWith(Paths.ITEMS) -> withTombstones(mine, theirs, ::items)
             path.startsWith(Paths.NOTES) -> withTombstones(mine, theirs, ::notes)
+            path.startsWith(Paths.PROJECTS) -> withTombstones(mine, theirs, ::projects)
             else -> theirs
         }
         return StableJson.write(merged)
@@ -72,6 +76,21 @@ object Merge {
     fun notes(local: JsonObject, remote: JsonObject): JsonObject {
         if (remote.long("updatedAt") <= local.long("updatedAt")) return local
         return remote.with("createdAt" to json(minOf(local.long("createdAt"), remote.long("createdAt"))))
+    }
+
+    /** mergeProjects da extensão: a versão mais nova, com os estudos dos dois, as tarefas por id e as notas juntas. */
+    fun projects(local: JsonObject, remote: JsonObject): JsonObject {
+        val remoteNewer = remote.long("updatedAt") > local.long("updatedAt")
+        val newer = if (remoteNewer) remote else local
+        val older = if (remoteNewer) local else remote
+        return newer.with(
+            "id" to json(local.str("id")),
+            "itemIds" to jsonArray((newer.strings("itemIds") + older.strings("itemIds")).distinct()),
+            "tasks" to JsonArray(byId(newer.objects("tasks"), older.objects("tasks"))),
+            "notes" to json(text(newer.str("notes"), older.str("notes"))),
+            "createdAt" to json(minOf(local.long("createdAt"), remote.long("createdAt"))),
+            "updatedAt" to json(maxOf(local.long("updatedAt"), remote.long("updatedAt"))),
+        )
     }
 
     /** mergeText: se um texto contém o outro, fica o maior; senão, os dois, com um separador. */

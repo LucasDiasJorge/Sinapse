@@ -110,7 +110,7 @@ fun SyncButton(snackbar: SnackbarHostState) {
     ) {
         when {
             sync.running -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            sync.pending > 0 -> BadgedBox(badge = { Badge { Text("${sync.pending}") } }) { Icon(Icons.Outlined.CloudUpload, "Enviar alterações") }
+            sync.pending > 0 -> BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("${sync.pending}") } }) { Icon(Icons.Outlined.CloudUpload, "Enviar alterações") }
             sync.last.error.isNotEmpty() -> Icon(Icons.Outlined.CloudOff, "Erro na sincronização", tint = MaterialTheme.colorScheme.error)
             else -> Icon(Icons.Outlined.CloudDone, "Sincronizado")
         }
