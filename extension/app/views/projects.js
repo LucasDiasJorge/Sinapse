@@ -6,7 +6,9 @@ import { renderMarkdown } from '../../lib/markdown.js';
 import { slugify, truncate, downloadText, debounce, uid, uniqueStrings, isHttpUrl, formatDate, relativeTime, normalizeText } from '../../lib/util.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { toast, promptDialog, confirmDialog, openDialog, pickItems } from '../ui.js';
-import { runProjectPlan } from '../actions.js';
+import { addTopics, runProjectPlan } from '../actions.js';
+import { allLessons, loadCatalog } from '../course/catalog.js';
+import { studiesForTheme, themesOfFindings } from '../../lib/practice.js';
 import { addFindingTask, analyzeMany, analyzeProjectRepo, cancelRepoReview, hasCodeAnalysis, pasteRepoReview, repoOfProject, repoReviewJob, runRepoAiAnalysis, takeRepoReviewNow } from '../repos.js';
 import { onAiJobs } from '../ai-browser.js';
 import { sparkline } from '../charts.js';
@@ -164,6 +166,36 @@ function repoPanel(p, { reviewOpen = true } = {}) {
       ? html`<details class="code-findings" open><summary>Achados <span class="d-count">${String(code.findings.length)}</span></summary>${findingsList(code.findings, 'a', fullName, code.ref)}</details>`
       : html`<p class="small muted">Nenhum achado nas verificações automáticas.</p>`}
     ${tail}
+  </section>`;
+}
+
+/**
+ * 🎯 Para estudar: os achados da análise (e da revisão da IA) agrupados por tema, cada tema com os estudos e aulas da
+ * biblioteca que tratam dele. Sem nada na biblioteca, dá para anotar o tema como tópico para pesquisar.
+ */
+function practicePanel(p) {
+  const findings = [...(codeAnalysis(p)?.findings || []), ...(p.repo?.ai?.findings || [])];
+  const groups = themesOfFindings(findings).slice(0, 5);
+  if (!groups.length) return '';
+  const pool = { items: store.allItems(), lessons: allLessons() };
+  const linked = new Set(p.itemIds);
+  const row = (s) => {
+    const href = s.kind === 'lesson' ? `#/aula/${s.id}` : `#/item/${s.id}`;
+    const link = s.kind === 'item' && !linked.has(s.id) ? html`<button class="icon-btn" type="button" data-p="practice-link" data-item="${s.id}" title="Vincular este estudo ao projeto">⊕</button>` : '';
+    return html`<li><a href="${href}"><span aria-hidden="true">${s.kind === 'lesson' ? '🧭' : '📄'}</span> ${s.title}</a>${s.kind === 'lesson' ? html`<span class="practice-kind">aula</span>` : ''}${link}</li>`;
+  };
+  return html`<section class="panel practice-panel">
+    <header class="panel-head"><h2>🎯 Para estudar</h2></header>
+    <p class="small muted">O que a biblioteca tem sobre os problemas que a análise achou neste código.</p>
+    ${groups.map(({ theme, findings: list }) => {
+      const studies = studiesForTheme(theme.id, pool);
+      return html`<div class="practice-theme">
+        <h3>${theme.label} <span class="d-count" title="Achados deste tema">${String(list.length)}</span></h3>
+        ${studies.length
+          ? html`<ul class="practice-list">${studies.map(row)}</ul>`
+          : html`<p class="small muted">Nada na biblioteca sobre isso. <button class="btn btn-sm btn-ghost" type="button" data-p="practice-topic" data-topic="${theme.label}">💡 Anotar para pesquisar</button></p>`}
+      </div>`;
+    })}
   </section>`;
 }
 
@@ -575,6 +607,7 @@ export function renderDetail(view, route) {
   const drawRepo = () => {
     view.querySelector('#p-repo-panel').innerHTML = String(repoPanel(project(), { reviewOpen }));
     drawRepoActions();
+    drawPractice();
   };
   // Os botões e a etapa da revisão mudam sozinhos (o pedido anda no navegador ao lado): o resto do painel fica.
   const drawRepoActions = () => {
@@ -612,6 +645,10 @@ export function renderDetail(view, route) {
     drawLocal();
     const where = localRepo(project())?.local?.path;
     if (where && localStatus?.path !== where) loadLocalStatus();
+  };
+  const drawPractice = () => {
+    const slot = view.querySelector('#p-practice-panel');
+    if (slot && project()) slot.innerHTML = String(practicePanel(project()));
   };
   const drawItems = () => {
     const items = project().itemIds.map(store.getItem).filter(Boolean);
@@ -686,6 +723,7 @@ export function renderDetail(view, route) {
         <div class="project-side">
           <div id="p-local-panel"></div>
           <div id="p-repo-panel"></div>
+          <div id="p-practice-panel"></div>
           <section class="panel">
             <header class="panel-head"><h2>📚 Estudos de referência</h2><button class="btn btn-sm" type="button" data-p="add-items">＋ Vincular estudos</button></header>
             <div class="mini-list" id="p-items"></div>
@@ -699,6 +737,8 @@ export function renderDetail(view, route) {
   drawItems();
   drawNotes();
   drawRepo();
+  // As aulas do workspace chegam depois (armazenamento): o painel "Para estudar" é refeito com elas.
+  loadCatalog().then(() => alive && project() && drawPractice());
   refreshLocal();
   if (repoOfProject(p)) scanRepos();
 
@@ -809,6 +849,12 @@ export function renderDetail(view, route) {
       const added = await addFindingTask(id, finding);
       toast(added ? 'Tarefa criada no projeto.' : 'Essa tarefa já está no projeto.', { type: added ? 'ok' : 'info' });
       drawTasks();
+    } else if (action === 'practice-link') {
+      await save({ itemIds: uniqueStrings([...project().itemIds, t.closest('[data-p]').dataset.item]) });
+      drawItems();
+      drawPractice();
+    } else if (action === 'practice-topic') {
+      await addTopics(t.closest('[data-p]').dataset.topic);
     } else if (action === 'add-items') {
       const ids = await pickItems({ title: 'Vincular estudos ao projeto', exclude: new Set(current.itemIds), okLabel: 'Vincular' });
       if (ids?.length) {
@@ -835,7 +881,10 @@ export function renderDetail(view, route) {
       if (change.projects.includes(id)) location.hash = '#/projetos';
       return;
     }
-    if (change.items.length) drawItems();
+    if (change.items.length) {
+      drawItems();
+      drawPractice();
+    }
     if (change.projects.includes(id)) {
       drawRepo();
       refreshLocal();

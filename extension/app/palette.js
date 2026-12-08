@@ -1,4 +1,5 @@
-// Busca rápida (Ctrl+K), como a do Notion: telas, ações, estudos e projetos numa lista só, toda pelo teclado.
+// Busca rápida (Ctrl+K), como a do Notion: telas, ações, estudos e projetos numa lista só, toda pelo teclado. Com 3 ou
+// mais letras, busca também dentro de tudo (deep-search.js): texto dos estudos, notas, anotações, aulas e tarefas.
 // ↑↓ escolhe, Enter abre, Shift+Enter abre um estudo direto na aba Estudar, Esc fecha.
 import * as store from './store.js';
 import { html } from '../lib/dom.js';
@@ -20,7 +21,15 @@ export const PAGES = [
 const MAX_RESULTS = 40;
 const RECENT = 8;
 
+const DEEP_MIN = 3;
+const DEEP_DELAY_MS = 180;
+const DEEP_PER_GROUP = 6;
+// Os grupos da busca em tudo, na ordem em que aparecem: [rótulo, ícone].
+const DEEP_GROUPS = { content: ['No texto dos estudos', '📄'], study: ['Notas e destaques', '🖍'], note: ['Anotações', '🗒'], lesson: ['Aulas', '🧭'], task: ['Tarefas', '☑'] };
+
 let actions = [];
+let deepTimer = 0;
+let deepQuery = '';
 let overlay = null;
 let results = [];
 let selected = 0;
@@ -84,6 +93,65 @@ function search(raw) {
   return found.sort(order).slice(0, MAX_RESULTS);
 }
 
+/** O trecho com as palavras da busca marcadas (a comparação ignora acento e caixa). */
+function marked(text, words = []) {
+  const norm = normalizeText(text);
+  if (norm.length !== text.length || !words.length) return text;
+  const hits = [];
+  for (const word of words) for (let at = norm.indexOf(word); at >= 0; at = norm.indexOf(word, at + word.length)) hits.push([at, at + word.length]);
+  hits.sort((a, b) => a[0] - b[0]);
+  const parts = [];
+  let last = 0;
+  for (const [from, to] of hits) {
+    if (from < last) continue;
+    parts.push(text.slice(last, from), html`<mark>${text.slice(from, to)}</mark>`);
+    last = to;
+  }
+  parts.push(text.slice(last));
+  return html`${parts}`;
+}
+
+/** Um resultado da busca em tudo como linha da lista. */
+function deepRow({ doc, snippet }, words) {
+  const [group, icon] = DEEP_GROUPS[doc.kind];
+  const base = { group, icon, sub: snippet, words, s: 0 };
+  if (doc.kind === 'content') {
+    const item = doc.ref;
+    return { ...base, label: item.title, hint: '⇧↵ estudar', open: (study) => (location.hash = study ? `#/estudar/${item.id}` : `#/item/${item.id}`) };
+  }
+  if (doc.kind === 'study') return { ...base, label: doc.ref.title, hint: 'estudo', open: () => (location.hash = `#/item/${doc.ref.id}`) };
+  if (doc.kind === 'note') return { ...base, label: doc.title, hint: 'anotação', open: () => (location.hash = `#/anotacoes?q=${encodeURIComponent(deepQuery)}`) };
+  if (doc.kind === 'lesson') return { ...base, label: doc.ref.title, hint: 'aula', open: () => (location.hash = `#/aula/${doc.ref.id}`) };
+  const { project, task } = doc.ref;
+  return { ...base, label: task.text, icon: task.done ? '✅' : icon, hint: project.name, open: () => (location.hash = `#/projeto/${project.id}`) };
+}
+
+/** Busca em tudo depois de uma pausa na digitação; os resultados entram depois dos rápidos, por grupo. */
+function scheduleDeep(value) {
+  clearTimeout(deepTimer);
+  const query = value.trim();
+  if (query.length < DEEP_MIN) return;
+  deepTimer = setTimeout(async () => {
+    deepQuery = query;
+    const input = overlay?.querySelector('input');
+    if (!input) return;
+    let found = [];
+    try {
+      const { deepSearch } = await import('./deep-search.js');
+      found = await deepSearch(query);
+    } catch {
+      return;
+    }
+    if (!overlay || input.value.trim() !== query) return;
+    const words = normalizeText(query).split(/\s+/).filter(Boolean);
+    const rows = [];
+    for (const kind of Object.keys(DEEP_GROUPS)) rows.push(...found.filter((r) => r.doc.kind === kind).slice(0, DEEP_PER_GROUP).map((r) => deepRow(r, words)));
+    if (!rows.length) return;
+    results = [...results.filter((r) => !r.sub), ...rows];
+    draw();
+  }, DEEP_DELAY_MS);
+}
+
 function draw() {
   const list = overlay.querySelector('.palette-list');
   let group = '';
@@ -91,7 +159,7 @@ function draw() {
     results.length
       ? html`${results.map((r, i) => {
           const head = r.group !== group ? html`<div class="palette-group">${(group = r.group)}</div>` : '';
-          return html`${head}<button class="palette-item${i === selected ? ' is-on' : ''}" type="button" role="option" aria-selected="${String(i === selected)}" data-index="${String(i)}"><span class="palette-icon">${r.icon}</span><span class="palette-label">${r.label}</span><span class="palette-hint">${r.hint}</span></button>`;
+          return html`${head}<button class="palette-item${i === selected ? ' is-on' : ''}" type="button" role="option" aria-selected="${String(i === selected)}" data-index="${String(i)}"><span class="palette-icon">${r.icon}</span><span class="palette-label">${r.label}${r.sub ? html`<small class="palette-sub">${marked(r.sub, r.words)}</small>` : ''}</span><span class="palette-hint">${r.hint}</span></button>`;
         })}`
       : html`<p class="palette-empty">Nada encontrado.</p>`,
   );
@@ -99,6 +167,7 @@ function draw() {
 }
 
 function close() {
+  clearTimeout(deepTimer);
   overlay?.remove();
   overlay = null;
 }
@@ -120,7 +189,7 @@ export function openPalette() {
     <div class="palette-box" role="dialog" aria-label="Buscar">
       <div class="palette-search">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-        <input type="search" placeholder="Buscar estudos, projetos, telas e ações…" aria-label="Buscar" autocomplete="off" spellcheck="false" />
+        <input type="search" placeholder="Buscar em tudo: estudos, textos, anotações, aulas, tarefas…" aria-label="Buscar" autocomplete="off" spellcheck="false" />
       </div>
       <div class="palette-list" role="listbox"></div>
       <footer class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> escolher</span><span><kbd>↵</kbd> abrir</span><span><kbd>⇧</kbd><kbd>↵</kbd> estudar</span><span><kbd>Esc</kbd> fechar</span></footer>
@@ -131,6 +200,7 @@ export function openPalette() {
     results = search(input.value);
     selected = 0;
     draw();
+    scheduleDeep(input.value);
   };
   input.addEventListener('input', update);
   input.addEventListener('keydown', (event) => {

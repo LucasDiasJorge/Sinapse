@@ -162,7 +162,7 @@ class Task(val json: JsonObject) {
 }
 
 data class Dimension(val id: String, val label: String, val score: Int?, val detail: String)
-data class Finding(val severity: String, val text: String, val fix: String, val file: String, val line: Int)
+data class Finding(val severity: String, val text: String, val fix: String, val file: String, val line: Int, val dim: String = "")
 data class Language(val name: String, val pct: Int)
 
 private fun dimensions(json: JsonObject?) = json?.objects("dimensions").orEmpty().map {
@@ -170,7 +170,7 @@ private fun dimensions(json: JsonObject?) = json?.objects("dimensions").orEmpty(
 }
 
 private fun findings(json: JsonObject?) = json?.objects("findings").orEmpty().map {
-    Finding(it.str("severity", "baixa"), it.str("text"), it.str("fix"), it.str("file"), it.long("line").toInt())
+    Finding(it.str("severity", "baixa"), it.str("text"), it.str("fix"), it.str("file"), it.long("line").toInt(), it.str("dim"))
 }.sortedBy { listOf("alta", "media", "baixa").indexOf(it.severity).let { i -> if (i < 0) 3 else i } }
 
 /** A análise do código no GitHub (só a versão atual) e a revisão da IA, quando há. */

@@ -5,7 +5,8 @@
 //  - aula (#/aula/<id>?passo=N): o texto do passo à esquerda e o diagrama com os números à direita; ← e → trocam de passo.
 // O progresso vai para meta.course, que sincroniza com o workspace como o resto.
 import { html, raw } from '../../lib/dom.js';
-import { formatMinutes, normalizeText } from '../../lib/util.js';
+import { formatMinutes, normalizeText, uid } from '../../lib/util.js';
+import { lessonTakeaways, practiceTaskText, projectsForLesson } from '../../lib/practice.js';
 import { perfProfile } from '../../lib/performance.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, LEVELS, lessonState, nextLesson } from '../../lib/course.js';
@@ -15,7 +16,7 @@ import { setImmersive } from '../shell.js';
 import { confirmDialog, toast } from '../ui.js';
 import { call, refreshLessons } from '../sync.js';
 import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, topicsOf } from '../course/catalog.js';
-import { jobOf, onJobsChange, openCreateDialog, runningJobs } from '../course/jobs.js';
+import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
 
 const SAVE_MS = 400;
@@ -85,8 +86,17 @@ function resumeCard(summary, { label = '' } = {}) {
 
 function jobsStrip() {
   const jobs = runningJobs();
-  if (!jobs.length) return '';
-  return html`<div class="cs-jobs">${jobs.map((job) => html`<div class="cs-job"><span class="cs-spinner" aria-hidden="true"></span><b>${job.title}</b><span class="muted">${job.stage}…</span></div>`)}</div>`;
+  const lot = batchState();
+  if (!jobs.length && !lot) return '';
+  const lotRow = lot
+    ? html`<div class="cs-job cs-batch">
+        <span class="cs-batch-count">Lote: ${lot.done + lot.failed} de ${lot.total}</span>
+        <span class="cs-card-bar" aria-hidden="true"><span style="width:${Math.round(((lot.done + lot.failed) / Math.max(1, lot.total)) * 100)}%"></span></span>
+        ${lot.failed ? html`<span class="muted">${lot.failed} com erro</span>` : ''}
+        ${lot.queued.length ? html`<span class="muted" title="${lot.queued.join(' · ')}">${lot.queued.length} na fila</span><button type="button" class="btn btn-sm btn-ghost" data-batch="cancel">Esvaziar a fila</button>` : ''}
+      </div>`
+    : '';
+  return html`<div class="cs-jobs">${lotRow}${jobs.map((job) => html`<div class="cs-job"><span class="cs-spinner" aria-hidden="true"></span><b>${job.title}</b><span class="muted">${job.stage}…</span></div>`)}</div>`;
 }
 
 function homeHtml() {
@@ -102,6 +112,7 @@ function homeHtml() {
         <span class="cs-kicker">Aulas interativas · ${summary.done} de ${summary.total} concluídas</span>
         <p>Cada aula é uma sequência de passos com um diagrama que muda a cada passo. Escolha uma trilha; dentro dela, os estudos que ainda não viraram aula têm o botão <b>Criar aula</b>, e o Claude Code escreve.</p>
         ${pending ? html`<span class="cs-overview-pending">${pending} estudo(s) com texto ainda sem aula</span>` : ''}
+        ${batchCandidates({ doing: true }).length ? html`<button type="button" class="btn btn-sm cs-batch-open" data-batch="open" title="O Claude Code escreve uma aula para cada estudo concluído que ainda não tem, um de cada vez">🧭 Gerar aulas em lote… <span class="muted">${batchCandidates().length} concluído(s) sem aula</span></button>` : ''}
       </div>
       ${resumeCard(summary)}
     </div>
@@ -132,12 +143,19 @@ export function mountCourseHome(container) {
   loadCatalog().then(draw);
   refreshLessons().then((changed) => changed && reload()).catch(() => {});
   const offJobs = onJobsChange(draw);
-  const offStore = store.subscribe((change) => change.meta && change.origin !== 'course' && draw());
+  const offStore = store.subscribe((change) => (change.items.length || (change.meta && change.origin !== 'course')) && draw());
+  const onClick = (event) => {
+    const button = event.target.closest('[data-batch]');
+    if (button?.dataset.batch === 'open') openBatchDialog();
+    else if (button?.dataset.batch === 'cancel') cancelQueue();
+  };
+  container.addEventListener('click', onClick);
   window.addEventListener('estudoteca:aulas', reload);
   return () => {
     alive = false;
     offJobs();
     offStore();
+    container.removeEventListener('click', onClick);
     window.removeEventListener('estudoteca:aulas', reload);
   };
 }
@@ -218,6 +236,7 @@ export function renderTrail(view, route) {
   loadCatalog().then(draw);
   refreshLessons().then((changed) => changed && reload()).catch(() => {});
   const onClick = (event) => {
+    if (event.target.closest('[data-batch="cancel"]')) return cancelQueue();
     const button = event.target.closest('[data-create]');
     if (!button) return;
     const item = store.getItem(button.dataset.create);
@@ -240,6 +259,31 @@ export function renderTrail(view, route) {
 }
 
 // ---------- aula ----------
+
+/**
+ * "Levar para a prática", no último passo: as lições da aula viram tarefas num projeto. Os projetos ligados à aula
+ * (estudo de origem ou achados do mesmo tema) vêm primeiro; os outros em aberto ficam no fim da lista.
+ */
+function practiceBox(lesson) {
+  const takeaways = lessonTakeaways(lesson);
+  const open = store.allProjects().filter((p) => p.status !== 'done');
+  if (!takeaways.length || !open.length) return '';
+  const suggested = projectsForLesson(lesson, open);
+  const seen = new Set(suggested.map((s) => s.project.id));
+  const others = open.filter((p) => !seen.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return html`<div class="cs-practice">
+    <h3>🎯 Levar para a prática</h3>
+    <p class="small muted">Marque as lições que quer aplicar: cada uma vira uma tarefa no projeto.</p>
+    <ul class="cs-practice-list">${takeaways.map((text, i) => html`<li><label class="check"><input type="checkbox" data-takeaway="${i}" ${i < 2 ? 'checked' : ''} /> <span>${text}</span></label></li>`)}</ul>
+    <div class="cs-practice-row">
+      <select class="cs-practice-project" aria-label="Projeto">
+        ${suggested.length ? html`<optgroup label="Sugeridos">${suggested.map((s) => html`<option value="${s.project.id}">${s.project.name} — ${s.why}</option>`)}</optgroup>` : ''}
+        ${others.length ? html`<optgroup label="${suggested.length ? 'Outros projetos' : 'Projetos'}">${others.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</optgroup>` : ''}
+      </select>
+      <button type="button" class="btn btn-primary btn-sm" data-action="practice-add">＋ Criar tarefas</button>
+    </div>
+  </div>`;
+}
 
 function formatValue(value, unit) {
   if (value == null) return '—';
@@ -403,7 +447,7 @@ async function renderLesson(view, route) {
   function show(index, { instant = false } = {}) {
     current = Math.min(total - 1, Math.max(0, index));
     seen = Math.max(seen, current);
-    $('.cs-text').innerHTML = String(stepText(lesson, current));
+    $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? practiceBox(lesson) : ''}`);
     $('.cs-text').scrollTop = 0;
     $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
     $('.cs-strip .is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -420,7 +464,26 @@ async function renderLesson(view, route) {
     if (target.dataset.step != null) show(Number(target.dataset.step));
     else if (target.dataset.go === 'prev') show(current - 1);
     else if (target.dataset.go === 'next') show(current + 1);
-    else if (target.dataset.action === 'redo') {
+    else if (target.dataset.action === 'practice-add') {
+      const box = target.closest('.cs-practice');
+      const projectId = box.querySelector('.cs-practice-project').value;
+      const takeaways = lessonTakeaways(lesson);
+      const texts = [...box.querySelectorAll('[data-takeaway]:checked')].map((input) => practiceTaskText(lesson, takeaways[Number(input.dataset.takeaway)]));
+      if (!texts.length) return toast('Marque pelo menos uma lição.');
+      let added = 0;
+      await store.updateProject(
+        projectId,
+        (current) => {
+          const known = new Set(current.tasks.map((t) => normalizeText(t.text)));
+          const fresh = texts.filter((text) => !known.has(normalizeText(text)));
+          added = fresh.length;
+          return fresh.length ? { tasks: [...current.tasks, ...fresh.map((text) => ({ id: uid('tsk'), text, done: false }))] } : {};
+        },
+        'lesson-practice',
+      );
+      const name = store.getProject(projectId)?.name || 'projeto';
+      toast(added ? `✓ ${added} tarefa(s) em ${name}.` : `Essas tarefas já estão em ${name}.`, { type: added ? 'ok' : 'info', action: { label: 'Abrir projeto', onClick: () => (location.hash = `#/projeto/${projectId}`) } });
+    } else if (target.dataset.action === 'redo') {
       const item = store.getItem(lesson.source.itemId);
       if (item) openCreateDialog(item, { redo: true });
     } else if (target.dataset.action === 'delete') {

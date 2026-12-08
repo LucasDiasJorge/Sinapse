@@ -6203,6 +6203,21 @@ input.input-sm {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* O trecho achado dentro do texto (busca em tudo), numa segunda linha. */
+.palette-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-sub mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
 .palette-hint {
   flex: none;
   max-width: 42%;
@@ -8942,4 +8957,112 @@ a.cs-card:hover {
   .cs-spinner {
     animation-duration: 2.5s;
   }
+}
+
+/* 🎯 Para estudar (projeto): os temas dos achados e os estudos e aulas de cada um. */
+.practice-theme + .practice-theme {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.practice-theme h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.practice-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.practice-list a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.practice-list a:hover {
+  color: var(--accent);
+}
+.practice-kind {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 🎯 Levar para a prática (último passo da aula): lições → tarefas num projeto. */
+.cs-practice {
+  margin: 16px 0 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--chip);
+}
+.cs-practice h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.cs-practice-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.cs-practice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cs-practice-project {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Geração de aulas em lote: a linha do lote na faixa de criação e o diálogo. */
+.cs-batch {
+  flex-wrap: wrap;
+}
+.cs-batch .cs-card-bar {
+  width: 140px;
+}
+.cs-batch-count {
+  font-weight: 700;
+}
+.cs-batch-open {
+  margin-top: 8px;
+}
+.batch-head {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+.batch-list {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: 13px;
 }

@@ -197,6 +197,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                     val trail = library.lessons.filter { it.area == lesson.area }
                     val next = trail.getOrNull(trail.indexOfFirst { it.id == lesson.id } + 1)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
                         OutlinedButton(shape = ControlShape, onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }

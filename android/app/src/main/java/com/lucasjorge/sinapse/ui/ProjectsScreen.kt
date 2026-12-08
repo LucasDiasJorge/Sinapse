@@ -290,7 +290,7 @@ private fun LanguageBar(pcts: List<Int>, modifier: Modifier = Modifier, height: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit) {
+fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, onOpenLesson: (String) -> Unit = {}) {
     val context = LocalContext.current
     val repository = context.repository
     val library by repository.library.collectAsStateWithLifecycle()
@@ -308,6 +308,7 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit) 
         val items = remember(p, library) { p.itemIds.mapNotNull(library::item) }
         val analysis = p.analysis
         val review = p.review
+        val practice = remember(p) { com.lucasjorge.sinapse.data.Practice.themesOf(analysis?.findings.orEmpty() + review?.findings.orEmpty()).take(5) }
 
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
@@ -447,6 +448,10 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit) 
                         if (review.findings.isNotEmpty()) FindingsList(review.findings, p.fullName, analysis?.ref.orEmpty())
                     }
                 }
+            }
+
+            if (practice.isNotEmpty()) {
+                item { PracticePanel(practice, library, onOpenItem, onOpenLesson) }
             }
 
             if (items.isNotEmpty()) {

@@ -134,6 +134,25 @@ class Repository(context: Context) {
         next
     }
 
+    /** O estudo que já tem este link (mesma URL sem rastreio), se houver. */
+    fun itemByUrl(url: String): Item? {
+        val key = Share.canonical(url)
+        return library.value.items.firstOrNull { it.json.str("canonicalUrl").ifEmpty { Share.canonical(it.url) } == key && it.url.isNotEmpty() }
+    }
+
+    /**
+     * Cria um estudo (vindo do Compartilhar). A área sai do classificador (título, descrição e caminho da URL), salvo
+     * quando a pessoa escolheu uma. → o id do estudo.
+     */
+    fun createStudy(title: String, url: String, type: String, meta: LinkMeta = LinkMeta(), notes: String = "", category: String? = null, pages: Int = 0): String {
+        val path = runCatching { android.net.Uri.parse(url).path.orEmpty() }.getOrDefault("").replace(Regex("[/_\\-+]+"), " ")
+        val (auto, subs) = Classifier.classify(listOf(title, meta.description, if (Share.youtubeId(url) == null) path else "", notes).filter { it.isNotBlank() }.joinToString("\n"), library.value.categories)
+        var item = newItem(title, url, type, category ?: auto, if (category == null || category == auto) subs else emptyList(), meta.description, notes, meta, pages)
+        if (category != null) item = item.with("categorySource" to json("user"))
+        writeItem(item)
+        return item.str("id")
+    }
+
     fun toggleImportant(id: String) = updateItem(id) { it.with("important" to json(!it.bool("important"))) }
 
     fun setNotes(id: String, notes: String) = updateItem(id) { it.with("notes" to json(notes)) }
