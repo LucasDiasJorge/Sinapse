@@ -237,7 +237,7 @@ export function render(view, route) {
         <div class="field-grid">
           <div class="field">
             <label for="s-theme">Tema</label>
-            <select id="s-theme" data-set="theme"><option value="dark">Escuro</option><option value="light">Claro</option><option value="system">Do sistema</option></select>
+            <select id="s-theme" data-set="theme"><option value="dark">Escuro</option><option value="light">Claro</option><option value="sepia">Sépia</option><option value="system">Do sistema</option></select>
           </div>
           <div class="field">
             <label for="s-typeface">Fonte</label>
