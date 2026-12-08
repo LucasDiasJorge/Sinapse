@@ -1,6 +1,7 @@
 // Confere as aulas do workspace (docs/estudoteca/aulas/<área>/<id>.json): JSON válido, passos completos, nós dentro
 // do palco, ligações e fluxos entre nós que existem, área que existe na biblioteca, arquivo na pasta da área com o nome
-// do id, id que não repete (nem com as aulas que vêm com a Sinapse) e o estudo de origem existindo.
+// do id, id que não repete (nem com as aulas que vêm com a Sinapse) e o estudo de origem existindo. Também avisa (⚠,
+// sem reprovar) quando o desenho de uma figura tem rótulos sobrepostos ou saindo do palco (veja lesson-layout.mjs).
 // Uso (na raiz do workspace):
 //   node tools/estudoteca/scripts/check-aulas.mjs                  (todas)
 //   node tools/estudoteca/scripts/check-aulas.mjs <arquivo.json>…  (só essas, mas o id é comparado com todas)
@@ -9,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseLessonFile } from '../extension/lib/course.js';
 import { BUILTIN_LESSONS } from '../extension/app/course/index.js';
+import { layoutWarnings } from './lesson-layout.mjs';
 
 const workspace = fileURLToPath(new URL('../../../', import.meta.url));
 const dataDir = path.join(workspace, 'docs', 'estudoteca');
@@ -39,6 +41,7 @@ let failures = 0;
 for (const file of chosen) {
   const name = relative(file);
   const problems = [];
+  const warnings = [];
   if (!fs.existsSync(file)) problems.push('arquivo não existe');
   else {
     const parsed = parseLessonFile(fs.readFileSync(file, 'utf8'), name);
@@ -55,6 +58,7 @@ for (const file of chosen) {
       else if (!fs.existsSync(path.join(library, 'items', `${lesson.source.itemId}.json`))) problems.push(`o estudo ${lesson.source.itemId} não existe na biblioteca`);
       if (lesson.steps.at(-1)?.chapter !== 'recap') problems.push('o último passo deve ser o resumo (chapter "recap")');
       if (!lesson.steps.some((step) => step.check)) problems.push('falta um teste rápido (check) em algum passo, de preferência no resumo');
+      lesson.steps.forEach((step, i) => layoutWarnings(step.scene).forEach((w) => warnings.push(`passo ${i} (${step.short || step.title}): ${w}`)));
     }
   }
   if (problems.length) {
@@ -62,6 +66,7 @@ for (const file of chosen) {
     console.log(`✗ ${name}`);
     for (const problem of problems) console.log(`    ${problem}`);
   } else console.log(`✓ ${name}`);
+  for (const warning of warnings) console.log(`    ⚠ ${warning}`);
 }
 if (!chosen.length) console.log('Nenhuma aula em docs/estudoteca/aulas ainda.');
 process.exit(failures ? 1 : 0);
