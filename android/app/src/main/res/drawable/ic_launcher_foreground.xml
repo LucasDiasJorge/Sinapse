@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O S que liga dois pontos, do ícone da extensão, reduzido para a zona segura do ícone adaptável. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.62"
+        android:scaleY="0.62">
+        <path
+            android:pathData="M676,330C616,258 452,236 372,304C292,372 352,470 512,512C672,554 732,652 652,720C572,788 408,766 348,694"
+            android:strokeWidth="100"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="700"
+                    android:startY="300"
+                    android:endX="320"
+                    android:endY="730">
+                    <item android:offset="0" android:color="#FF5EE7FF" />
+                    <item android:offset="0.5" android:color="#FF9B8CFF" />
+                    <item android:offset="1" android:color="#FFFF6FC8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FF5EE7FF" android:pathData="M676,330m-74,0a74,74 0,1 1,148 0a74,74 0,1 1,-148 0" />
+        <path android:fillColor="#FFFF6FC8" android:pathData="M348,694m-74,0a74,74 0,1 1,148 0a74,74 0,1 1,-148 0" />
+        <path android:fillColor="#E0FFFFFF" android:pathData="M676,330m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+        <path android:fillColor="#E0FFFFFF" android:pathData="M348,694m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    </group>
+</vector>
