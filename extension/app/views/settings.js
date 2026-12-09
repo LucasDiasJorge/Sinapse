@@ -236,7 +236,6 @@ export function render(view, route) {
           <div class="field"><label for="s-intervals">Revisões (dias após estudar)</label><input id="s-intervals" type="text" data-set="reviewIntervals" placeholder="3, 7, 21, 60" /></div>
         </div>
         <label class="check"><input type="checkbox" data-set="reviewEnabled" /> Agendar revisões espaçadas ao marcar como estudado</label>
-        <label class="check"><input type="checkbox" data-set="barOnFocus" /> Abrir a barra de estudo ao iniciar um foco: uma faixa fina no topo da tela, como uma barra de tarefas, com os tópicos, o foco e a hora</label>
       </section>
 
       <section class="panel">
@@ -276,8 +275,8 @@ export function render(view, route) {
           </div>
           <p class="small muted" id="accent-note" aria-live="polite"></p>
         </div>
-        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo translúcido, para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral, a anotação e a barra de estudo; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria, e instalar a barra de estudo: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
-        <label class="check"><input type="checkbox" data-set="compactTitleBar" /> Barra de título compacta no app: a barra de título do Chrome fica escondida (atrás da barra de estudo ou acima da borda da tela, em qualquer monitor sem outro logo acima) e só a da Sinapse aparece, com minimizar, maximizar ou restaurar e fechar (como no Windows 11). Restaurada, a janela fica mais estreita e continua sem a barra do Chrome; arrastar a barra a move na horizontal, e puxá-la para baixo solta a janela</label>
+        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo translúcido, para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral e a anotação; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
+        <label class="check"><input type="checkbox" data-set="compactTitleBar" /> Barra de título compacta no app: a barra de título do Chrome fica escondida (atrás da barra de tarefas no topo ou acima da borda da tela, em qualquer monitor sem outro logo acima) e só a da Sinapse aparece, com minimizar, maximizar ou restaurar e fechar (como no Windows 11). Restaurada, a janela fica mais estreita e continua sem a barra do Chrome; arrastar a barra a move na horizontal, e puxá-la para baixo solta a janela</label>
         <label class="check"><input type="checkbox" data-set="closeTabsAfterBulk" /> "Salvar todas as abas" já vem com "fechar as abas salvas" marcado</label>
         <label class="check"><input type="checkbox" data-set="skipPinnedTabs" /> Ignorar abas fixadas ao salvar todas</label>
       </section>

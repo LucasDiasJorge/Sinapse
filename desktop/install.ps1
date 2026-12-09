@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Instala a Sinapse como app do Windows: atalho na Área de Trabalho e no Menu Iniciar que abre a tela principal
-  numa janela própria do Chrome, sem abas nem barra de endereço, e a barra de estudo no topo da tela.
+  numa janela própria do Chrome, sem abas nem barra de endereço.
 .DESCRIPTION
   O atalho chama o Chrome com --app=chrome-extension://<ID>/app/app.html, no perfil em que a extensão está carregada.
   O script calcula o ID da extensão a partir da pasta <esta ferramenta>\extension, acha o perfil do Chrome que a tem,
@@ -9,8 +9,7 @@
   Os atalhos levam a identidade que o Chrome dá à janela do app na barra de tarefas (AppUserModelID): assim a barra
   de tarefas mostra o ícone e o nome do atalho na janela aberta, e "Fixar" fixa o atalho. O .ico leva no nome um
   pedaço do hash do desenho: um ícone novo vira um arquivo novo, e o Windows não mostra o antigo guardado no cache.
-  A barra de estudo (barra\EstudotecaBarra.ps1) ganha o atalho "Barra de estudo" no Menu Iniciar e o
-  EstudotecaBarra.json, com o comando que abre o app; no fim, o script a abre (ou reabre, com o código novo).
+  A barra de estudo das versões antigas saiu: o script tira o atalho, o "Abrir com o Windows" e a configuração dela.
   Pode rodar de novo quando quiser (os atalhos são substituídos). Se mover a pasta da extensão, rode de novo.
   Para remover: .\uninstall.ps1.
 .PARAMETER ExtensionId
@@ -18,7 +17,7 @@
 .PARAMETER ChromeProfile
   Pasta do perfil do Chrome (ex.: Default, "Profile 1"). Padrão: o perfil em que a extensão está instalada.
 .PARAMETER NoBar
-  Só os atalhos e o ícone: não abre nem reinicia a barra de estudo.
+  Aceito e ignorado (a barra de estudo saiu), para quem ainda chama com ele.
 #>
 [CmdletBinding()]
 param(
@@ -218,48 +217,20 @@ foreach ($path in $created + $updated) {
   if ($link.TargetPath -ne $chrome -or $link.Arguments -notlike "*--app=$url*" -or [SinapseShortcut]::GetAppId($path) -ne $appId) { throw "O atalho $path não ficou como esperado." }
 }
 
-# Barra de estudo: o Windows PowerShell compila e abre a barra (um .exe feito nesta máquina não roda com o Smart App
-# Control ligado). O atalho passa pelo conhost --headless, para não abrir janela de console nem o Terminal.
-$barScript = Join-Path $PSScriptRoot 'barra\EstudotecaBarra.ps1'
-$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
-$barArguments = "--headless `"$powershell`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$barScript`""
-$barLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Barra de estudo.lnk'
-$link = $shell.CreateShortcut($barLink)
-$link.TargetPath = $conhost
-$link.Arguments = $barArguments
-$link.WorkingDirectory = $PSScriptRoot
-$link.IconLocation = "$icon,0"
-$link.Description = 'Barra de estudo da Sinapse: tópicos, foco e hora no topo da tela'
-$link.Save()
-# Para a barra: o comando que abre o app num estudo (com a Sinapse fechada) e o do atalho ("Abrir com o Windows").
-# Para o host: o atalho, que ele abre pelo Explorer quando a Sinapse pede a barra.
-$barConfig = [ordered]@{ chrome = $chrome; profile = $ChromeProfile; url = $url; start = "`"$conhost`" $barArguments"; link = $barLink }
-[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'EstudotecaBarra.json'), ($barConfig | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+# A barra de estudo das versões antigas saiu: tira o atalho, o "Abrir com o Windows" e a configuração dela.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (Get-ItemProperty -LiteralPath $run -Name 'EstudotecaBarra' -ErrorAction SilentlyContinue) { Remove-ItemProperty -LiteralPath $run -Name 'EstudotecaBarra' }
+foreach ($old in @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Barra de estudo.lnk'), (Join-Path $PSScriptRoot 'EstudotecaBarra.json'), (Join-Path $env:LOCALAPPDATA 'Estudoteca\barra.json'))) {
+  if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old }
+}
 
 # O Explorer relê os ícones (os dos atalhos e o cache de ícones do Windows).
 [SinapseShortcut]::RefreshIcons()
 $ie4uinit = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
 if (Test-Path -LiteralPath $ie4uinit) { Start-Process -FilePath $ie4uinit -ArgumentList '-show' -WindowStyle Hidden -Wait }
 
-function Test-BarOpen {
-  $mutex = $null
-  if (-not [System.Threading.Mutex]::TryOpenExisting('Local\EstudotecaBarra', [ref]$mutex)) { return $false }
-  $mutex.Dispose()
-  return $true
-}
-# Abre a barra; a que estiver aberta fecha antes, porque ainda roda o código antigo.
-if (-not $NoBar) {
-  if (Test-BarOpen) {
-    & $powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $barScript -Close
-    for ($wait = 0; $wait -lt 40 -and (Test-BarOpen); $wait++) { Start-Sleep -Milliseconds 250 }
-  }
-  Start-Process -FilePath $barLink
-}
-
 Write-Host "App instalado para o usuário $([Environment]::UserName)."
 Write-Host "  Atalhos:   $($created -join "`n             ")"
-Write-Host "             $barLink"
 if ($updated) { Write-Host "  Fixados:   $($updated -join "`n             ")" }
 Write-Host "  Abre:      $url"
 Write-Host "  Perfil:    $ChromeProfile"
@@ -268,4 +239,3 @@ Write-Host "  Janela:    $appId (identidade na barra de tarefas)"
 Write-Host "  Chrome:    $chrome"
 Write-Host ''
 Write-Host 'Abra pela Área de Trabalho ou pelo Menu Iniciar. Para fixar na barra de tarefas: com o app aberto, clique com o botão direito no ícone dele na barra e escolha Fixar.' -ForegroundColor Green
-if (-not $NoBar) { Write-Host 'A barra de estudo abriu no topo da tela (botão direito nela: mover para baixo, abrir com o Windows, fechar). Para abri-la de novo: Menu Iniciar → Barra de estudo, ou pela Sinapse.' -ForegroundColor Green }

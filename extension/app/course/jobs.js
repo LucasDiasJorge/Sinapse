@@ -185,7 +185,7 @@ export async function openBatchDialog() {
   const choice = await openDialog({
     title: 'Gerar aulas em lote com o Claude Code',
     body: html`
-      <p class="dialog-text muted">O Claude Code escreve uma aula por estudo, um de cada vez (alguns minutos cada), usando a sua conta. O andamento aparece na aba Estudar e na barra de estudo; dá para continuar usando a Sinapse.</p>
+      <p class="dialog-text muted">O Claude Code escreve uma aula por estudo, um de cada vez (alguns minutos cada), usando a sua conta. O andamento aparece na aba Estudar; dá para continuar usando a Sinapse.</p>
       ${done.length ? html`<h3 class="batch-head">Concluídos sem aula <span class="muted">${done.length}</span></h3><ul class="batch-list">${done.map((item) => row(item, true))}</ul>` : html`<p class="small muted">Nenhum estudo concluído sem aula.</p>`}
       ${doing.length ? html`<h3 class="batch-head">Em andamento <span class="muted">${doing.length}</span></h3><ul class="batch-list">${doing.map((item) => row(item, !done.length))}</ul>` : ''}`,
     actions: [
