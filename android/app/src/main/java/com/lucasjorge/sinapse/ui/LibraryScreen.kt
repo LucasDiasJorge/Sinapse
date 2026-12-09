@@ -66,9 +66,7 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
     // O texto de busca de cada estudo, já normalizado: refeito só quando a biblioteca muda, não a cada letra digitada.
     val index = remember(library) { searchIndex(library) }
     val shown = remember(library, index, query, status, category, sort) { filterItems(library, index, query, status, category, sort) }
-    val counts = remember(library) {
-        Triple(library.items.count { it.status == "doing" }, com.lucasjorge.sinapse.data.dueCards(library.items).size, library.lessons.size)
-    }
+    val counts = remember(library) { library.items.count { it.status == "doing" } to library.lessons.size }
     val categories = remember(library) {
         val used = library.items.mapTo(HashSet()) { it.category }
         library.categories.filter { it.id in used }
@@ -106,8 +104,7 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("📖", counts.first, "Estudando", Modifier.weight(1f))
-                    StatTile("🃏", counts.second, "Revisar", Modifier.weight(1f))
-                    StatTile("🧭", counts.third, "Aulas", Modifier.weight(1f))
+                    StatTile("🧭", counts.second, "Aulas", Modifier.weight(1f))
                 }
             }
             item {
@@ -203,7 +200,6 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
                 CategoryChip(library.category(item.category), Modifier.weight(1f, fill = false))
                 Tag("${status.icon} ${status.label}")
                 item.aiScore?.let { Tag("🎯 $it", MaterialTheme.colorScheme.primaryContainer) }
-                if (item.decks.isNotEmpty()) Tag("🃏 ${item.decks.sumOf { it.cards.size }}")
             }
             if (item.status == "doing" && item.percent > 0) {
                 Spacer(Modifier.height(10.dp))
