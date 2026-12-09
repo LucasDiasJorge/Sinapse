@@ -15,6 +15,7 @@ export const PAGES = [
   ['cansado', 'Dias cansados', '⚡'],
   ['grafo', 'Grafo', '🕸'],
   ['roadmap', 'Roadmap', '🧭'],
+  ['saber', 'O que eu sei', '🧠'],
   ['projetos', 'Projetos', '🚀'],
   ['config', 'Configurações', '⚙'],
 ];

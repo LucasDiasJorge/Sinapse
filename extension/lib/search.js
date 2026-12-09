@@ -15,6 +15,19 @@ export function htmlToText(value) {
     .trim();
 }
 
+/** Markdown → texto: [[id|rótulo]] e [texto](url) viram só o texto, sem URLs soltas, ênfases e títulos. */
+export function markdownToText(value) {
+  return String(value || '')
+    .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1')
+    .replace(/\[\[([^\]]*)\]\]/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 /** O texto de um conteúdo guardado: transcrição, páginas do PDF e artigo, o que houver. */
 export function contentToText(content) {
   const c = content?.content || content || {};

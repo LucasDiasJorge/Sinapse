@@ -11,7 +11,6 @@ import { openBookLink } from './sync.js';
 import { toast } from './ui.js';
 import { initShell, toggleSidebar } from './shell.js';
 import { initPalette, openPalette, PAGES, registerActions } from './palette.js';
-import { initStudyBar, openStudyBar } from './study-bar.js';
 import { initProjectRequests } from './project-jobs.js';
 import { initWindowFrame } from './window-frame.js';
 import { canGoBack, canGoForward, initTitleBar } from './titlebar.js';
@@ -38,6 +37,7 @@ import * as importView from './views/import.js';
 import * as github from './views/github.js';
 import * as notes from './views/notes.js';
 import * as weekly from './views/weekly.js';
+import * as knowledge from './views/knowledge.js';
 import { reviewDue } from '../lib/weekly.js';
 
 const ROUTES = {
@@ -54,6 +54,7 @@ const ROUTES = {
   grafo: { render: graph.render, title: 'Grafo' },
   roadmap: { render: roadmap.render, title: 'Roadmap' },
   semana: { render: weekly.render, title: 'Revisão semanal' },
+  saber: { render: knowledge.render, title: 'O que eu sei' },
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
   github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
@@ -208,7 +209,7 @@ function initSavedFromBrowser() {
   });
 }
 
-/** Com a Sinapse fechada, "Focar" na barra de estudo abre o app no estudo com "?foco=1": o foco começa já. */
+/** Um link para o estudo com "?foco=1" abre o app já com o foco começando. */
 function startFocusFromLink() {
   const { id, params } = parseRoute();
   if (params.get('foco') !== '1') return;
@@ -259,7 +260,6 @@ const titleBarMenus = () => [
     items: [
       { label: 'Barra lateral', keys: 'Ctrl+\\', checked: () => !document.getElementById('layout').classList.contains('is-collapsed'), run: toggleSidebar },
       { label: 'Navegador ao lado', checked: () => dock().isOpen(), run: toggleWeb },
-      { label: 'Barra de estudo no topo da tela', run: () => openStudyBar() },
       '-',
       settingItem('Tema escuro', 'theme', 'dark'),
       settingItem('Tema claro', 'theme', 'light'),
@@ -310,7 +310,6 @@ async function init() {
   initNavMore();
   initPalette();
   initTitleBar({ menus: titleBarMenus() });
-  initStudyBar();
   // Pedidos dos projetos feitos no celular (reanalisar, puxar, análise do Claude Code): este PC executa.
   initProjectRequests();
   initWindowFrame();
@@ -323,9 +322,9 @@ async function init() {
     { label: 'Adicionar links, arquivos ou um tópico', icon: '＋', keywords: 'novo salvar importar md pdf video', run: () => openAddDialog() },
     { label: 'Abrir ou fechar o navegador ao lado', icon: '🌐', hint: 'pesquisar e perguntar às IAs', keywords: 'browser web google chatgpt claude gemini pesquisar salvar pagina', run: toggleWeb },
     { label: 'Escuta “oi jorge”: pausar ou retomar', icon: '🎙', hint: 'a frase que abre a anotação por voz', keywords: 'voz ouvir microfone frase ativacao jorge pausar escuta', run: toggleWake },
-    { label: 'Abrir a barra de estudo', icon: '⏱', hint: 'no topo da tela', keywords: 'foco timer relogio hora tarefas desktop', run: () => openStudyBar() },
     { label: 'Nova anotação por voz', icon: '🎙', keywords: 'ditado microfone nota falar', run: quickNote },
     { label: 'Som de fundo: fogueira, mar, natureza, chuva ou lofi', icon: '🎧', hint: 'para estudar', keywords: 'som musica fundo lofi chuva mar fogueira natureza ruido foco concentrar', run: () => toggleAmbientMenu(document.getElementById('ambient-button')) },
+    { label: 'O que eu sei sobre…', icon: '🧠', hint: 'seus trechos e o tempo por área', keywords: 'saber sei perguntar dados busca semantica conhecimento tempo area objetivo', run: () => (location.hash = '#/saber') },
     { label: 'Revisão da semana', icon: '📅', hint: 'números, reflexão e 3 prioridades', keywords: 'semana semanal revisao retrospectiva prioridades reflexao balanco', run: () => (location.hash = '#/semana') },
     { label: 'Organizar a biblioteca e ligar os projetos', icon: '🪄', hint: 'descrições, subcategorias e projetos', keywords: 'organizar arrumar limpar descricao categoria subcategoria propaganda projetos ligar vincular estudos', run: () => openOrganizer() },
     { label: 'Desempenho: perfil do computador', icon: '⚡', hint: 'PC forte, mediano ou fraco', keywords: 'desempenho performance lento leve fraco rapido pc perfil', run: () => openSettings('desempenho') },
