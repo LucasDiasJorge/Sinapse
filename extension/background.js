@@ -10,6 +10,8 @@ import { initWake } from './listen/control.js';
 import { allDays, contributionsLogin, loadContributions } from './lib/contribution-cache.js';
 import { commitAnswer } from './lib/contributions.js';
 import { parseVoice } from './lib/tts.js';
+import { dueReminders, lessonOfDay, pickQuestions } from './lib/daily.js';
+import { getReminders, getReminderState, loadPlan, refreshPlanFiles, setReminderState } from './lib/plan-store.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
 // A dúvida do "❓ Não entendi" esperando a tela principal (app/doubt.js).
@@ -17,6 +19,9 @@ const PENDING_DOUBT_KEY = 'pending-doubt';
 const NOTE_URL = chrome.runtime.getURL('note/note.html');
 const NOTE_WINDOW = { width: 480, height: 440 };
 const NOTE_TITLE = 'Nova anotação · Sinapse';
+const QUIZ_URL = chrome.runtime.getURL('quiz/quiz.html');
+const QUIZ_WINDOW = { width: 520, height: 560 };
+const REMINDER_ALARM = 'daily-reminders';
 const HOST = 'com.lucasjorge.estudoteca';
 const AI_PENDING_PREFIX = 'ai:';
 const AI_PENDING_TTL_MS = 10 * 60 * 1000;
@@ -592,3 +597,78 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   );
   return true;
 });
+
+// ---------- aula do dia e perguntas rápidas ----------
+// A cada 10 min o alarme confere o que já devia ter saído hoje (lib/daily.js: dueReminders): a aula do dia na hora
+// escolhida e as perguntas espalhadas entre o início e o fim do dia. O conteúdo vem do plano do workspace
+// (plano/hoje.json, montado pelo scripts/plano-diario.mjs); sem ele, as perguntas saem das aulas que a extensão tem.
+
+chrome.alarms.get(REMINDER_ALARM).then((alarm) => {
+  if (!alarm) chrome.alarms.create(REMINDER_ALARM, { delayInMinutes: 1, periodInMinutes: 10 });
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === REMINDER_ALARM) checkReminders().catch((error) => console.warn('Sinapse: lembretes', error));
+});
+
+function notifyStudy(id, title, message, contextMessage, button) {
+  chrome.notifications
+    .create(id, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title, message, contextMessage, buttons: [{ title: button }], priority: 1 })
+    .catch(() => {});
+}
+
+async function checkReminders({ force = '' } = {}) {
+  const config = await getReminders();
+  const due = force ? { lesson: force === 'lesson', question: force === 'question' ? 0 : -1, state: (await getReminderState()) || {} } : dueReminders(config, await getReminderState());
+  if (!force && !due.lesson && due.question < 0) {
+    if ((await getReminderState())?.date !== due.state.date) await setReminderState(due.state);
+    return;
+  }
+  await refreshPlanFiles();
+  const plan = await loadPlan();
+  const state = { ...due.state };
+  if (due.lesson) {
+    const lesson = lessonOfDay(plan.today, plan.trail, plan.lessons, plan.progress);
+    if (lesson) notifyStudy(`lesson:${lesson.id}`, '📚 Aula do dia', lesson.title, `${lesson.minutes || '?'} min${plan.trail?.goal ? ` · ${plan.trail.goal}` : ''}`, '▶ Começar');
+    if (!force) state.lesson = true;
+  }
+  if (due.question >= 0) {
+    const pool = plan.today?.questions?.length ? plan.today.questions : pickQuestions({ lessons: plan.lessons, trail: plan.trail, progress: plan.progress });
+    const question = pool[due.question % Math.max(1, pool.length)];
+    if (question) notifyStudy(`quiz:${question.key}`, '❓ Pergunta rápida', question.q, question.lessonTitle, 'Responder');
+    if (!force) state.asked = due.question + 1;
+  }
+  if (!force) await setReminderState(state);
+}
+
+/** O popup da pergunta (quiz/): pequeno, no meio da última janela usada. */
+async function openQuiz(key) {
+  const url = `${QUIZ_URL}#${new URLSearchParams({ key })}`;
+  const open = (await chrome.tabs.query({})).find((t) => t.url?.startsWith(QUIZ_URL));
+  if (open) {
+    await chrome.tabs.update(open.id, { url });
+    await chrome.windows.update(open.windowId, { focused: true, drawAttention: true });
+    return;
+  }
+  const anchor = await chrome.windows.getLastFocused().catch(() => null);
+  const placed =
+    anchor && ['normal', 'maximized'].includes(anchor.state) && Number.isFinite(anchor.left)
+      ? { left: Math.round(anchor.left + (anchor.width - QUIZ_WINDOW.width) / 2), top: Math.round(anchor.top + Math.max(48, (anchor.height - QUIZ_WINDOW.height) / 3)) }
+      : {};
+  const options = { url, type: 'popup', focused: true, ...QUIZ_WINDOW };
+  await chrome.windows.create({ ...options, ...placed }).catch(() => chrome.windows.create(options));
+}
+
+async function onStudyNotification(id) {
+  if (id.startsWith('lesson:')) await openApp(`#/aula/${id.slice('lesson:'.length)}`);
+  else if (id.startsWith('quiz:')) await openQuiz(id.slice('quiz:'.length));
+  else return;
+  chrome.notifications.clear(id).catch(() => {});
+}
+
+chrome.notifications.onClicked.addListener((id) => onStudyNotification(id).catch(() => {}));
+chrome.notifications.onButtonClicked.addListener((id) => onStudyNotification(id).catch(() => {}));
+
+// "Testar" nas Configurações: mostra agora, sem contar como a de hoje.
+handlers['reminder-test'] = (msg) => checkReminders({ force: msg.kind === 'question' ? 'question' : 'lesson' });
+handlers['quiz-open'] = (msg) => openQuiz(String(msg.key || ''));

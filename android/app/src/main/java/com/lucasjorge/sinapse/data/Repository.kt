@@ -300,4 +300,14 @@ class Repository(context: Context) {
         store.edit(Paths.META, StableJson.write(meta.with("course" to course)))
         reload()
     }
+
+    // ---------- plano do dia ----------
+
+    /** Uma resposta das perguntas rápidas: vai para plano/respostas/android.json, que o plano do dia do PC lê. */
+    fun answerQuestion(key: String, right: Boolean) {
+        val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }
+        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.recordAnswer(current, key, right)))
+        reload()
+        autoSync()
+    }
 }

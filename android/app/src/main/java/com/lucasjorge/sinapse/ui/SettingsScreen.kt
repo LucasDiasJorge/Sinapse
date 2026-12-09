@@ -175,6 +175,9 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            RemindersSection()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Aparência", style = MaterialTheme.typography.titleMedium)
             val desktop = library.meta?.obj("settings")
             Row(verticalAlignment = Alignment.CenterVertically) {

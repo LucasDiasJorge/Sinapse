@@ -453,6 +453,7 @@ data class Library(
     val lessons: List<Lesson> = emptyList(),
     val course: Map<String, LessonProgress> = emptyMap(),
     val meta: JsonObject? = null,
+    val plan: Plan = Plan(),
 ) {
     fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.firstOrNull { it.id == FALLBACK_CATEGORY } ?: Category.FALLBACK
     fun item(id: String) = items.firstOrNull { it.id == id }
@@ -467,10 +468,12 @@ data class Library(
             val projects = ArrayList<Project>()
             val lessons = ArrayList<Lesson>()
             var meta: JsonObject? = null
+            val planFiles = HashMap<String, JsonObject>()
             for ((path, text) in files) {
                 val value = StableJson.parseObject(text) ?: continue
                 when {
                     path == Paths.META -> meta = value
+                    path.startsWith("plano/") -> planFiles[path] = value
                     value.bool("deleted") -> Unit
                     path.startsWith(Paths.ITEMS) -> items += Item(value)
                     path.startsWith(Paths.NOTES) -> notes += Note(value)
@@ -488,6 +491,7 @@ data class Library(
                 lessons = lessons.sortedWith(compareBy({ it.area }, { it.order }, { it.title })),
                 course = course,
                 meta = meta,
+                plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS]),
             )
         }
     }

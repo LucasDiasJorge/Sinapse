@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A aula do dia e as perguntas rápidas (Android 13+ pede a permissão). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- O ditado das anotações usa o reconhecimento de voz do sistema (o app de voz do Google, em geral). -->
     <queries>
@@ -45,5 +47,7 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <!-- Os botões A, B e C das perguntas rápidas. -->
+        <receiver android:name=".QuizReceiver" android:exported="false" />
     </application>
 </manifest>

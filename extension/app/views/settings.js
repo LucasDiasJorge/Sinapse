@@ -18,6 +18,10 @@ import { PROFILES, detectProfile, hardware, performanceMode, perfProfile, setPer
 import { PIPER_VOICES, TTS_SAMPLE, parseVoice } from '../../lib/tts.js';
 import { call } from '../sync.js';
 import { saveFullBackup } from '../full-backup.js';
+import { getReminders, setReminders } from '../../lib/plan-store.js';
+import { POOL_SIZE } from '../../lib/daily.js';
+
+const hourOptions = (from = 0) => Array.from({ length: 24 }, (_, h) => html`<option value="${String(h + from)}">${String(h + from).padStart(2, '0')}h</option>`);
 
 // As cores de destaque do macOS, para escolher com um clique (fora elas, "Outra cor…" e a do Windows).
 const ACCENT_PRESETS = [
@@ -83,6 +87,21 @@ export function render(view, route) {
       <header class="page-head"><h1>⚙️ Configurações</h1></header>
 
       <section class="panel" id="workspace-panel"></section>
+
+      <section class="panel" data-secao="lembretes" id="reminders-panel">
+        <h2>🔔 Aula do dia e perguntas rápidas</h2>
+        <p class="small muted">Notificações deste computador; o celular tem as próprias configurações. A aula vem da trilha do objetivo, e as perguntas vêm dos quizzes das aulas (as que você errou voltam). O plano é montado todo dia pelo <code>scripts/plano-diario.mjs</code>.</p>
+        <label class="check"><input type="checkbox" data-rem="lesson" /> 📚 Aula do dia, às <select data-rem="lessonHour">${hourOptions()}</select></label>
+        <div class="row row-wrap">
+          <label>❓ Perguntas por dia <select data-rem="questions">${Array.from({ length: POOL_SIZE + 1 }, (_, n) => html`<option value="${String(n)}">${n ? String(n) : 'nenhuma'}</option>`)}</select></label>
+          <label>entre <select data-rem="startHour">${hourOptions()}</select></label>
+          <label>e <select data-rem="endHour">${hourOptions(1)}</select></label>
+        </div>
+        <div class="row row-wrap">
+          <button class="btn btn-sm" type="button" data-rem-test="lesson">Testar a aula do dia</button>
+          <button class="btn btn-sm" type="button" data-rem-test="question">Testar uma pergunta</button>
+        </div>
+      </section>
 
       <section class="panel" data-secao="backup">
         <h2>💾 Backup em arquivo</h2>
@@ -922,6 +941,7 @@ export function render(view, route) {
   };
 
   const unmountWorkspace = mountWorkspacePanel(view.querySelector('#workspace-panel'));
+  mountReminders(view.querySelector('#reminders-panel'));
   view.addEventListener('change', onChange);
   view.addEventListener('click', onClick);
   view.addEventListener('toggle', onToggle, true);
@@ -944,4 +964,28 @@ export function render(view, route) {
     unmountWorkspace();
     unsubscribe();
   };
+}
+
+/** Os lembretes ficam em chrome.storage deste computador (o celular tem os dele): lib/plan-store.js. */
+async function mountReminders(panel) {
+  const fill = (config) => {
+    for (const el of panel.querySelectorAll('[data-rem]')) {
+      const value = config[el.dataset.rem];
+      if (el.type === 'checkbox') el.checked = !!value;
+      else el.value = String(value);
+    }
+    panel.querySelector('[data-rem="lessonHour"]').disabled = !config.lesson;
+  };
+  fill(await getReminders());
+  panel.addEventListener('change', async (event) => {
+    const el = event.target.closest('[data-rem]');
+    if (!el) return;
+    fill(await setReminders({ [el.dataset.rem]: el.type === 'checkbox' ? el.checked : Number(el.value) }));
+  });
+  panel.addEventListener('click', async (event) => {
+    const kind = event.target.closest('[data-rem-test]')?.dataset.remTest;
+    if (!kind) return;
+    const reply = await chrome.runtime.sendMessage({ type: 'reminder-test', kind });
+    if (reply?.error) toast(reply.error, { type: 'error' });
+  });
 }

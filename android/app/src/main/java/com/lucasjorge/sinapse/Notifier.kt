@@ -1,0 +1,190 @@
+package com.lucasjorge.sinapse
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.lucasjorge.sinapse.data.Daily
+import com.lucasjorge.sinapse.data.Question
+import com.lucasjorge.sinapse.data.dueReminders
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+/**
+ * A aula do dia e as perguntas rápidas como notificações. Um trabalho periódico (a cada 15 min) confere o que já devia
+ * ter saído hoje (dueReminders); a pergunta é respondida pelos botões A, B e C da própria notificação (QuizReceiver),
+ * que vira a correção, com o porquê.
+ */
+object Notifier {
+    private const val CHANNEL_LESSON = "lesson"
+    private const val CHANNEL_QUIZ = "quiz"
+    private const val LESSON_ID = 1001
+    const val EXTRA_LESSON = "lesson"
+    private val LETTERS = listOf("A", "B", "C", "D", "E")
+
+    fun canNotify(context: Context) =
+        (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    private fun channels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_LESSON, "Aula do dia", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A aula da trilha do objetivo, uma vez por dia" })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_QUIZ, "Perguntas rápidas", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Uma pergunta das aulas, respondida na própria notificação" })
+    }
+
+    /** Liga ou desliga o trabalho periódico conforme as configurações. */
+    fun schedule(context: Context) {
+        val work = WorkManager.getInstance(context)
+        if (!context.repository.settings.reminders.enabled) {
+            work.cancelUniqueWork("reminders")
+            return
+        }
+        channels(context)
+        work.enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES).build())
+    }
+
+    private fun openLesson(context: Context, lessonId: String, code: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_LESSON, lessonId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun post(context: Context, id: Int, notification: android.app.Notification) {
+        if (!canNotify(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // permissão tirada no meio do caminho
+        }
+    }
+
+    /** O que devia ter saído até agora. force: "lesson" ou "question" mostra já (o "Testar" das configurações). */
+    suspend fun check(context: Context, force: String = "") {
+        val repository = context.repository
+        val settings = repository.settings
+        val config = settings.reminders
+        val (lessonDue, questionDue, state) = dueReminders(config, settings.reminderState)
+        val showLesson = force == "lesson" || (force.isEmpty() && lessonDue)
+        val questionIndex = if (force == "question") 0 else if (force.isEmpty()) questionDue else -1
+        if (!showLesson && questionIndex < 0) {
+            if (settings.reminderState?.date != state.date) settings.reminderState = state
+            return
+        }
+        channels(context)
+        // A primeira notificação do dia traz o plano novo do PC (só no Wi-Fi, como a sincronização automática).
+        if (settings.reminderState?.date != LocalDate.now().toString() && repository.canAutoSync) repository.syncNow(push = false)
+        val library = repository.library.value
+        var next = state
+        if (showLesson) {
+            Daily.lessonOfDay(library)?.let { lesson ->
+                val goal = library.plan.goal
+                post(
+                    context,
+                    LESSON_ID,
+                    NotificationCompat.Builder(context, CHANNEL_LESSON)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle("📚 Aula do dia · ${lesson.minutes} min")
+                        .setContentText(lesson.title)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(if (goal.isEmpty()) lesson.title else "${lesson.title}\n🎯 $goal"))
+                        .setContentIntent(openLesson(context, lesson.id, LESSON_ID))
+                        .addAction(0, "▶ Começar", openLesson(context, lesson.id, LESSON_ID + 1))
+                        .setAutoCancel(true)
+                        .build(),
+                )
+            }
+            if (force.isEmpty()) next = next.copy(lesson = true)
+        }
+        if (questionIndex >= 0) {
+            val pool = Daily.questions(library)
+            pool.getOrNull(questionIndex % maxOf(1, pool.size))?.let { showQuestion(context, it) }
+            if (force.isEmpty()) next = next.copy(asked = questionIndex + 1)
+        }
+        if (force.isEmpty()) settings.reminderState = next
+    }
+
+    private fun idOf(question: Question) = 2000 + (question.key.hashCode() and 0xFFFF)
+
+    private fun showQuestion(context: Context, question: Question) {
+        val id = idOf(question)
+        val options = question.options.mapIndexed { i, option -> "${LETTERS[i]}) $option" }.joinToString("\n")
+        val builder = NotificationCompat.Builder(context, CHANNEL_QUIZ)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("❓ Pergunta rápida")
+            .setContentText(question.q)
+            .setSubText(question.lessonTitle)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${question.q}\n\n$options"))
+            .setContentIntent(openLesson(context, question.lessonId, id))
+            .setAutoCancel(true)
+        question.options.take(3).forEachIndexed { i, _ ->
+            val intent = Intent(context, QuizReceiver::class.java)
+                .putExtra(QuizReceiver.EXTRA_KEY, question.key)
+                .putExtra(QuizReceiver.EXTRA_CHOICE, i)
+            val pending = PendingIntent.getBroadcast(context, id * 10 + i, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            builder.addAction(0, LETTERS[i], pending)
+        }
+        post(context, id, builder.build())
+    }
+
+    /** A correção, no lugar da pergunta. */
+    fun showAnswer(context: Context, question: Question, choice: Int) {
+        val right = choice == question.answer
+        val correct = question.options.getOrNull(question.answer).orEmpty()
+        val title = if (right) "✓ Isso!" else "✗ A certa é a ${LETTERS[question.answer]}"
+        val body = if (right) question.why else "${LETTERS[question.answer]}) $correct\n\n${question.why}"
+        val id = idOf(question)
+        post(
+            context,
+            id,
+            NotificationCompat.Builder(context, CHANNEL_QUIZ)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setSubText(question.lessonTitle)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(openLesson(context, question.lessonId, id))
+                .addAction(0, "📚 Abrir a aula", openLesson(context, question.lessonId, id + 1))
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+}
+
+class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        Notifier.check(applicationContext)
+        return Result.success()
+    }
+}
+
+/** O botão A, B ou C de uma pergunta: grava a resposta e mostra a correção. */
+class QuizReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val key = intent.getStringExtra(EXTRA_KEY) ?: return
+        val choice = intent.getIntExtra(EXTRA_CHOICE, -1)
+        val repository = context.repository
+        val question = Daily.question(repository.library.value, key) ?: return
+        repository.answerQuestion(key, choice == question.answer)
+        Notifier.showAnswer(context, question, choice)
+    }
+
+    companion object {
+        const val EXTRA_KEY = "key"
+        const val EXTRA_CHOICE = "choice"
+    }
+}

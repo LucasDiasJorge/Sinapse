@@ -1,0 +1,80 @@
+/* Pergunta rápida: a pergunta, as opções como botões grandes e, depois de responder, o porquê. */
+html,
+body {
+  height: 100%;
+}
+.qz {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  padding: 18px 20px 14px;
+}
+.qz-kicker {
+  color: var(--accent-ink);
+  font-size: 12px;
+}
+.qz-q {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.qz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qz-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qz-option:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.qz-option:disabled {
+  cursor: default;
+}
+.qz-letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--chip);
+  font-size: 12px;
+  font-weight: 700;
+}
+.qz-option.is-right {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, var(--bg-elev));
+}
+.qz-option.is-wrong {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg-elev));
+}
+.qz-feedback {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--chip);
+}
+.qz-feedback b {
+  display: block;
+  margin-bottom: 4px;
+}
+.qz-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: auto;
+}

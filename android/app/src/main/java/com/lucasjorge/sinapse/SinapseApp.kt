@@ -31,6 +31,7 @@ class SinapseApp : Application() {
             override fun onStop(owner: LifecycleOwner) = repository.pushIfPending()
         })
         scheduleSync(this)
+        Notifier.schedule(this)
     }
 
     companion object {

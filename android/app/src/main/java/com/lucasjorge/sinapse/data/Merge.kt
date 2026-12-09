@@ -16,6 +16,11 @@ object Paths {
     const val CONTENTS = "library/contents/"
     const val LESSONS = "aulas/"
 
+    // O plano do dia (scripts/plano-diario.mjs no PC): a trilha e o lote do dia vêm de lá; as respostas daqui vão para lá.
+    const val PLAN_TRAIL = "plano/trilha.json"
+    const val PLAN_TODAY = "plano/hoje.json"
+    const val PLAN_ANSWERS = "plano/respostas/android.json"
+
     /** fileNameOf da extensão: minúsculas, números, "-" e "_" ficam; o resto vira ~hex. */
     fun fileNameOf(id: String): String {
         // A regex da extensão não tem a flag "u": cada unidade UTF-16 é trocada sozinha (um emoji vira ~d83d~de00).
@@ -38,7 +43,8 @@ object Paths {
             (path.startsWith(ITEMS) && path.endsWith(".json")) ||
             (path.startsWith(NOTES) && path.endsWith(".json")) ||
             (path.startsWith(PROJECTS) && path.endsWith(".json")) ||
-            Regex("^aulas/[^/]+/[^/]+\\.json$").matches(path)
+            Regex("^aulas/[^/]+/[^/]+\\.json$").matches(path) ||
+            path == PLAN_TRAIL || path == PLAN_TODAY || path == PLAN_ANSWERS
 }
 
 /**
@@ -56,6 +62,8 @@ object Merge {
             path.startsWith(Paths.ITEMS) -> withTombstones(mine, theirs, ::items)
             path.startsWith(Paths.NOTES) -> withTombstones(mine, theirs, ::notes)
             path.startsWith(Paths.PROJECTS) -> withTombstones(mine, theirs, ::projects)
+            // Só este aparelho escreve as próprias respostas.
+            path == Paths.PLAN_ANSWERS -> mine
             else -> theirs
         }
         return StableJson.write(merged)

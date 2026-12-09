@@ -18,6 +18,8 @@ import { call, refreshLessons } from '../sync.js';
 import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, topicsOf } from '../course/catalog.js';
 import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
+import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
+import { trailState } from '../../lib/daily.js';
 
 const SAVE_MS = 400;
 const BLOCK = /^\s*<(ul|ol|pre|table|div|figure|blockquote|p)\b/;
@@ -99,6 +101,29 @@ function jobsStrip() {
   return html`<div class="cs-jobs">${lotRow}${jobs.map((job) => html`<div class="cs-job"><span class="cs-spinner" aria-hidden="true"></span><b>${job.title}</b><span class="muted">${job.stage}…</span></div>`)}</div>`;
 }
 
+// A trilha do objetivo (plano/trilha.json, montada pelo scripts/plano-diario.mjs): lida do workspace ao abrir a aba.
+let goalTrail = null;
+const STATE_MARK = { done: '✓', doing: '◐', new: '○' };
+
+function trailCard() {
+  if (!goalTrail?.lessons?.length) return '';
+  const { items, done, total, next } = trailState(goalTrail, allLessons(), progressOf());
+  if (!total) return '';
+  const nextState = next ? lessonState(progressOf()[next.id]) : '';
+  return html`<section class="cs-goal">
+    <div class="cs-goal-text">
+      <span class="cs-kicker">🎯 Trilha do objetivo · ${String(done)} de ${String(total)}</span>
+      <h2 class="cs-goal-title">${goalTrail.goal || goalTrail.title}</h2>
+      <span class="cs-card-bar" aria-hidden="true"><span style="width:${Math.round((done / total) * 100)}%"></span></span>
+    </div>
+    ${next ? html`<a class="btn btn-primary cs-goal-next" href="#/aula/${next.id}" title="${next.title}">▶ ${nextState === 'doing' ? 'Continuar' : 'Próxima aula'}</a>` : html`<span class="cs-kicker">✓ Trilha concluída</span>`}
+    <details class="cs-goal-list">
+      <summary>Ver a trilha${next ? html` · próxima: <b>${next.title}</b>` : ''}</summary>
+      <ol>${items.map(({ lesson, state }) => html`<li class="is-${state}${lesson.id === next?.id ? ' is-next' : ''}"><span class="cs-goal-mark">${STATE_MARK[state]}</span><a href="#/aula/${lesson.id}">${lesson.title}</a><span class="muted small">${String(lesson.minutes)} min</span></li>`)}</ol>
+    </details>
+  </section>`;
+}
+
 function homeHtml() {
   const progress = progressOf();
   const trails = areas();
@@ -107,6 +132,7 @@ function homeHtml() {
   const pending = trails.reduce((total, area) => total + area.pending.length, 0);
   return html`
     ${jobsStrip()}
+    ${trailCard()}
     <div class="cs-overview">
       <div class="cs-overview-text">
         <span class="cs-kicker">Aulas interativas · ${summary.done} de ${summary.total} concluídas</span>
@@ -142,6 +168,11 @@ export function mountCourseHome(container) {
   container.innerHTML = String(html`<p class="muted">Carregando as aulas…</p>`);
   loadCatalog().then(draw);
   refreshLessons().then((changed) => changed && reload()).catch(() => {});
+  const loadTrail = async () => {
+    goalTrail = (await loadPlan()).trail;
+    draw();
+  };
+  loadTrail().then(() => refreshPlanFiles()).then((fresh) => fresh && loadTrail()).catch(() => {});
   const offJobs = onJobsChange(draw);
   const offStore = store.subscribe((change) => (change.items.length || (change.meta && change.origin !== 'course')) && draw());
   const onClick = (event) => {
