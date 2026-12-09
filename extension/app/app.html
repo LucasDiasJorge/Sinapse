@@ -40,17 +40,24 @@
         <nav class="nav" id="nav">
           <a href="#/painel" data-route="painel" title="Painel"><span class="nav-icon" aria-hidden="true">&#xE80F;</span><span class="nav-label">Painel</span></a>
           <a href="#/estudar" data-route="estudar" title="Estudar: leitura sem distrações, boa para documentos .md"><span class="nav-icon" aria-hidden="true">&#xE736;</span><span class="nav-label">Estudar</span></a>
-          <a href="#/biblioteca" data-route="biblioteca" title="Biblioteca"><span class="nav-icon" aria-hidden="true">&#xE8F1;</span><span class="nav-label">Biblioteca</span><em id="nav-count-all"></em></a>
-          <a href="#/anotacoes" data-route="anotacoes" title="Anotações: o que você ditou pelo atalho de voz, separado por área"><span class="nav-icon" aria-hidden="true">&#xE70B;</span><span class="nav-label">Anotações</span><em id="nav-count-notes"></em></a>
-          <a href="#/cansado" data-route="cansado" title="Dias cansados: o que dá para fazer em até 15 minutos"><span class="nav-icon" aria-hidden="true">&#xE945;</span><span class="nav-label">Dias cansados</span><em id="nav-count-tired"></em></a>
-          <a href="#/grafo" data-route="grafo" title="Grafo"><span class="nav-icon" aria-hidden="true">&#xF22C;</span><span class="nav-label">Grafo</span></a>
-          <a href="#/roadmap" data-route="roadmap" title="Roadmap Dev Sênior: o que estudar, em que ordem e com que importância"><span class="nav-icon" aria-hidden="true">&#xE800;</span><span class="nav-label">Roadmap</span></a>
-          <a href="#/semana" data-route="semana" title="Revisão semanal: os números da semana, a reflexão e as 3 prioridades da próxima"><span class="nav-icon" aria-hidden="true">&#xE787;</span><span class="nav-label">Semana</span><em id="nav-week-due"></em></a>
-          <a href="#/projetos" data-route="projetos" title="Projetos"><span class="nav-icon" aria-hidden="true">&#xE8B7;</span><span class="nav-label">Projetos</span><em id="nav-count-projects"></em></a>
+          <a href="#/biblioteca" data-route="biblioteca" title="Biblioteca"><span class="nav-icon" aria-hidden="true">&#xE8F1;</span><span class="nav-label">Biblioteca</span></a>
+          <a href="#/anotacoes" data-route="anotacoes" title="Anotações: o que você ditou pelo atalho de voz, separado por área"><span class="nav-icon" aria-hidden="true">&#xE70B;</span><span class="nav-label">Anotações</span></a>
+          <a href="#/projetos" data-route="projetos" title="Projetos"><span class="nav-icon" aria-hidden="true">&#xE8B7;</span><span class="nav-label">Projetos</span></a>
+          <!-- O resto fica guardado em "Mais" (e na busca, Ctrl+K): a barra mostra só o que se usa todo dia, como no celular. -->
+          <details class="nav-more" id="nav-more">
+            <summary class="nav-button" title="Dias cansados, grafo, roadmap e revisão semanal"><span class="nav-icon" aria-hidden="true">&#xE712;</span><span class="nav-label">Mais</span><em id="nav-more-dot"></em></summary>
+            <div class="nav-more-list">
+              <a href="#/cansado" data-route="cansado" title="Dias cansados: o que dá para fazer em até 15 minutos"><span class="nav-icon" aria-hidden="true">&#xE945;</span><span class="nav-label">Dias cansados</span></a>
+              <a href="#/grafo" data-route="grafo" title="Grafo"><span class="nav-icon" aria-hidden="true">&#xF22C;</span><span class="nav-label">Grafo</span></a>
+              <a href="#/roadmap" data-route="roadmap" title="Roadmap Dev Sênior: o que estudar, em que ordem e com que importância"><span class="nav-icon" aria-hidden="true">&#xE800;</span><span class="nav-label">Roadmap</span></a>
+              <a href="#/semana" data-route="semana" title="Revisão semanal: os números da semana, a reflexão e as 3 prioridades da próxima"><span class="nav-icon" aria-hidden="true">&#xE787;</span><span class="nav-label">Semana</span><em id="nav-week-due"></em></a>
+            </div>
+          </details>
         </nav>
         <div class="side-bottom">
           <div id="focus-widget" class="focus-widget" hidden></div>
-          <nav class="nav nav-bottom">
+          <!-- Ferramentas em uma fileira de ícones; o nome aparece ao passar o mouse (title) e para leitores de tela. -->
+          <nav class="nav nav-bottom nav-icons" aria-label="Ferramentas">
             <button class="nav-button" id="wake-button" type="button" hidden><span class="nav-icon" aria-hidden="true">&#xE720;</span><span class="nav-label" id="wake-label">Ouvindo</span><span class="wake-dot" aria-hidden="true"></span></button>
             <button class="nav-button" id="ambient-button" type="button" data-ambient-open title="Som de fundo para estudar: fogueira, mar, natureza, chuva ou lofi"><span class="nav-icon" aria-hidden="true">&#xE8D6;</span><span class="nav-label" id="ambient-label">Som de fundo</span></button>
             <button class="nav-button" id="web-dock-button" type="button" title="Navegador ao lado: pesquisar, perguntar às IAs e salvar páginas sem sair da Sinapse"><span class="nav-icon" aria-hidden="true">&#xE774;</span><span class="nav-label">Navegador</span></button>

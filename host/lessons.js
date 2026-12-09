@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { HostError, inside } from './workspace.js';
 import { parseLessonFile } from '../extension/lib/course.js';
+import { hasLessonText } from './lesson-text.js';
 
 const LESSONS = 'aulas';
 const TIMEOUT_MS = 25 * 60 * 1000;
@@ -105,7 +106,7 @@ export function createLessons(send = () => {}, { run = spawn } = {}) {
     if (!/^[\w-]{1,80}$/.test(id)) throw new HostError('Estudo inválido.', 'INVALID');
     const dataRoot = inside(config.workspace, config.dataDir);
     if (!isFile(path.join(dataRoot, 'library', 'items', `${id}.json`))) throw new HostError('Esse estudo ainda não está na pasta do workspace: sincronize antes de criar a aula.', 'NOT_SYNCED');
-    if (!isFile(path.join(dataRoot, 'library', 'contents', `${id}.json`))) throw new HostError('Esse estudo não tem texto na pasta do workspace (artigo, transcrição ou PDF): busque o texto e sincronize.', 'NOT_SYNCED');
+    if (!hasLessonText(dataRoot, id)) throw new HostError('Esse estudo não tem texto na pasta do workspace (artigo, transcrição ou PDF): busque o texto e sincronize.', 'NOT_SYNCED');
     if (!isFile(path.join(APP_DIR, '.claude', 'skills', 'criar-aula', 'SKILL.md'))) throw new HostError('A skill /criar-aula não está na pasta do app (.claude/skills/criar-aula).', 'CONFIG');
     const exe = findClaude(config);
     if (!exe) throw new HostError('Não achei o Claude Code nesta máquina. Instale-o (ou a extensão do VS Code) ou ponha "claudeExe" no config.json do host.', 'NO_CLAUDE');

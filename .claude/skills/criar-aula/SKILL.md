@@ -60,7 +60,7 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
 
 ```json
 {
-  "id": "saga-orquestracao",            // a-z, 0-9 e hífen; único entre todas as aulas; = nome do arquivo
+  "id": "saga-orquestracao",            // a-z, 0-9 e hífen; descreve a ideia da aula (nunca o id do estudo, como rm-… ou itm_…); único; = nome do arquivo
   "title": "Sagas: uma compra, três serviços",
   "summary": "Uma ou duas frases: o que a pessoa vai entender.",
   "minutes": 10,                         // tempo de leitura estimado
@@ -120,7 +120,7 @@ cresce com o texto até ~224 de largura).
 
 Quando a ideia do passo é **tempo** (o que acontece em paralelo e em que ordem) ou **número** (distribuição,
 comparação, curva), os nós não mostram: use uma figura. Um passo pode ter só a figura, ou a figura numa parte do palco
-(`box`) e nós no resto. Use em 3 a 5 passos por aula, onde ela ensina mais que caixas e setas. Tons das figuras:
+(`box`) e nós no resto. Use em 3 a 5 passos por aula (também em aulas de código: tempo de execução, memória, contagens), onde ela ensina mais que caixas e setas. Tons das figuras:
 `accent`, `ok`, `warn`, `danger`, `violet`, `ink`. Elementos com a mesma chave (`id`, ou o rótulo) entre passos
 seguidos deslizam e mudam de tamanho; dê `id` aos itens que continuam de um passo para o outro.
 

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appDir, dataRoot as dataDir } from './paths.mjs';
+import { fallbackLessonText } from '../host/lesson-text.js';
 
 const library = path.join(dataDir, 'library');
 const lessonsDir = path.join(dataDir, 'aulas');
@@ -107,11 +108,12 @@ function prepare(id) {
   const itemFile = path.join(library, 'items', `${id}.json`);
   const contentFile = path.join(library, 'contents', `${id}.json`);
   if (!fs.existsSync(itemFile)) throw new Error(`Estudo não encontrado: ${id}`);
-  if (!fs.existsSync(contentFile)) throw new Error(`O estudo ${id} não tem texto salvo (artigo, transcrição ou PDF): abra-o na Sinapse e busque o texto antes.`);
   const item = readJson(itemFile);
+  const fallback = fs.existsSync(contentFile) ? null : fallbackLessonText(dataDir, item);
+  if (!fs.existsSync(contentFile) && !fallback) throw new Error(`O estudo ${id} não tem texto salvo (artigo, transcrição ou PDF): abra-o na Sinapse e busque o texto antes.`);
   const meta = readJson(path.join(library, 'meta.json'));
   const category = meta.categories.find((c) => c.id === item.category);
-  const extracted = body(readJson(contentFile).content || {});
+  const extracted = fallback || body(readJson(contentFile).content || {});
   if (!extracted) throw new Error(`O texto de ${id} está vazio.`);
   const existing = lessonsByItem().get(id) || [];
   const facts = [
