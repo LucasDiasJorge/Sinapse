@@ -153,11 +153,15 @@ export function render(view, route) {
       <header class="page-head">
         <div class="row"><h1>📚 Biblioteca</h1><span class="muted" id="lib-count"></span></div>
         <div class="row">
-          <button class="btn btn-ghost" type="button" id="lib-organize" title="Descrições sem propaganda, subcategorias completas e os projetos ligados aos estudos, com prévia antes de aplicar">🪄 Organizar</button>
-          <button class="btn btn-ghost" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
-          <button class="btn" type="button" id="lib-select" title="Selecionar vários para mudar status, área, criar projeto…">☑ Selecionar</button>
-          <button class="btn" type="button" id="lib-layout" title="Alternar grade/lista">${f.layout === 'grid' ? '☰ Lista' : '⊞ Grade'}</button>
-          <button class="btn" type="button" id="lib-add">＋ Adicionar</button>
+          <button class="icon-btn" type="button" id="lib-layout" title="${f.layout === 'grid' ? 'Ver em lista' : 'Ver em grade'}" aria-label="Alternar grade e lista">${f.layout === 'grid' ? '☰' : '⊞'}</button>
+          <details class="menu menu-right">
+            <summary class="icon-btn" title="Mais ações" aria-label="Mais ações">⋯</summary>
+            <div class="menu-list">
+              <button class="menu-item" type="button" id="lib-select" title="Selecionar vários para mudar status, área, criar projeto…">☑ Selecionar vários</button>
+              <button class="menu-item" type="button" id="lib-organize" title="Descrições sem propaganda, subcategorias completas e os projetos ligados aos estudos, com prévia antes de aplicar">🪄 Organizar</button>
+              <button class="menu-item" type="button" id="lib-ai" title="A IA dá uma nota de 0 a 10 a cada conteúdo segundo o seu objetivo principal">🎯 Priorizar com IA</button>
+            </div>
+          </details>
         </div>
       </header>
       <div class="toolbar">
@@ -210,7 +214,8 @@ export function render(view, route) {
       <button class="btn btn-sm" type="button" data-bulk="discarded" ${selected.size ? '' : 'disabled'}>🗑 Descartável</button>
       <select class="btn-sm" data-bulk-move ${selected.size ? '' : 'disabled'}><option value="">Mover para área…</option>${categories.map((c) => html`<option value="${c.id}">${c.icon} ${c.name}</option>`)}</select>
       <button class="btn btn-sm" type="button" data-bulk="project" ${selected.size ? '' : 'disabled'}>🚀 Criar projeto</button>
-      <button class="btn btn-sm btn-danger" type="button" data-bulk="delete" ${selected.size ? '' : 'disabled'}>Excluir</button>`);
+      <button class="btn btn-sm btn-danger" type="button" data-bulk="delete" ${selected.size ? '' : 'disabled'}>Excluir</button>
+      <button class="icon-btn" type="button" data-bulk="exit" title="Parar de selecionar" aria-label="Parar de selecionar">✕</button>`);
   };
 
   const chipLabel = (key) => {
@@ -323,17 +328,18 @@ export function render(view, route) {
   results.addEventListener('click', onClear);
   view.querySelector('#lib-layout').addEventListener('click', (e) => {
     f.layout = f.layout === 'grid' ? 'list' : 'grid';
-    e.currentTarget.textContent = f.layout === 'grid' ? '☰ Lista' : '⊞ Grade';
+    e.currentTarget.textContent = f.layout === 'grid' ? '☰' : '⊞';
+    e.currentTarget.title = f.layout === 'grid' ? 'Ver em lista' : 'Ver em grade';
     update();
   });
-  view.querySelector('#lib-select').addEventListener('click', (e) => {
+  const toggleSelecting = () => {
     selecting = !selecting;
     selected.clear();
-    e.currentTarget.classList.toggle('is-on', selecting);
+    view.querySelector('#lib-select').textContent = selecting ? '✕ Parar de selecionar' : '☑ Selecionar vários';
     drawBulk();
     drawResults();
-  });
-  view.querySelector('#lib-add').addEventListener('click', () => openAddDialog(f.type === 'topic' ? 'topic' : 'links'));
+  };
+  view.querySelector('#lib-select').addEventListener('click', toggleSelecting);
   view.querySelector('#lib-ai').addEventListener('click', () => runAiPrioritization());
   view.querySelector('#lib-organize').addEventListener('click', () => openOrganizer());
   moreBtn.addEventListener('click', () => {
@@ -360,6 +366,11 @@ export function render(view, route) {
   bulkBar.addEventListener('click', async (e) => {
     const action = e.target.closest('[data-bulk]')?.dataset.bulk;
     if (!action) return;
+    // Sair da seleção pela própria barra, sem voltar ao menu "⋯".
+    if (action === 'exit') {
+      toggleSelecting();
+      return;
+    }
     if (action === 'all') {
       visible.slice(0, limit).forEach((it) => selected.add(it.id));
       drawBulk();

@@ -58,19 +58,19 @@ function metaLine(item) {
 
 export function itemCard(item, { reasons = [], selectable = false, selected = false } = {}) {
   const classes = ['card', `is-${item.status}`, item.important ? 'is-important' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+  // Como no celular: a faixa com a cor da área à esquerda, o título, a origem e poucas etiquetas. Sem imagem (os cartões
+  // ficam da mesma altura e a grade não vira um mural); a imagem e as subcategorias ficam na tela do estudo.
+  const color = store.category(item.category).color || 'var(--border-strong)';
   return html`
-    <article class="${classes}" data-item-id="${item.id}">
+    <article class="${classes}" data-item-id="${item.id}" style="--cat: ${color}">
       ${selectable ? html`<label class="card-select" title="Selecionar"><input type="checkbox" data-select ${selected ? 'checked' : ''} /></label>` : ''}
-      <a class="card-media" href="#/item/${item.id}" tabindex="-1">${thumb(item, 'card-thumb')}</a>
       <div class="card-body">
+        <a class="card-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
+        <div class="card-meta">${metaLine(item)}</div>
         <div class="card-top">
           ${categoryChip(item.category)} ${item.status !== 'todo' ? statusBadge(item.status) : ''} ${aiBadge(item)}
           ${isReviewDue(item) ? html`<span class="badge badge-doing">🔁 Revisar</span>` : ''}
-          ${item.tired ? html`<span class="badge badge-tired" title="Aparece em Dias cansados">⚡</span>` : ''}
         </div>
-        <a class="card-title" href="#/item/${item.id}" title="${item.title}">${item.important ? html`<span class="star">★</span> ` : ''}${item.title}</a>
-        <div class="card-meta">${metaLine(item)}</div>
-        ${item.subcategories.length ? html`<div class="chips">${item.subcategories.slice(0, 4).map((s) => html`<span class="chip">${s}</span>`)}</div>` : ''}
         ${progressBar(item.progress.percent)}
         ${reasons.length ? html`<div class="card-reasons">${reasons.join(' · ')}</div>` : ''}
       </div>

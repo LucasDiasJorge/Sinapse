@@ -1,7 +1,6 @@
 import * as store from './store.js';
 import { applyAppearance, applyTheme, html, installImageFallback, sendMessage } from '../lib/dom.js';
 import { watchAccent } from '../lib/accent.js';
-import { dueCards } from '../lib/flashcards.js';
 import { debounce } from '../lib/util.js';
 import { initSelectionBar } from './highlight.js';
 import { initFocusWidget, startFocus } from './focus.js';
@@ -97,6 +96,9 @@ function route() {
   }
   const nav = config.nav || current.name;
   for (const a of document.querySelectorAll('.sidebar [data-route]')) a.classList.toggle('is-on', a.dataset.route === nav);
+  // Uma tela guardada em "Mais" abre o grupo, para a marca do item atual ficar à vista.
+  const more = document.getElementById('nav-more');
+  if (more?.querySelector('[data-route].is-on')) more.open = true;
   const item = ['item', 'estudar'].includes(current.name) && current.id ? store.getItem(current.id) : null;
   document.title = item ? `${item.title} · Sinapse` : `${config.title} · Sinapse`;
 }
@@ -107,13 +109,20 @@ function setCount(id, value) {
 }
 
 function renderSidebar() {
-  const items = store.allItems();
-  setCount('nav-count-all', items.filter((i) => i.status !== 'discarded').length);
-  setCount('nav-count-notes', store.allNotes().length);
-  setCount('nav-count-projects', store.allProjects().length);
-  setCount('nav-count-tired', dueCards(items, { tiredOnly: true }).length);
-  // Um ponto na "Semana" enquanto a revisão da semana está para fazer (de sexta a segunda).
-  setCount('nav-week-due', reviewDue(store.state.meta.weeklyReviews || []) ? '•' : '');
+  // A barra lateral não mostra contagens (os números ficam em cada tela). Só um ponto na "Semana", e em "Mais" quando o
+  // grupo está fechado, enquanto a revisão da semana está para fazer (de sexta a segunda).
+  const due = reviewDue(store.state.meta.weeklyReviews || []) ? '•' : '';
+  setCount('nav-week-due', due);
+  setCount('nav-more-dot', due);
+}
+
+/** O grupo "Mais" da barra lateral lembra se ficou aberto. */
+function initNavMore() {
+  const more = document.getElementById('nav-more');
+  if (!more) return;
+  const KEY = 'sinapse:nav-more';
+  if (localStorage.getItem(KEY) === '1') more.open = true;
+  more.addEventListener('toggle', () => localStorage.setItem(KEY, more.open ? '1' : '0'));
 }
 
 /** Menus suspensos (<details class="menu">): fecham ao escolher uma opção, ao clicar fora e com Esc. */
@@ -298,6 +307,7 @@ async function init() {
   initSyncButton();
   initBookLinks();
   initShell();
+  initNavMore();
   initPalette();
   initTitleBar({ menus: titleBarMenus() });
   initStudyBar();

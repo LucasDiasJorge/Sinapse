@@ -154,11 +154,10 @@ export function mountGithubBoard(el) {
         <button class="icon-btn" type="button" data-ghb="login" title="Trocar o usuário do GitHub" aria-label="Trocar o usuário do GitHub">@</button>
       </div>
     </header>`;
+    // Sem usuário, nada de cartão inteiro pedindo configuração: só um convite discreto de uma linha.
+    el.className = login ? 'panel ghb' : 'ghb ghb-off';
     if (!login) {
-      el.innerHTML = String(html`${head}<div class="ghb-empty">
-        <p class="small muted">Mostre aqui o seu quadro de contribuições e a sua sequência de dias. Entre com o GitHub em <a href="#/github">Projetos → 🐙 Importar do GitHub</a> (inclui as contribuições privadas) ou informe só o usuário.</p>
-        <button class="btn btn-sm btn-primary" type="button" data-ghb="login">Informar o usuário…</button>
-      </div>`);
+      el.innerHTML = String(html`<button class="btn btn-ghost btn-sm" type="button" data-ghb="login" title="Mostre no Painel o seu quadro de contribuições e a sua sequência de dias. Para incluir as privadas, entre com o GitHub em Projetos → Importar do GitHub.">🟩 Mostrar as contribuições do GitHub…</button>`);
       return;
     }
     if (!cache) {
