@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLessons } from '../host/lessons.js';
 import { normalizeConfig } from '../host/workspace.js';
+import { hasLessonText } from '../host/lesson-text.js';
 import { dataRoot, workspace } from './paths.mjs';
 
 const config = normalizeConfig({ workspace, dataDir: path.relative(workspace, dataRoot).split(path.sep).join('/') || '.' });
@@ -42,9 +43,9 @@ function withoutLesson() {
     }
   }
   return fs
-    .readdirSync(path.join(library, 'contents'))
+    .readdirSync(path.join(library, 'items'))
     .map((file) => file.replace(/\.json$/, ''))
-    .filter((id) => !made.has(id) && fs.existsSync(path.join(library, 'items', `${id}.json`)))
+    .filter((id) => !made.has(id) && hasLessonText(dataRoot, id))
     .filter((id) => JSON.parse(fs.readFileSync(path.join(library, 'items', `${id}.json`), 'utf8')).status !== 'discarded');
 }
 
