@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Instala a Sinapse do zero: dependências, uma pasta como workspace, o host local, a extensão no Chrome, o app na Área
-  de Trabalho (com a barra de estudo) e, se quiser, a voz neural. Para usuário comum, sem admin (o winget pode pedir
+  de Trabalho e, se quiser, a voz neural. Para usuário comum, sem admin (o winget pode pedir
   permissão para instalar o Node, o Git ou o Python).
 .DESCRIPTION
   Passos:
@@ -13,7 +13,7 @@
     4. O host local (host\install.ps1), que lê e grava o workspace, roda o Git e fala com o Windows.
     5. A extensão no Chrome: o Chrome só aceita extensão sem compactação pela tela dele. O script abre
        chrome://extensions, copia o caminho da pasta e espera você clicar em "Carregar sem compactação".
-    6. O app na Área de Trabalho e no Menu Iniciar e a barra de estudo (desktop\install.ps1).
+    6. O app na Área de Trabalho e no Menu Iniciar (desktop\install.ps1).
     7. A voz neural das respostas (Piper, uns 100 MB, precisa do Python 3). Opcional.
   Pode rodar de novo quando quiser: o que já está pronto é conferido e mantido.
   Para trazer os dados de outra máquina: na Sinapse, Configurações → Backup → Importar o .zip do "Backup geral" (ou
@@ -39,7 +39,7 @@
 .PARAMETER ChromeProfile
   Pasta do perfil do Chrome (ex.: Default, "Profile 1"), se a extensão estiver em mais de um.
 .PARAMETER NoBar
-  Não abre nem reinicia a barra de estudo no fim.
+  Aceito e ignorado (a barra de estudo saiu).
 .EXAMPLE
   .\install.ps1
 .EXAMPLE
@@ -245,13 +245,12 @@ if ($SkipChrome) {
 }
 
 # ---------- 6. app na Área de Trabalho ----------
-Write-Step 6 'App na Área de Trabalho e barra de estudo'
+Write-Step 6 'App na Área de Trabalho'
 if ($SkipChrome) {
   Write-Host '  Pulado (-SkipChrome): rode de novo sem ele depois de carregar a extensão.'
 } else {
   $desktopArgs = @{}
   if ($ChromeProfile) { $desktopArgs.ChromeProfile = $ChromeProfile }
-  if ($NoBar) { $desktopArgs.NoBar = $true }
   & (Join-Path $AppDir 'desktop\install.ps1') @desktopArgs
   Write-Done 'Atalhos "Sinapse" na Área de Trabalho e no Menu Iniciar.'
 }

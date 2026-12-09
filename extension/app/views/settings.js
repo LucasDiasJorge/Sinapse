@@ -18,6 +18,10 @@ import { PROFILES, detectProfile, hardware, performanceMode, perfProfile, setPer
 import { PIPER_VOICES, TTS_SAMPLE, parseVoice } from '../../lib/tts.js';
 import { call } from '../sync.js';
 import { saveFullBackup } from '../full-backup.js';
+import { getReminders, setReminders } from '../../lib/plan-store.js';
+import { POOL_SIZE } from '../../lib/daily.js';
+
+const hourOptions = (from = 0) => Array.from({ length: 24 }, (_, h) => html`<option value="${String(h + from)}">${String(h + from).padStart(2, '0')}h</option>`);
 
 // As cores de destaque do macOS, para escolher com um clique (fora elas, "Outra cor…" e a do Windows).
 const ACCENT_PRESETS = [
@@ -83,6 +87,21 @@ export function render(view, route) {
       <header class="page-head"><h1>⚙️ Configurações</h1></header>
 
       <section class="panel" id="workspace-panel"></section>
+
+      <section class="panel" data-secao="lembretes" id="reminders-panel">
+        <h2>🔔 Aula do dia e perguntas rápidas</h2>
+        <p class="small muted">Notificações deste computador; o celular tem as próprias configurações. A aula vem da trilha do objetivo, e as perguntas vêm dos quizzes das aulas (as que você errou voltam). O plano é montado todo dia pelo <code>scripts/plano-diario.mjs</code>.</p>
+        <label class="check"><input type="checkbox" data-rem="lesson" /> 📚 Aula do dia, às <select data-rem="lessonHour">${hourOptions()}</select></label>
+        <div class="row row-wrap">
+          <label>❓ Perguntas por dia <select data-rem="questions">${Array.from({ length: POOL_SIZE + 1 }, (_, n) => html`<option value="${String(n)}">${n ? String(n) : 'nenhuma'}</option>`)}</select></label>
+          <label>entre <select data-rem="startHour">${hourOptions()}</select></label>
+          <label>e <select data-rem="endHour">${hourOptions(1)}</select></label>
+        </div>
+        <div class="row row-wrap">
+          <button class="btn btn-sm" type="button" data-rem-test="lesson">Testar a aula do dia</button>
+          <button class="btn btn-sm" type="button" data-rem-test="question">Testar uma pergunta</button>
+        </div>
+      </section>
 
       <section class="panel" data-secao="backup">
         <h2>💾 Backup em arquivo</h2>
@@ -217,7 +236,6 @@ export function render(view, route) {
           <div class="field"><label for="s-intervals">Revisões (dias após estudar)</label><input id="s-intervals" type="text" data-set="reviewIntervals" placeholder="3, 7, 21, 60" /></div>
         </div>
         <label class="check"><input type="checkbox" data-set="reviewEnabled" /> Agendar revisões espaçadas ao marcar como estudado</label>
-        <label class="check"><input type="checkbox" data-set="barOnFocus" /> Abrir a barra de estudo ao iniciar um foco: uma faixa fina no topo da tela, como uma barra de tarefas, com os tópicos, o foco e a hora</label>
       </section>
 
       <section class="panel">
@@ -257,8 +275,8 @@ export function render(view, route) {
           </div>
           <p class="small muted" id="accent-note" aria-live="polite"></p>
         </div>
-        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo translúcido, para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral, a anotação e a barra de estudo; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria, e instalar a barra de estudo: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
-        <label class="check"><input type="checkbox" data-set="compactTitleBar" /> Barra de título compacta no app: a barra de título do Chrome fica escondida (atrás da barra de estudo ou acima da borda da tela, em qualquer monitor sem outro logo acima) e só a da Sinapse aparece, com minimizar, maximizar ou restaurar e fechar (como no Windows 11). Restaurada, a janela fica mais estreita e continua sem a barra do Chrome; arrastar a barra a move na horizontal, e puxá-la para baixo solta a janela</label>
+        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo translúcido, para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral e a anotação; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
+        <label class="check"><input type="checkbox" data-set="compactTitleBar" /> Barra de título compacta no app: a barra de título do Chrome fica escondida (atrás da barra de tarefas no topo ou acima da borda da tela, em qualquer monitor sem outro logo acima) e só a da Sinapse aparece, com minimizar, maximizar ou restaurar e fechar (como no Windows 11). Restaurada, a janela fica mais estreita e continua sem a barra do Chrome; arrastar a barra a move na horizontal, e puxá-la para baixo solta a janela</label>
         <label class="check"><input type="checkbox" data-set="closeTabsAfterBulk" /> "Salvar todas as abas" já vem com "fechar as abas salvas" marcado</label>
         <label class="check"><input type="checkbox" data-set="skipPinnedTabs" /> Ignorar abas fixadas ao salvar todas</label>
       </section>
@@ -922,6 +940,7 @@ export function render(view, route) {
   };
 
   const unmountWorkspace = mountWorkspacePanel(view.querySelector('#workspace-panel'));
+  mountReminders(view.querySelector('#reminders-panel'));
   view.addEventListener('change', onChange);
   view.addEventListener('click', onClick);
   view.addEventListener('toggle', onToggle, true);
@@ -944,4 +963,28 @@ export function render(view, route) {
     unmountWorkspace();
     unsubscribe();
   };
+}
+
+/** Os lembretes ficam em chrome.storage deste computador (o celular tem os dele): lib/plan-store.js. */
+async function mountReminders(panel) {
+  const fill = (config) => {
+    for (const el of panel.querySelectorAll('[data-rem]')) {
+      const value = config[el.dataset.rem];
+      if (el.type === 'checkbox') el.checked = !!value;
+      else el.value = String(value);
+    }
+    panel.querySelector('[data-rem="lessonHour"]').disabled = !config.lesson;
+  };
+  fill(await getReminders());
+  panel.addEventListener('change', async (event) => {
+    const el = event.target.closest('[data-rem]');
+    if (!el) return;
+    fill(await setReminders({ [el.dataset.rem]: el.type === 'checkbox' ? el.checked : Number(el.value) }));
+  });
+  panel.addEventListener('click', async (event) => {
+    const kind = event.target.closest('[data-rem-test]')?.dataset.remTest;
+    if (!kind) return;
+    const reply = await chrome.runtime.sendMessage({ type: 'reminder-test', kind });
+    if (reply?.error) toast(reply.error, { type: 'error' });
+  });
 }

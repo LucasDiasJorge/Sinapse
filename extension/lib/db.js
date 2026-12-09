@@ -119,9 +119,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   font: 'opendyslexic',
   // Fundo das janelas do app e da anotação: 'mica' (translúcido, com o papel de parede) ou 'solid'.
   backdrop: 'mica',
-  // Abre a barra de estudo (a do desktop, no topo da tela) ao iniciar um foco.
-  barOnFocus: true,
-  // App maximizado: a barra de título do Chrome fica escondida (atrás da barra de estudo ou acima da borda da tela).
+  // App maximizado: a barra de título do Chrome fica escondida (atrás da barra de tarefas no topo ou acima da borda da tela).
   compactTitleBar: true,
   // "Oi, Jorge" (listen/): a frase que abre a anotação por voz (outras separadas por ";"), a tolerância ao reconhecê-la
   // ('exact', 'normal' ou 'loose'), o idioma dela, o som ao ouvir e quando ouvir ('chrome': sempre que o Chrome estiver

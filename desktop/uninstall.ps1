@@ -1,18 +1,11 @@
 ﻿<#
 .SYNOPSIS
   Remove o app da Sinapse: os atalhos da Área de Trabalho e do Menu Iniciar, o ícone gerado pelo install.ps1 e a
-  barra de estudo (fecha a barra aberta, tira o "Abrir com o Windows" e apaga a configuração e os últimos tópicos dela).
+  sobra da barra de estudo das versões antigas (o "Abrir com o Windows", o atalho e a configuração dela).
   A extensão e os dados não mudam.
 #>
 $ErrorActionPreference = 'Stop'
 $removed = @()
-$barScript = Join-Path $PSScriptRoot 'barra\EstudotecaBarra.ps1'
-$mutex = $null
-if ([System.Threading.Mutex]::TryOpenExisting('Local\EstudotecaBarra', [ref]$mutex)) {
-  $mutex.Dispose()
-  & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $barScript -Close
-  $removed += 'a barra de estudo aberta (fechada)'
-}
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if (Get-ItemProperty -LiteralPath $run -Name 'EstudotecaBarra' -ErrorAction SilentlyContinue) {
   Remove-ItemProperty -LiteralPath $run -Name 'EstudotecaBarra'

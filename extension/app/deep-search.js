@@ -3,7 +3,7 @@
 // o resto é barato e sai de novo da memória a cada busca.
 import * as store from './store.js';
 import { allLessons, loadCatalog } from './course/catalog.js';
-import { contentToText, htmlToText, makeDoc, searchDocs } from '../lib/search.js';
+import { contentToText, htmlToText, makeDoc, markdownToText, searchDocs } from '../lib/search.js';
 
 const contents = new Map(); // itemId → { stamp, doc }
 const lessonDocs = new Map(); // lessonId → { lesson, doc }
@@ -30,7 +30,7 @@ function studyDocs() {
     .allItems()
     .filter((item) => item.status !== 'discarded')
     .map((item) => {
-      const text = [item.description, item.notes, item.summary, ...(item.highlights || []).map((h) => h.text)].filter(Boolean).join(' · ');
+      const text = [item.description, item.notes, item.summary, ...(item.highlights || []).map((h) => h.text)].filter(Boolean).map(markdownToText).join(' · ');
       return text ? makeDoc({ kind: 'study', id: item.id, title: item.title, text, ref: item }) : null;
     })
     .filter(Boolean);
@@ -65,9 +65,13 @@ function taskDocs() {
   );
 }
 
+/** Todos os documentos do índice (também usados pelo "O que eu sei sobre…", views/knowledge.js). */
+export async function allDocs() {
+  await loadCatalog().catch(() => null);
+  return [...(await contentDocs()), ...studyDocs(), ...noteDocs(), ...lessonsAsDocs(), ...taskDocs()];
+}
+
 /** Busca em tudo. → [{ doc, score, snippet }] (doc.kind diz o que é; doc.ref, o objeto). */
 export async function deepSearch(query, { limit = 40 } = {}) {
-  await loadCatalog().catch(() => null);
-  const docs = [...(await contentDocs()), ...studyDocs(), ...noteDocs(), ...lessonsAsDocs(), ...taskDocs()];
-  return searchDocs(docs, query, { limit });
+  return searchDocs(await allDocs(), query, { limit });
 }

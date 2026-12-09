@@ -48,6 +48,34 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("followDesktop", true)
         set(value) = prefs.edit().putBoolean("followDesktop", value).apply()
 
+    /** Aula do dia e perguntas rápidas deste celular. */
+    var reminders: Reminders
+        get() = Reminders(
+            lesson = prefs.getBoolean("remLesson", true),
+            lessonHour = prefs.getInt("remLessonHour", 8),
+            questions = prefs.getInt("remQuestions", 3),
+            startHour = prefs.getInt("remStart", 9),
+            endHour = prefs.getInt("remEnd", 21),
+        )
+        set(value) {
+            val start = value.startHour.coerceIn(0, 23)
+            prefs.edit()
+                .putBoolean("remLesson", value.lesson)
+                .putInt("remLessonHour", value.lessonHour.coerceIn(0, 23))
+                .putInt("remQuestions", value.questions.coerceIn(0, Reminders.MAX_QUESTIONS))
+                .putInt("remStart", start)
+                .putInt("remEnd", value.endHour.coerceIn(start + 1, 24))
+                .apply()
+        }
+
+    /** O que já saiu hoje (para não repetir a aula do dia nem as perguntas). */
+    var reminderState: ReminderState?
+        get() = prefs.getString("remDate", null)?.let { ReminderState(it, prefs.getBoolean("remLessonShown", false), prefs.getInt("remAsked", 0)) }
+        set(value) {
+            if (value == null) prefs.edit().remove("remDate").apply()
+            else prefs.edit().putString("remDate", value.date).putBoolean("remLessonShown", value.lesson).putInt("remAsked", value.asked).apply()
+        }
+
     var token: String
         get() = prefs.getString("token", null)?.let { runCatching { decrypt(it) }.getOrNull() } ?: ""
         set(value) {

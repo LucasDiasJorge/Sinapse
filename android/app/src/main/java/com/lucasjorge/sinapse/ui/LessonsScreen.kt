@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.data.CALLOUTS
 import com.lucasjorge.sinapse.data.CHAPTERS
+import com.lucasjorge.sinapse.data.Daily
+import com.lucasjorge.sinapse.data.TrailEntry
+import com.lucasjorge.sinapse.data.TrailState
 import com.lucasjorge.sinapse.data.Lesson
 import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.arr
@@ -66,6 +69,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
     val repository = LocalContext.current.repository
     val library by repository.library.collectAsStateWithLifecycle()
     var area by rememberSaveable { mutableStateOf("") }
+    var trailOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = area.isNotEmpty()) { area = "" }
     val byArea = remember(library) { library.lessons.groupBy { it.area } }
 
@@ -81,7 +85,18 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
         }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (area.isEmpty()) {
-                resume(library)?.let { lesson ->
+                val trail = Daily.trail(library)
+                if (trail.total > 0) {
+                    item(key = "trail") {
+                        TrailCard(library.plan.goal, trail, open = trailOpen, onToggle = { trailOpen = !trailOpen }, onOpen = onOpen)
+                    }
+                    if (trailOpen) {
+                        itemsIndexed(trail.items, key = { _, entry -> "trail-${entry.lesson.id}" }) { index, entry ->
+                            TrailRow(index + 1, entry, isNext = entry.lesson.id == trail.next?.id, onClick = { onOpen(entry.lesson.id) })
+                        }
+                    }
+                }
+                resume(library)?.takeIf { it.id != trail.next?.id }?.let { lesson ->
                     item {
                         Surface(onClick = { onOpen(lesson.id) }, shape = RoundedCornerShape(12.dp), color = Color.Transparent, border = glassBorder(), modifier = Modifier.fillMaxWidth().background(resumeBrush(), RoundedCornerShape(12.dp))) {
                             Column(Modifier.padding(16.dp)) {
@@ -115,6 +130,47 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
                     items(lessons, key = { it.id }) { lesson -> LessonRow(lesson, library, onClick = { onOpen(lesson.id) }) }
                 }
             }
+        }
+    }
+}
+
+/** A trilha do objetivo (plano/trilha.json, montada pelo PC): progresso, a próxima aula e a lista inteira ao tocar. */
+@Composable
+private fun TrailCard(goal: String, trail: TrailState, open: Boolean, onToggle: () -> Unit, onOpen: (String) -> Unit) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Color.Transparent, border = glassBorder(), modifier = Modifier.fillMaxWidth().background(resumeBrush(), RoundedCornerShape(12.dp))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val ink = MaterialTheme.colorScheme.onPrimaryContainer
+            Text("🎯 Trilha do objetivo · ${trail.done} de ${trail.total}", style = MaterialTheme.typography.labelMedium, color = ink)
+            Text(goal.ifBlank { "Trilha do objetivo" }, style = MaterialTheme.typography.titleMedium, color = ink)
+            SinapseProgress(trail.done.toFloat() / trail.total, Modifier.fillMaxWidth())
+            trail.next?.let { next ->
+                Button(shape = ControlShape, onClick = { onOpen(next.id) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text("▶ ${next.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } ?: Text("✓ Trilha concluída", style = MaterialTheme.typography.bodyMedium, color = ink)
+            TextButton(onClick = onToggle) { Text(if (open) "Esconder a trilha" else "Ver a trilha (${trail.total} aulas)") }
+        }
+    }
+}
+
+@Composable
+private fun TrailRow(position: Int, entry: TrailEntry, isNext: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (isNext) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (entry.state) { "done" -> "✓"; "doing" -> "◐"; else -> "$position" },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (entry.state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(28.dp),
+            )
+            Text(entry.lesson.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                color = if (entry.state == "done") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Text("${entry.lesson.minutes} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

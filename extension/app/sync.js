@@ -23,7 +23,7 @@ let nextId = 1;
 const waiting = new Map();
 const hostListeners = new Set();
 
-/** Mensagens que o host manda sem pedido, com { event }: os cliques na barra de estudo. */
+/** Mensagens que o host manda sem pedido, com { event }: as etapas das aulas e das análises do Claude Code. */
 export function onHostEvent(listener) {
   hostListeners.add(listener);
   return () => hostListeners.delete(listener);

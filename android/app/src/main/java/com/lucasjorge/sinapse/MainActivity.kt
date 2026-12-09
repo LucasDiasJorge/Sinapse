@@ -63,11 +63,14 @@ private val TABS = listOf(
 
 class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf<Shared?>(null)
+    // A aula aberta por uma notificação (aula do dia ou pergunta rápida).
+    private var lessonFromNotification by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         shared = Share.parse(intent)
+        lessonFromNotification = intent.getStringExtra(Notifier.EXTRA_LESSON)
         setContent {
             // Muda quando a pessoa mexe na aparência nas Configurações; a do computador vem junto com a biblioteca.
             var appearanceVersion by remember { mutableIntStateOf(0) }
@@ -78,6 +81,8 @@ class MainActivity : ComponentActivity() {
                 App(
                     shared = shared,
                     onSharedHandled = { shared = null },
+                    openLesson = lessonFromNotification,
+                    onLessonHandled = { lessonFromNotification = null },
                     onAppearance = { appearanceVersion++ },
                 )
             }
@@ -87,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         Share.parse(intent)?.let { shared = it }
+        intent.getStringExtra(Notifier.EXTRA_LESSON)?.let { lessonFromNotification = it }
     }
 }
 
@@ -102,7 +108,7 @@ fun appearanceOf(settings: Settings, desktop: JsonObject?): Appearance =
     else Appearance(theme = settings.theme, font = if (settings.dyslexicFont) "opendyslexic" else "system", backdrop = "mica")
 
 @Composable
-private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -> Unit) {
+private fun App(shared: Shared?, onSharedHandled: () -> Unit, openLesson: String?, onLessonHandled: () -> Unit, onAppearance: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = context.repository
     val library by repository.library.collectAsStateWithLifecycle()
@@ -121,6 +127,18 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, onAppearance: () -
             }
             is Shared.Link, is Shared.Pdf -> nav.navigate("share")
             null -> {}
+        }
+    }
+
+    LaunchedEffect(openLesson) {
+        if (openLesson != null && repository.isConfigured) nav.navigate("lesson/$openLesson")
+        if (openLesson != null) onLessonHandled()
+    }
+    // Lembretes ligados e sem permissão de notificar (Android 13+): pede uma vez ao abrir.
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && repository.settings.reminders.enabled && !Notifier.canNotify(context)) {
+            askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

@@ -1,6 +1,6 @@
 // Barra de título compacta do app da área de trabalho (a janela --app do Chrome). Uma extensão não pode trocar a barra
 // de título do Chrome; por isso a janela fica com o conteúdo encostado no topo da área de trabalho e a barra do Chrome
-// logo acima dele: escondida atrás da barra de estudo (ou da barra de tarefas no topo) ou, sem nada reservado no topo,
+// logo acima dele: escondida atrás da barra de tarefas (se ela estiver no topo) ou, sem nada reservado no topo,
 // acima da borda da tela, onde não aparece. Vale em qualquer monitor, desde que nenhum outro esteja logo acima dele.
 // Encaixada assim, a janela ocupa a área de trabalho inteira (o "maximizado": o maximizar do Chrome e do Windows vira
 // isto, porque o Chrome não deixa mexer na posição de uma janela maximizada) ou só parte da largura, com a altura toda
@@ -22,7 +22,7 @@ const DOCKED_KEY = 'estudoteca:frame-docked';
 const RESTORED_KEY = 'estudoteca:frame-restored';
 // Bordas de uma janela normal do Chrome no Windows 11: a invisível (para redimensionar), a barra de título e a de baixo.
 const DEFAULT_INSETS = { side: 8, top: 31, bottom: 8 };
-// Uma barra mais alta que isso no topo não é a barra de estudo nem a de tarefas.
+// Uma barra mais alta que isso no topo não é a barra de tarefas.
 const MAX_TOP_BAR = 80;
 // Quanto o ponteiro anda na faixa antes de virar um arrasto da janela.
 const DRAG_START = 6;
@@ -403,7 +403,7 @@ async function check() {
       // O Windows encaixou a janela numa parte da tela (Win+←, os layouts de encaixe): a barra vai para cima da borda.
       await dock(PARTIAL, currentSpan());
     } else if (remembered && nearTop()) {
-      // Estava encaixada e a área de trabalho mudou (a barra de estudo abriu ou fechou), o app reabriu ou foi para
+      // Estava encaixada e a área de trabalho mudou (a barra de tarefas mudou de lugar ou de tamanho), o app reabriu ou foi para
       // outro monitor (Win+Shift+←): encaixa de novo, do mesmo jeito.
       const whole = remembered === FULL && near(innerWidth, screen.availWidth, 2);
       if (wanted) await dock(whole ? FULL : PARTIAL, whole ? null : currentSpan());
@@ -535,7 +535,7 @@ export async function initWindowFrame() {
   // Voltar de minimizada não muda o tamanho: a conferência ao ganhar o foco atualiza o estado da janela.
   window.addEventListener('focus', schedule);
   screen.addEventListener?.('change', schedule);
-  // A área de trabalho muda sem mexer numa janela normal (a barra de estudo abriu ou fechou), e a janela muda de lugar
+  // A área de trabalho muda sem mexer numa janela normal (a barra de tarefas mudou de lugar ou de tamanho), e a janela muda de lugar
   // sem mudar de tamanho (a pessoa a arrastou pela borda): confere de tempos em tempos.
   let where = '';
   setInterval(() => {

@@ -19,7 +19,6 @@ import { addFiles, changeStatusWithFeedback, fileBlob, isImageFile, isMarkdownFi
 import { toast } from '../ui.js';
 import { isReadable } from '../palette.js';
 import { setImmersive } from '../shell.js';
-import { openStudyBar } from '../study-bar.js';
 import { dock, onDockToggle, setDockContext } from '../web-dock.js';
 import { windowControlsHtml } from '../window-frame.js';
 import { renderDiagrams } from '../diagrams.js';
@@ -684,7 +683,6 @@ function renderReader(view, id) {
               <div class="menu-list">
                 <a class="menu-item" href="#/item/${id}">Página do estudo (TL;DR, materiais)</a>
                 <button class="menu-item" type="button" data-st="summarize">Resumir com minhas palavras</button>
-                <button class="menu-item" type="button" data-st="bar">Barra de estudo no topo da tela</button>
               </div>
             </details>`
         : html`<button class="btn btn-sm btn-primary" type="button" data-st="save">Salvar na biblioteca</button>`}
@@ -1109,7 +1107,6 @@ function renderReader(view, id) {
       togglePause();
       drawBar();
     } else if (action === 'stop') stopFocus();
-    else if (action === 'bar') openStudyBar();
     else if (action === 'done' && it) await changeStatusWithFeedback(id, 'done');
     else if (action === 'summarize' && it) appendToNotes('## Com as minhas palavras\n');
     else if (action === 'save' && openedFile) {
