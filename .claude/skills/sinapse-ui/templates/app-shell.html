@@ -2,7 +2,7 @@
 <!--
   CASCA DO APP SINAPSE — o ponto de partida de qualquer tela completa.
   Mostra a composição certa: barra de título (menus + busca Ctrl+K) → barra lateral (NavigationView) → tela com roteador por hash.
-  Copie este arquivo, troque NAV e as funções de cada rota. Sirva por HTTP (módulos ES não abrem em file://): node scripts/serve.mjs
+  Copie este arquivo, troque NAV e as funções de cada rota. Sirva por HTTP (módulos ES não abrem em file://): node scripts/serve.ts
 -->
 <html lang="pt-BR">
   <head>
@@ -44,10 +44,17 @@
           <a href="#/painel" data-route="painel"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="nav-label">Painel</span></a>
           <a href="#/estudar" data-route="estudar"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></svg></span><span class="nav-label">Estudar</span></a>
           <a href="#/biblioteca" data-route="biblioteca"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 6l4 14M4 4h5"/></svg></span><span class="nav-label">Biblioteca</span><em>142</em></a>
+          <!-- O que se usa de vez em quando fica em "Mais": a barra mostra só o do dia a dia. -->
+          <details class="nav-more">
+            <summary class="nav-button"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></span><span class="nav-label">Mais</span></summary>
+            <div class="nav-more-list">
+              <a href="#/saber" data-route="saber"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></span><span class="nav-label">O que eu sei</span></a>
+            </div>
+          </details>
         </nav>
         <div class="side-bottom">
-          <nav class="nav">
-            <a href="#/config" data-route="config"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="nav-label">Configurações</span></a>
+          <nav class="nav nav-icons" aria-label="Ferramentas">
+            <a href="#/config" data-route="config" title="Configurações"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="nav-label">Configurações</span></a>
           </nav>
         </div>
       </aside>
@@ -111,7 +118,7 @@
           const list = STUDIES.filter((s) => `${s.title} ${s.area} ${s.tags.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
           $('#cards', view).innerHTML = list.length
             ? String(html`${list.map((s) => html`
-              <article class="card${s.status === 'done' ? ' is-done' : ''}">
+              <article class="card${s.status === 'done' ? ' is-done' : ''}" style="--cat:${s.cat}">
                 <div class="card-body">
                   <div class="card-top"><span class="chip chip-cat" style="--cat:${s.cat}">${s.area}</span><span class="badge ${STATUS[s.status][1]}">${STATUS[s.status][0]}</span></div>
                   <a class="card-title" href="#/biblioteca">${s.important ? html`<span class="star">★</span> ` : ''}${s.title}</a>
@@ -141,6 +148,28 @@
           </div></div>`);
       };
 
+      const saber = (view) => {
+        view.innerHTML = String(html`
+          <div class="page">
+            <header class="page-head"><div class="grow"><h1>O que eu sei</h1><p class="muted">As respostas são os seus próprios trechos.</p></div></header>
+            <form class="kn-ask"><input type="search" placeholder="O que eu sei sobre…" aria-label="O que eu sei sobre" /></form>
+            <div id="hits"></div>
+          </div>`);
+        const input = $('.kn-ask input', view);
+        const draw = () => {
+          const q = input.value.trim().toLowerCase();
+          const hits = STUDIES.filter((s) => q && `${s.title} ${s.tags.join(' ')}`.toLowerCase().includes(q));
+          $('#hits', view).innerHTML = String(!q
+            ? html`<p class="muted small">Experimente “tdd” ou “replicação”.</p>`
+            : hits.length
+              ? html`${hits.map((s) => html`<a class="kn-hit" href="#/biblioteca"><b>${s.title}</b><span class="kn-passage">${s.area} · ${s.tags.join(', ')}</span></a>`)}`
+              : html`<p class="muted">Nada sobre “${input.value.trim()}” ainda. Um bom assunto para estudar.</p>`);
+        };
+        input.addEventListener('input', draw);
+        $('.kn-ask', view).addEventListener('submit', (e) => e.preventDefault());
+        draw();
+      };
+
       let offLesson = () => {};
       const aula = async (view) => {
         offLesson();
@@ -155,15 +184,15 @@
             <header class="page-head"><h1>Configurações</h1></header>
             <section class="panel"><h2>Aparência</h2>
               <div class="field-grid">
-                <div class="field"><label for="s-tema">Tema</label><select id="s-tema"><option value="dark">Escuro</option><option value="light">Claro</option><option value="system">Seguir o sistema</option></select></div>
-                <div class="field"><label for="s-fonte">Fonte</label><select id="s-fonte"><option value="opendyslexic">OpenDyslexic (padrão)</option><option value="system">Fonte do sistema</option></select></div>
+                <div class="field"><label for="s-tema">Tema</label><select id="s-tema"><option value="dark">Escuro</option><option value="light">Claro</option><option value="sepia">Sépia</option><option value="system">Seguir o sistema</option></select></div>
+                <div class="field"><label for="s-fonte">Fonte</label><select id="s-fonte"><option value="opendyslexic">OpenDyslexic (padrão)</option><option value="atkinson">Atkinson Hyperlegible</option><option value="lexend">Lexend</option><option value="literata">Literata</option><option value="system">Fonte do sistema</option></select></div>
                 <div class="field"><label for="s-cor">Cor de destaque</label><input id="s-cor" type="color" value="#0078d4" /></div>
               </div>
               <label class="check"><input type="checkbox" id="s-mica" /> Fundo translúcido</label>
               <p class="small muted">Um degradê da cor de destaque atrás da interface.</p>
             </section>
           </div>`);
-        $('#s-tema', view).value = root.dataset.theme;
+        $('#s-tema', view).value = root.dataset.tone || root.dataset.theme;
         $('#s-fonte', view).value = root.dataset.font || 'opendyslexic';
         $('#s-mica', view).checked = root.dataset.backdrop === 'mica';
         $('#s-tema', view).addEventListener('change', (e) => applyTheme(e.target.value));
@@ -172,13 +201,14 @@
         $('#s-mica', view).addEventListener('change', (e) => applyBackdrop(e.target.checked));
       };
 
-      const routes = { '/painel': painel, '/estudar': estudar, '/biblioteca': biblioteca, '/aula/:id': aula, '/config': config };
+      const routes = { '/painel': painel, '/estudar': estudar, '/biblioteca': biblioteca, '/saber': saber, '/aula/:id': aula, '/config': config };
       const go = (path) => () => (location.hash = `#${path}`);
       initShell({
         commands: [
           { group: 'Telas', icon: 'home', label: 'Painel', run: go('/painel') },
           { group: 'Telas', icon: 'book', label: 'Estudar', run: go('/estudar') },
           { group: 'Telas', icon: 'library', label: 'Biblioteca', run: go('/biblioteca') },
+          { group: 'Telas', icon: 'bulb', label: 'O que eu sei', sub: 'Pergunte aos seus dados', keywords: 'buscar saber', run: go('/saber') },
           { group: 'Telas', icon: 'settings', label: 'Configurações', run: go('/config') },
           { group: 'Ações', icon: 'sun', label: 'Alternar tema claro/escuro', hint: 'aparência', run: () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light') },
         ],
