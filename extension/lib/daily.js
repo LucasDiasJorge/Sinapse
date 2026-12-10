@@ -101,7 +101,7 @@ export function scenarioQuestions(file, lessons) {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
   return (file?.questions || [])
     .filter((x) => x?.id && x.q && Array.isArray(x.options) && x.options.length >= 2 && x.options[x.answer] !== undefined && byId.has(x.lessonId))
-    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, q: x.q, options: x.options, answer: x.answer, why: x.why || '' }));
+    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, ...(x.source === 'ia' ? { ai: true } : {}), q: x.q, options: x.options, answer: x.answer, why: x.why || '' }));
 }
 
 /** Soma as respostas de vários aparelhos: { chave: { right, wrong, last, lastRight } }. */
@@ -118,12 +118,59 @@ export function mergeAnswers(...files) {
   return out;
 }
 
+/** As notas (1 a 3) que você deu às perguntas: { chave: { value, at } }; entre aparelhos, vale a mais recente. */
+export function mergeRatings(...files) {
+  const out = {};
+  for (const file of files) {
+    for (const [key, entry] of Object.entries(file?.ratings || {})) {
+      if (![1, 2, 3].includes(entry?.value)) continue;
+      if (!out[key] || (entry.at || 0) > out[key].at) out[key] = { value: entry.value, at: entry.at || 0 };
+    }
+  }
+  return out;
+}
+
+const STOP = new Set('a o e de da do das dos em no na nos nas um uma uns umas que com por para se os as ao aos qual quais como mais sem cada sua seu isso fazer acontece'.split(' '));
+const wordsOf = (text) =>
+  new Set(
+    String(text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, '')
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 2 && !STOP.has(word)),
+  );
+
+/** De 0 a 1: quanto dois textos têm das mesmas palavras. */
+export function textSimilarity(a, b) {
+  const [x, y] = [wordsOf(a), wordsOf(b)];
+  const common = [...x].filter((word) => y.has(word)).length;
+  return common ? common / (x.size + y.size - common) : 0;
+}
+
+const isScenario = (q) => q.key.startsWith('cenario:');
+/** De 0 a 1: a mesma aula e o mesmo assunto pesam mais que o formato e as palavras em comum. */
+const similarity = (a, b) =>
+  (a.lessonId === b.lessonId ? 0.35 : 0) +
+  (a.topic && a.topic === b.topic ? 0.2 : 0) +
+  (isScenario(a) === isScenario(b) ? 0.15 : 0) +
+  0.3 * textSimilarity(`${a.q} ${a.why}`, `${b.q} ${b.why}`);
+
+/**
+ * Devolve a função que diz quanto uma pergunta combina com as suas notas: perto das 3 sobe, perto das 1 desce. A nota 3
+ * não sobe a própria pergunta (você quer parecidas, não a mesma).
+ */
+export function preference(ratings, questions) {
+  const rated = questions.filter((q) => ratings[q.key] && ratings[q.key].value !== 2);
+  return (question) => rated.reduce((sum, other) => sum + (other.key === question.key && ratings[other.key].value === 3 ? 0 : 1) * (ratings[other.key].value - 2) * similarity(question, other), 0);
+}
+
 /** Guarda uma resposta no arquivo deste aparelho (devolve um novo). */
 export function recordAnswer(file, key, right, now = Date.now()) {
   const answers = { ...(file?.answers || {}) };
   const entry = answers[key] || { right: 0, wrong: 0, last: 0, lastRight: false };
   answers[key] = { right: entry.right + (right ? 1 : 0), wrong: entry.wrong + (right ? 0 : 1), last: now, lastRight: !!right };
-  return { updatedAt: now, answers };
+  return { ...file, updatedAt: now, answers };
 }
 
 // Embaralha igual para a mesma data: dois aparelhos com o mesmo plano veem a mesma ordem.
@@ -141,9 +188,11 @@ const shuffled = (list, seed) => [...list].sort((a, b) => hash(seed + a.key) - h
  * 3. as das próximas aulas da trilha (um gosto do que vem);
  * 4. qualquer outra.
  * Nenhuma das que saíram num lote nos últimos 7 dias volta.
- * Os cenários de arquitetura (scenarios) entram intercalados, até SCENARIOS_PER_DAY: errados antes, depois os menos respondidos.
+ * Em cada grupo, primeiro as mais parecidas com as que você deu nota 3 (ratings); as de nota 1 não voltam por erro.
+ * Os cenários de arquitetura (scenarios) entram intercalados, até SCENARIOS_PER_DAY: os criados pelas suas notas e
+ * ainda não perguntados, os errados e os menos respondidos.
  */
-export function pickQuestions({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), size = POOL_SIZE, scenarios = [] }) {
+export function pickQuestions({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), size = POOL_SIZE, scenarios = [], ratings = {} }) {
   const now = new Date(`${date}T12:00:00`).getTime();
   const asked = (key) => {
     const at = history[key] ? new Date(`${history[key]}T12:00:00`).getTime() : 0;
@@ -155,16 +204,23 @@ export function pickQuestions({ lessons, trail, progress = {}, answers = {}, his
   const upcoming = new Set(trailState(trail, lessons, progress).items.filter((x) => x.state !== 'done').slice(0, 5).map((x) => x.lesson.id));
   const answeredCount = (key) => (answers[key]?.right || 0) + (answers[key]?.wrong || 0);
 
+  const liking = preference(ratings, [...questions, ...scenarios]);
+  const score = new Map([...questions, ...scenarios].map((q) => [q.key, liking(q)]));
+  const byTaste = (list) => list.sort((a, b) => score.get(b.key) - score.get(a.key));
+  const missed = (q) => answers[q.key] && !answers[q.key].lastRight && ratings[q.key]?.value !== 1 && rested(q.key, 2);
+  const lessAnswered = (a, b) => answeredCount(a.key) - answeredCount(b.key);
+
   const groups = [
-    shuffled(questions.filter((q) => answers[q.key] && !answers[q.key].lastRight && rested(q.key, 2)), date),
-    shuffled(questions.filter((q) => seen.has(q.lessonId) && rested(q.key, 7)), date).sort((a, b) => answeredCount(a.key) - answeredCount(b.key)),
-    shuffled(questions.filter((q) => upcoming.has(q.lessonId) && rested(q.key, 7)), date),
-    shuffled(questions.filter((q) => rested(q.key, 7)), date),
-    shuffled(questions, date),
+    byTaste(shuffled(questions.filter(missed), date)),
+    byTaste(shuffled(questions.filter((q) => seen.has(q.lessonId) && rested(q.key, 7)), date).sort(lessAnswered)),
+    byTaste(shuffled(questions.filter((q) => upcoming.has(q.lessonId) && rested(q.key, 7)), date)),
+    byTaste(shuffled(questions.filter((q) => rested(q.key, 7)), date)),
+    byTaste(shuffled(questions, date)),
   ];
   const pickedScenarios = [
-    ...shuffled(scenarios.filter((q) => answers[q.key] && !answers[q.key].lastRight && rested(q.key, 2)), date),
-    ...shuffled(scenarios.filter((q) => rested(q.key, 7)), date).sort((a, b) => answeredCount(a.key) - answeredCount(b.key)),
+    ...byTaste(shuffled(scenarios.filter((q) => q.ai && !asked(q.key)), date)),
+    ...byTaste(shuffled(scenarios.filter(missed), date)),
+    ...byTaste(shuffled(scenarios.filter((q) => rested(q.key, 7)), date).sort(lessAnswered)),
   ].filter((q, index, all) => all.findIndex((x) => x.key === q.key) === index).slice(0, Math.min(SCENARIOS_PER_DAY, Math.ceil(size / 2)));
   const lessonSize = size - pickedScenarios.length;
   // Intercala: cenário, aula, cenário, aula… e o resto das aulas no fim.
@@ -192,14 +248,14 @@ export function pickQuestions({ lessons, trail, progress = {}, answers = {}, his
 }
 
 /** O plano do dia, para gravar em plano/hoje.json. */
-export function buildToday({ lessons, trail, progress = {}, answers = {}, history = {}, scenarios = [], date = localDate(), now = Date.now() }) {
+export function buildToday({ lessons, trail, progress = {}, answers = {}, history = {}, scenarios = [], ratings = {}, date = localDate(), now = Date.now() }) {
   const lesson = trailState(trail, lessons, progress).next;
   return {
     date,
     generatedAt: now,
     goal: trail?.goal || '',
     lesson: lesson ? { id: lesson.id, title: lesson.title, minutes: lesson.minutes || 0, area: lesson.area || '' } : null,
-    questions: pickQuestions({ lessons, trail, progress, answers, history, scenarios, date }),
+    questions: pickQuestions({ lessons, trail, progress, answers, history, scenarios, ratings, date }),
   };
 }
 

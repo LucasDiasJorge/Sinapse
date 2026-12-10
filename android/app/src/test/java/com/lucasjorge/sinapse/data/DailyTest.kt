@@ -104,6 +104,19 @@ class DailyTest {
     }
 
     @Test
+    fun `a nota fica guardada, vale a ultima e responder de novo nao a apaga`() {
+        val question = Daily.question(withAnswers("{}"), "cenario:x")!!
+        var file = Daily.recordAttempt(null, question, 0, 10)
+        file = Daily.rate(file, "cenario:x", 1, 11)
+        file = Daily.rate(file, "cenario:x", 3, 12)
+        file = Daily.recordAttempt(file, question, 1, 20)
+        val library = withAnswers(StableJson.write(file))
+        assertEquals(3, Daily.rating(library, "cenario:x"))
+        assertEquals(0, Daily.rating(library, "a#1"))
+        assertEquals(listOf(3, 3), Daily.history(library).map { it.rating })
+    }
+
+    @Test
     fun `a proxima pergunta pula as respondidas hoje e passa aos cenarios`() {
         assertEquals("cenario:x", Daily.nextQuestion(withAnswers("{}"), "a#1")?.key)
         assertEquals("a#1", Daily.nextQuestion(withAnswers("{}"), "cenario:x")?.key)

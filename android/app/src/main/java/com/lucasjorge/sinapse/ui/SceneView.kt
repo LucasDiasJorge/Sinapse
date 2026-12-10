@@ -4,12 +4,23 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.Canvas
@@ -25,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -64,7 +77,8 @@ import kotlin.math.sqrt
 
 // O palco das aulas, como na versão de PC (extension/app/course/scene.js): nós, ligações, pedidos andando (os pontinhos)
 // e as figuras (gráfico, linha do tempo, células, áreas). Ao trocar de passo, os nós que continuam deslizam até a nova
-// posição, os novos aparecem e os que saem somem. Tudo é desenhado num palco de 760 × 400 e escalado para a tela.
+// posição, os novos aparecem e os que saem somem. O palco das aulas tem 760 × 400; no celular ele é aproximado (fit) e
+// aparece inteiro, na largura da tela. Um toque abre em tela cheia, deitado.
 
 private const val STAGE_W = 760f
 private const val STAGE_H = 400f
@@ -85,7 +99,53 @@ private data class SNode(
 private data class SLink(val id: String, val from: String, val to: String, val label: String, val style: String, val bend: Float)
 private data class SFlow(val link: String, val back: Boolean, val tone: String, val n: Int, val dur: Float)
 
-private class Parsed(val nodes: Map<String, SNode>, val links: Map<String, SLink>, val flows: List<SFlow>, val raw: JsonObject?)
+private class Parsed(val nodes: Map<String, SNode>, val links: Map<String, SLink>, val flows: List<SFlow>, val raw: JsonObject?, val view: Rect = Rect(0f, 0f, STAGE_W, STAGE_H))
+
+private fun nodeWidth(ink: Ink, n: SNode): Float =
+    if (n.w > 0) n.w else (max(ink.width(n.label, 15f, true), ink.width(n.sub, 11.5f)) + 44f + 14f).coerceIn(MIN_NODE_W, MAX_NODE_W)
+
+/**
+ * O palco do passo para uma tela estreita: aproxima os nós na horizontal até onde não se encostam (e os textos das
+ * ligações continuam cabendo) e corta as margens vazias. Com figuras ou áreas, que dependem do palco, fica inteiro.
+ */
+private fun fit(p: Parsed, ink: Ink): Parsed {
+    val figure = listOf("chart", "timeline", "cells").any { p.raw?.obj(it) != null } || p.raw?.arr("zones")?.isNotEmpty() == true
+    if (figure || p.nodes.isEmpty()) return p
+    val widths = p.nodes.mapValues { nodeWidth(ink, it.value) }
+    val list = p.nodes.values.toList()
+    var squeeze = 0.4f
+    for (i in list.indices) for (j in i + 1 until list.size) {
+        val (a, b) = list[i] to list[j]
+        val dx = abs(a.x - b.x)
+        if (abs(a.y - b.y) >= NODE_H + 10f || dx < 1f) continue
+        val half = (widths.getValue(a.id) + widths.getValue(b.id)) / 2
+        val link = p.links.values.firstOrNull { (it.from == a.id && it.to == b.id) || (it.from == b.id && it.to == a.id) }
+        val wanted = if (link == null) 14f else max(40f, ink.width(link.label, 12f) + 24f)
+        squeeze = max(squeeze, min(1f, (half + min(dx - half, wanted)) / dx))
+    }
+    val nodes = p.nodes.mapValues { it.value.copy(x = it.value.x * squeeze) }
+    var box: Rect? = null
+    fun add(left: Float, top: Float, right: Float, bottom: Float) {
+        val b = box
+        box = if (b == null) Rect(left, top, right, bottom) else Rect(min(b.left, left), min(b.top, top), max(b.right, right), max(b.bottom, bottom))
+    }
+    nodes.values.forEach { n ->
+        val w = widths.getValue(n.id)
+        add(n.x - w / 2, n.y - NODE_H / 2 - (if (n.badge.isEmpty()) 0f else 14f), n.x + w / 2, n.y + NODE_H / 2)
+        if (n.badge.isNotEmpty()) add(n.x + w / 2 - 16f - ink.width(n.badge, 11f, true), n.y, n.x, n.y)
+    }
+    p.links.values.forEach { l ->
+        val a = nodes[l.from] ?: return@forEach
+        val b = nodes[l.to] ?: return@forEach
+        val geo = geometry(a, widths.getValue(a.id), b, widths.getValue(b.id), l.bend)
+        for (s in 0..4) geo.at(s / 4f).let { add(it.x, it.y, it.x, it.y) }
+        if (l.label.isNotEmpty()) geo.at(0.5f).let { m -> (ink.width(l.label, 12f) / 2 + 7f).let { add(m.x - it, m.y - 24f, m.x + it, m.y) } }
+    }
+    // Com um ou dois nós, sem esta largura mínima eles ficariam enormes.
+    val tight = box!!.inflate(16f)
+    val grow = max(0f, 380f - tight.width) / 2
+    return Parsed(nodes, p.links, p.flows, p.raw, Rect(tight.left - grow, tight.top, tight.right + grow, tight.bottom))
+}
 
 private fun JsonObject.f(key: String, fallback: Float = 0f) = double(key, fallback.toDouble()).toFloat()
 
@@ -154,9 +214,13 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier) {
     var time by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
 
-    val cur = remember(shown) { parse(shown) }
-    val prev = remember(before) { parse(before) }
-    val ink = Ink(rememberTextMeasurer(), MaterialTheme.typography.bodyMedium.fontFamily, LocalDensity.current)
+    val measurer = rememberTextMeasurer()
+    val family = MaterialTheme.typography.bodyMedium.fontFamily
+    val density = LocalDensity.current
+    val ink = remember(measurer, family, density) { Ink(measurer, family, density) }
+    val cur = remember(shown, ink) { fit(parse(shown), ink) }
+    val prev = remember(before, ink) { fit(parse(before), ink) }
+    var full by remember { mutableStateOf(false) }
     val colors = SceneColors(
         surface = MaterialTheme.colorScheme.surfaceContainerHigh,
         text = MaterialTheme.colorScheme.onSurface,
@@ -170,18 +234,40 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier) {
         "danger" to Sinapse.tokens.danger, "violet" to Sinapse.tokens.violet, "ink" to Sinapse.tokens.textDim,
     )
 
-    BoxWithConstraints(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(glassFill(true)).border(glassBorder(), RoundedCornerShape(14.dp))) {
-        // Em telas estreitas o palco fica com uma largura legível e dá para arrastar para os lados.
-        val stageW = max(maxWidth.value, 590f)
-        Canvas(
-            Modifier
-                .then(if (stageW > maxWidth.value) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-                .width(stageW.dp)
-                .height((stageW * STAGE_H / STAGE_W).dp),
-        ) {
-            val k = size.width / STAGE_W
-            withTransform({ scale(k, k, Offset.Zero) }) {
-                drawStage(ink, colors, tones, prev, cur, t.value, time)
+    // Um quadro do diagrama na área inteira do Canvas; deitado (turn), girado para a esquerda.
+    fun DrawScope.frame(view: Rect, turn: Boolean) {
+        val (w, h) = if (turn) size.height to size.width else size.width to size.height
+        val k = min(w / view.width, h / view.height)
+        withTransform({
+            if (turn) {
+                translate(size.width, 0f)
+                rotate(90f, Offset.Zero)
+            }
+            translate((w - view.width * k) / 2, (h - view.height * k) / 2)
+            scale(k, k, Offset.Zero)
+            translate(-view.left, -view.top)
+        }) { drawStage(ink, colors, tones, prev, cur, t.value, time) }
+    }
+
+    val ease = t.value * t.value * (3 - 2 * t.value)
+    val view = if (prev.raw == null) cur.view else lerp(prev.view, cur.view, ease)
+    BoxWithConstraints(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(glassFill(true)).border(glassBorder(), RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = "Ampliar o diagrama", role = Role.Button) { full = true },
+    ) {
+        // Um diagrama em pé (poucos nós, um embaixo do outro) não passa de 300 dp de altura.
+        Canvas(Modifier.fillMaxWidth().height(min(300f, maxWidth.value * view.height / view.width).dp)) { frame(view, turn = false) }
+        Icon(Icons.Outlined.OpenInFull, "Ampliar o diagrama", tint = Sinapse.tokens.textDim, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(18.dp))
+    }
+
+    if (full) {
+        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(color = Sinapse.tokens.bg, modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize().clickable(onClickLabel = "Fechar") { full = false }) {
+                    val portrait = maxHeight > maxWidth
+                    Canvas(Modifier.fillMaxSize().padding(if (portrait) 16.dp else 8.dp)) { frame(cur.view, turn = portrait) }
+                    IconButton(onClick = { full = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Outlined.Close, "Fechar") }
+                }
             }
         }
     }
@@ -211,9 +297,7 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
             else -> a!!
         }
         val alpha = when { isNew -> 1f; a != null && b != null -> 1f; b != null -> e; else -> 1f - e }
-        val textW = max(ink.width(node.label, 15f, true), ink.width(node.sub, 11.5f))
-        val w = if (node.w > 0) node.w else (textW + 44f + 14f).coerceIn(MIN_NODE_W, MAX_NODE_W)
-        live[id] = Live(node, w, alpha)
+        live[id] = Live(node, nodeWidth(ink, node), alpha)
     }
 
     // Ligações.

@@ -64,7 +64,7 @@ Os arquivos são gravados no mesmo formato do `stableJson` da extensão (chaves 
 | `data/LocalStore.kt` | A cópia de trabalho (`files/mirror`), o estado da sincronização e o cache dos textos |
 | `data/Model.kt` | Estudos, anotações, áreas, aulas, flashcards (Leitner) e a classificação das anotações |
 | `data/Repository.kt` | O estado da tela e as edições (status, notas, cartões, anotações, aulas) |
-| `data/Daily.kt` | O plano do dia: a aula, as perguntas (das aulas e os cenários de `plano/perguntas.json`) e o histórico das respostas (`plano/respostas/android.json`) |
+| `data/Daily.kt` | O plano do dia: a aula, as perguntas (das aulas e os cenários de `plano/perguntas.json`) o histórico das respostas e as notas de 1 a 3 (`plano/respostas/android.json`), que o plano do dia do PC usa para escolher e criar as próximas |
 | `Notifier.kt`, `ui/QuestionsScreen.kt` | As notificações e as telas das perguntas: a pergunta aberta pela notificação, as de hoje, os cenários e o histórico |
 | `data/Settings.kt`, `SyncConfig.kt` | Configurações e o token cifrado no Keystore |
 | `ui/` | As telas em Jetpack Compose (tema escuro e claro da Sinapse, fonte OpenDyslexic) |

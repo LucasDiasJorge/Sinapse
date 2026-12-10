@@ -310,4 +310,12 @@ class Repository(context: Context) {
         reload()
         autoSync()
     }
+
+    /** A nota (1 a 3) de uma pergunta: o plano do dia do PC escolhe e cria as próximas por ela. */
+    fun rateQuestion(question: Question, value: Int) {
+        val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }
+        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.rate(current, question.key, value)))
+        reload()
+        autoSync()
+    }
 }
