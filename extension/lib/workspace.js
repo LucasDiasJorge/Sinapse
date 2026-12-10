@@ -23,6 +23,18 @@ const sortKeys = (value) => {
 /** JSON estável (chaves em ordem alfabética, 2 espaços): o mesmo dado gera sempre o mesmo arquivo. */
 export const stableJson = (value) => `${JSON.stringify(sortKeys(value), null, 2)}\n`;
 
+// Acima disso, o texto vai para a pasta sem as imagens embutidas: um livro em Markdown com figuras passa de 64 MB, o
+// limite de uma mensagem do Chrome ao host (e o GitHub recusa arquivos acima de 100 MB).
+const MAX_HTML_WITH_IMAGES = 10_000_000;
+const EMBEDDED_IMAGE = /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]*/gi;
+
+/** O texto capturado como vai para a pasta. As imagens tiradas continuam na base desta máquina. */
+function contentToSend(content) {
+  const html = content?.article?.html;
+  if (typeof html !== 'string' || html.length <= MAX_HTML_WITH_IMAGES) return content;
+  return { ...content, article: { ...content.article, html: html.replace(EMBEDDED_IMAGE, '') } };
+}
+
 const emptyTombstones = () => ({ items: {}, projects: {}, notes: {} });
 
 /** Une duas listas de lápides; para o mesmo id, vale a exclusão mais recente. */
@@ -49,7 +61,7 @@ export function libraryToFiles({ meta, items, projects = [], notes = [], content
   const live = write(DIRS.items, items, tombstones.items);
   write(DIRS.projects, projects, tombstones.projects);
   write(DIRS.notes, notes, tombstones.notes);
-  for (const [id, content] of Object.entries(contents)) if (live.has(id)) files[`${DIRS.contents}/${fileNameOf(id)}.json`] = stableJson({ id, content });
+  for (const [id, content] of Object.entries(contents)) if (live.has(id)) files[`${DIRS.contents}/${fileNameOf(id)}.json`] = stableJson({ id, content: contentToSend(content) });
   return files;
 }
 
