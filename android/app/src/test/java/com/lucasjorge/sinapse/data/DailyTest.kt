@@ -37,6 +37,37 @@ class DailyTest {
         assertEquals("Ser dev backend", library().plan.goal)
     }
 
+    private fun ordered(course: String = "{}") = Library.from(
+        mapOf(
+            "aulas/dados/a.json" to lessonFile("a").replace("\"minutes\"", "\"requires\":[\"c\",\"nao-existe\"],\"minutes\""),
+            "aulas/dados/b.json" to lessonFile("b").replace("\"minutes\"", "\"requires\":[\"a\"],\"minutes\""),
+            "aulas/dados/c.json" to lessonFile("c"),
+            "aulas/dados/d.json" to lessonFile("d"),
+            Paths.META to """{"course":$course}""",
+            Paths.PLAN_TRAIL to """{"stages":[{"title":"Base","lessons":["c","a"]},{"title":"Depois","lessons":["b"]}],"lessons":["c","a","b"]}""",
+        ),
+    )
+
+    @Test
+    fun `as aulas seguem a trilha e cada uma espera pelas que pede`() {
+        val fresh = ordered()
+        assertEquals(listOf("c", "a", "b", "d"), fresh.lessons.map { it.id })
+        assertEquals("Etapa 2 · Depois", fresh.plan.stageOf("b"))
+        assertEquals(null, fresh.plan.stageOf("d"))
+        assertFalse(fresh.isWaiting(fresh.lesson("c")!!))
+        assertEquals(listOf("c"), fresh.missingBefore(fresh.lesson("a")!!).map { it.id })
+        // Para chegar em b: primeiro c (b pede a, que pede c).
+        assertEquals("c", Daily.startFor(fresh, fresh.lesson("b")!!).id)
+        assertEquals("a", Daily.nextAfter(fresh, fresh.lesson("c")!!)?.id)
+
+        val done = ordered("""{"c":{"step":1,"seen":1,"done":5,"updatedAt":1}}""")
+        assertFalse(done.isWaiting(done.lesson("a")!!))
+        assertEquals("a", Daily.trail(done).next?.id)
+        // Já começada, não espera mais.
+        val going = ordered("""{"b":{"step":1,"seen":1,"updatedAt":1}}""")
+        assertFalse(going.isWaiting(going.lesson("b")!!))
+    }
+
     @Test
     fun `a aula do dia e a do plano enquanto nao for concluida`() {
         assertEquals("b", Daily.lessonOfDay(library())?.id)

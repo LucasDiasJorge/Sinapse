@@ -43,6 +43,9 @@ data class Question(
     }
 }
 
+/** Um trecho da trilha: aulas que se completam. */
+data class Stage(val title: String, val lessons: List<String>)
+
 data class Plan(
     val goal: String = "",
     val trail: List<String> = emptyList(),
@@ -52,7 +55,12 @@ data class Plan(
     val answers: JsonObject? = null,
     val desktopAnswers: JsonObject? = null,
     val scenarios: JsonObject? = null,
+    val stages: List<Stage> = emptyList(),
 ) {
+    /** "Etapa 3 · Código fácil de mudar", ou null para uma aula fora das etapas. */
+    fun stageOf(lessonId: String): String? =
+        stages.withIndex().firstOrNull { lessonId in it.value.lessons }?.let { "Etapa ${it.index + 1} · ${it.value.title}" }
+
     companion object {
         fun from(trail: JsonObject?, today: JsonObject?, answers: JsonObject?, desktopAnswers: JsonObject? = null, scenarios: JsonObject? = null) = Plan(
             goal = trail?.str("goal").orEmpty().ifEmpty { today?.str("goal").orEmpty() },
@@ -63,6 +71,7 @@ data class Plan(
             answers = answers,
             desktopAnswers = desktopAnswers,
             scenarios = scenarios,
+            stages = trail?.objects("stages").orEmpty().map { Stage(it.str("title"), it.strings("lessons")) },
         )
     }
 }
@@ -87,13 +96,34 @@ data class TrailState(val items: List<TrailEntry>, val done: Int, val next: Less
 }
 
 object Daily {
-    /** As aulas da trilha com o estado; a próxima é a em andamento mais recente ou a primeira não concluída. */
+    /** As aulas da trilha com o estado; a próxima é a em andamento mais recente ou a primeira que não espera por outra. */
     fun trail(library: Library): TrailState {
         val byId = library.lessons.associateBy { it.id }
         val items = library.plan.trail.mapNotNull { byId[it] }.map { TrailEntry(it, library.course[it.id]?.state ?: "new") }
-        val doing = items.filter { it.state == "doing" }.maxByOrNull { library.course[it.lesson.id]?.updatedAt ?: 0 }
-        val next = doing ?: items.firstOrNull { it.state != "done" }
-        return TrailState(items, items.count { it.state == "done" }, next?.lesson)
+        return TrailState(items, items.count { it.state == "done" }, next(library, items.map { it.lesson }))
+    }
+
+    /** Por onde seguir numa lista em ordem: a em andamento mais recente ou a primeira não concluída que não espera por outra. */
+    fun next(library: Library, lessons: List<Lesson>): Lesson? {
+        val left = lessons.filter { library.lessonState(it.id) != "done" }
+        return left.filter { library.lessonState(it.id) == "doing" }.maxByOrNull { library.course[it.id]?.updatedAt ?: 0 }
+            ?: left.firstOrNull { !library.isWaiting(it) }
+            ?: left.firstOrNull()
+    }
+
+    /** A aula que vem depois desta: na trilha ou, fora dela, na área; pula as concluídas e as que esperam por outra. */
+    fun nextAfter(library: Library, lesson: Lesson): Lesson? {
+        val list = if (lesson.id in library.plan.trail) library.lessons.filter { it.id in library.plan.trail } else library.lessons.filter { it.area == lesson.area }
+        return list.drop(list.indexOfFirst { it.id == lesson.id } + 1)
+            .firstOrNull { library.lessonState(it.id) != "done" && library.missingBefore(it).all { missing -> missing.id == lesson.id } }
+    }
+
+    /** Por onde começar para chegar a uma aula que espera por outras: a primeira delas que não espera por nenhuma. */
+    fun startFor(library: Library, lesson: Lesson): Lesson {
+        var at = lesson
+        val seen = HashSet<String>()
+        while (seen.add(at.id) && library.isWaiting(at)) at = library.missingBefore(at).first()
+        return at
     }
 
     /** A aula do dia: a do plano, se ainda não foi concluída; senão, a próxima da trilha. */

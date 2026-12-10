@@ -1,6 +1,7 @@
 package com.lucasjorge.sinapse.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,7 +69,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.data.CALLOUTS
 import com.lucasjorge.sinapse.data.CHAPTERS
 import com.lucasjorge.sinapse.data.Daily
-import com.lucasjorge.sinapse.data.TrailEntry
 import com.lucasjorge.sinapse.data.TrailState
 import com.lucasjorge.sinapse.data.Lesson
 import com.lucasjorge.sinapse.data.Library
@@ -82,7 +83,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
-/** As trilhas: uma por área, com as aulas agrupadas por assunto e o andamento de cada uma. */
+/** As trilhas: uma por área, com as aulas na ordem de estudar e o andamento de cada uma. */
 @Composable
 fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: () -> Unit, onSettings: () -> Unit) {
     val repository = LocalContext.current.repository
@@ -91,6 +92,10 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: (
     var trailOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = area.isNotEmpty()) { area = "" }
     val byArea = remember(library) { library.lessons.groupBy { it.area } }
+    // Uma aula que pede outra antes avisa, e abre se a pessoa quiser.
+    var waiting by rememberSaveable { mutableStateOf("") }
+    val open: (Lesson) -> Unit = { if (library.isWaiting(it)) waiting = it.id else onOpen(it.id) }
+    library.lesson(waiting)?.let { lesson -> BeforeDialog(lesson, library, onOpen = { waiting = ""; onOpen(it) }, onDismiss = { waiting = "" }) }
 
     Screen(
         title = if (area.isEmpty()) "Aulas" else library.category(area).let { "${it.icon} ${it.name}" },
@@ -111,8 +116,14 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: (
                         TrailCard(library.plan.goal, trail, open = trailOpen, onToggle = { trailOpen = !trailOpen }, onOpen = onOpen)
                     }
                     if (trailOpen) {
-                        itemsIndexed(trail.items, key = { _, entry -> "trail-${entry.lesson.id}" }) { index, entry ->
-                            TrailRow(index + 1, entry, isNext = entry.lesson.id == trail.next?.id, onClick = { onOpen(entry.lesson.id) })
+                        var position = 0
+                        sections(library, trail.items.map { it.lesson }).forEach { (title, lessons) ->
+                            val first = position
+                            position += lessons.size
+                            item(key = "stage-$first") { StageTitle(title, lessons, library) }
+                            itemsIndexed(lessons, key = { _, lesson -> "trail-${lesson.id}" }) { index, lesson ->
+                                TrailRow(first + index + 1, lesson, library, isNext = lesson.id == trail.next?.id, onClick = { open(lesson) })
+                            }
                         }
                     }
                 }
@@ -145,9 +156,16 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: (
                     }
                 }
             } else {
-                byArea[area].orEmpty().groupBy { it.topic.ifBlank { "Geral" } }.forEach { (topic, lessons) ->
-                    item(key = "t-$topic") { Text(topic, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
-                    items(lessons, key = { it.id }) { lesson -> LessonRow(lesson, library, onClick = { onOpen(lesson.id) }) }
+                val all = byArea[area].orEmpty()
+                val next = Daily.next(library, all)
+                var position = 0
+                sections(library, all).forEach { (title, lessons) ->
+                    val first = position
+                    position += lessons.size
+                    item(key = "stage-$first") { StageTitle(title, lessons, library) }
+                    itemsIndexed(lessons, key = { _, lesson -> lesson.id }) { index, lesson ->
+                        LessonRow(first + index + 1, lesson, library, isNext = lesson.id == next?.id, onClick = { open(lesson) })
+                    }
                 }
             }
         }
@@ -174,7 +192,8 @@ private fun TrailCard(goal: String, trail: TrailState, open: Boolean, onToggle: 
 }
 
 @Composable
-private fun TrailRow(position: Int, entry: TrailEntry, isNext: Boolean, onClick: () -> Unit) {
+private fun TrailRow(position: Int, lesson: Lesson, library: Library, isNext: Boolean, onClick: () -> Unit) {
+    val state = library.lessonState(lesson.id)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
@@ -183,14 +202,17 @@ private fun TrailRow(position: Int, entry: TrailEntry, isNext: Boolean, onClick:
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when (entry.state) { "done" -> "✓"; "doing" -> "◐"; else -> "$position" },
+                when (state) { "done" -> "✓"; "doing" -> "◐"; else -> "$position" },
                 style = MaterialTheme.typography.labelMedium,
-                color = if (entry.state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(28.dp),
             )
-            Text(entry.lesson.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                color = if (entry.state == "done") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-            Text("${entry.lesson.minutes} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text(lesson.title, style = MaterialTheme.typography.bodyMedium, color = if (state == "done" || library.isWaiting(lesson)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                WaitingFor(lesson, library)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("${lesson.minutes} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -199,22 +221,93 @@ private fun TrailRow(position: Int, entry: TrailEntry, isNext: Boolean, onClick:
 private fun resume(library: Library): Lesson? =
     library.lessons.filter { library.course[it.id]?.state == "doing" }.maxByOrNull { library.course[it.id]?.updatedAt ?: 0 }
 
+/** As aulas, na ordem, em trechos: as etapas da trilha ou, fora dela, os assuntos. */
+private fun sections(library: Library, lessons: List<Lesson>): List<Pair<String, List<Lesson>>> {
+    val out = ArrayList<Pair<String, MutableList<Lesson>>>()
+    for (lesson in lessons) {
+        val title = library.plan.stageOf(lesson.id) ?: lesson.topic.ifBlank { "Geral" }
+        if (out.lastOrNull()?.first != title) out += title to ArrayList()
+        out.last().second += lesson
+    }
+    return out
+}
+
 @Composable
-private fun LessonRow(lesson: Lesson, library: Library, onClick: () -> Unit) {
+private fun StageTitle(title: String, lessons: List<Lesson>, library: Library) {
+    val done = lessons.count { library.lessonState(it.id) == "done" }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text("$done de ${lessons.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** "Depois de: …", nas aulas que esperam por outra. */
+@Composable
+private fun WaitingFor(lesson: Lesson, library: Library, modifier: Modifier = Modifier) {
+    if (!library.isWaiting(lesson)) return
+    Text(
+        "Depois de: ${library.missingBefore(lesson).joinToString(" · ") { it.title }}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/** O aviso ao tocar numa aula que pede outras antes. */
+@Composable
+private fun BeforeDialog(lesson: Lesson, library: Library, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    val missing = library.missingBefore(lesson)
+    val start = Daily.startFor(library, lesson)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Antes desta aula") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("“${lesson.title}” usa o que você aprende em:")
+                missing.forEach { Text("• ${it.title}") }
+                if (missing.size > 1 || missing.none { it.id == start.id }) Text("Para chegar lá, comece por “${start.title}”.")
+            }
+        },
+        confirmButton = { TextButton(onClick = { onOpen(start.id) }) { Text("Começar") } },
+        dismissButton = { TextButton(onClick = { onOpen(lesson.id) }) { Text("Abrir mesmo assim") } },
+    )
+}
+
+@Composable
+private fun LessonRow(position: Int, lesson: Lesson, library: Library, isNext: Boolean, onClick: () -> Unit) {
     val progress = library.course[lesson.id]
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = glassFill(),
+        border = if (isNext) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else glassBorder(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    when (progress?.state) { "done" -> "✓"; "doing" -> "◐"; else -> "○" },
+                    when (progress?.state) { "done" -> "✓"; "doing" -> "◐"; else -> "$position" },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (progress?.state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.primary,
+                    color = when {
+                        progress?.state == "done" -> Sinapse.tokens.ok
+                        library.isWaiting(lesson) -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.widthIn(min = 24.dp),
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(lesson.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    lesson.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (library.isWaiting(lesson)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
             }
+            WaitingFor(lesson, library, Modifier.padding(top = 6.dp))
             if (lesson.summary.isNotBlank()) Text(lesson.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isNext && progress?.state != "doing") Tag("Próxima", MaterialTheme.colorScheme.primaryContainer)
                 Tag("⏱ ${lesson.minutes} min")
                 if (lesson.level.isNotBlank()) Tag(lesson.level)
                 Tag("${lesson.steps.size} passos")
@@ -280,10 +373,9 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StepContent(lesson, step, onGoTo = { step = it })
+                StepContent(lesson, step, library, onGoTo = { step = it }, onOpenLesson = onOpenLesson)
                 if (step == steps.size - 1) {
-                    val trail = library.lessons.filter { it.area == lesson.area }
-                    val next = trail.getOrNull(trail.indexOfFirst { it.id == lesson.id } + 1)
+                    val next = Daily.nextAfter(library, lesson)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
                     LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
@@ -374,7 +466,7 @@ private fun StepsSheet(steps: List<JsonObject>, current: Int, onPick: (Int) -> U
 }
 
 @Composable
-private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
+private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (Int) -> Unit, onOpenLesson: (String) -> Unit) {
     val step = lesson.steps[index]
     if (index == 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Tag("⏱ ${lesson.minutes} min")
@@ -400,6 +492,23 @@ private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
                             Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    val before = lesson.requires.mapNotNull(library::lesson)
+    if (index == 0 && before.isNotEmpty()) {
+        Section("Antes desta aula") {
+            before.forEach { other ->
+                val done = library.lessonState(other.id) == "done"
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenLesson(other.id) }.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (done) "✓" else "○", style = MaterialTheme.typography.titleMedium, color = if (done) Sinapse.tokens.ok else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
+                    Text(other.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(if (done) "vista" else "ver antes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

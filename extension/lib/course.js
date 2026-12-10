@@ -105,6 +105,14 @@ export function lessonState(progress) {
   return 'new';
 }
 
+/** As aulas que vêm antes desta (lesson.requires) e ainda não foram concluídas. Um id que não existe não conta. */
+export function missingBefore(lesson, lessons, progress = {}) {
+  return (lesson?.requires || []).map((id) => lessons.find((other) => other.id === id)).filter((other) => other && lessonState(progress[other.id]) !== 'done');
+}
+
+/** A aula ainda espera por outra. Uma já começada não espera mais. É um aviso: dá para abrir do mesmo jeito. */
+export const isWaiting = (lesson, lessons, progress = {}) => lessonState(progress[lesson.id]) === 'new' && missingBefore(lesson, lessons, progress).length > 0;
+
 /** A aula seguinte a `id` numa lista em ordem (as aulas de uma trilha), ou null. */
 export function nextLesson(lessons, id) {
   const index = lessons.findIndex((lesson) => lesson.id === id);

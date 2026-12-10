@@ -1,14 +1,17 @@
 // O plano do dia: a trilha do objetivo, a aula do dia e as perguntas rápidas.
 //
 // O script diário (scripts/plano-diario.mjs) monta, no repositório de dados:
-//  - plano/trilha.json: a sequência de aulas do objetivo (mainGoal). Só cresce: aulas novas entram no fim, a ordem de
-//    quem já está não muda, e quem edita o arquivo à mão (com "manual": true) para de ganhar aulas sozinho;
+//  - plano/trilha.json: a sequência de aulas do objetivo (mainGoal), em etapas (stages: [{ title, lessons }]); lessons é
+//    a mesma sequência, corrida. Só cresce: uma aula nova entra logo depois das que ela pede (requires, no arquivo da
+//    aula), a ordem de quem já está não muda, e quem edita o arquivo à mão (com "manual": true) para de ganhar aulas;
 //  - plano/hoje.json: a aula do dia e um lote de perguntas (os "check" das aulas), escolhidas pelo que você errou, pelo
 //    que estudou há tempo e pelo que vem a seguir na trilha;
 //  - plano/perguntas.json (escrito à mão): os cenários de arquitetura, que entram no lote junto com as das aulas;
 //  - plano/historico.json: quando cada pergunta saiu num lote, para não repetir na mesma semana.
 // Cada aparelho grava as próprias respostas em plano/respostas/<aparelho>.json (só ele escreve ali: nada a mesclar).
 // O app do celular (Android) repete a parte pequena disto (aula do dia, horários) em Kotlin: data/Daily.kt.
+
+import { isWaiting } from './course.js';
 
 export const TRAIL_FILE = 'plano/trilha.json';
 export const TODAY_FILE = 'plano/hoje.json';
@@ -42,33 +45,76 @@ export function localDate(now = Date.now()) {
 const trailOrder = (a, b) =>
   (LEVEL_ORDER[a.level] ?? 1) - (LEVEL_ORDER[b.level] ?? 1) || areaRank(a.area) - areaRank(b.area) || (a.order ?? 9999) - (b.order ?? 9999) || String(a.title).localeCompare(String(b.title));
 
-/** A trilha do objetivo: a anterior (na mesma ordem, sem as aulas apagadas) e as aulas novas no fim. */
+/** A mesma lista, com cada aula depois das que ela pede (requires); no resto, a ordem fica. Um ciclo não trava. */
+export function byDependency(lessons) {
+  const left = [...lessons];
+  const out = [];
+  while (left.length) {
+    const at = left.findIndex((lesson) => !left.some((other) => other !== lesson && lesson.requires?.includes(other.id)));
+    out.push(...left.splice(Math.max(0, at), 1));
+  }
+  return out;
+}
+
+/** Põe uma aula nova nas etapas: logo depois da última que ela pede; sem nenhuma, no fim da etapa com mais aulas como ela. */
+function placeLesson(stages, lesson, byId, placed) {
+  const flat = stages.flatMap((stage) => stage.lessons.map((id) => ({ stage, id })));
+  const after = flat.findLast((x) => lesson.requires?.includes(x.id));
+  if (after) {
+    let at = after.stage.lessons.indexOf(after.id) + 1;
+    // Duas novas que pedem a mesma aula ficam na ordem em que chegaram.
+    while (placed.has(after.stage.lessons[at])) at++;
+    after.stage.lessons.splice(at, 0, lesson.id);
+  } else {
+    const alike = (stage) =>
+      stage.lessons.reduce((sum, id) => {
+        const other = byId.get(id);
+        return sum + (other.area !== lesson.area ? 0 : other.topic && other.topic === lesson.topic ? 10 : 1);
+      }, 0);
+    const best = stages.reduce((a, b) => (alike(b) > alike(a) ? b : a), stages.at(-1));
+    best.lessons.push(lesson.id);
+  }
+  placed.add(lesson.id);
+}
+
+/** A trilha do objetivo: a anterior (na mesma ordem, sem as aulas apagadas) com as aulas novas no lugar delas. */
 export function buildTrail(lessons, previous, goal, today = localDate()) {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
-  const kept = (previous?.lessons || []).filter((id) => byId.has(id));
+  const exists = (ids) => (ids || []).filter((id) => byId.has(id));
+  const staged = !!previous?.stages?.length;
+  const stages = staged ? previous.stages.map((stage) => ({ title: String(stage.title || ''), lessons: exists(stage.lessons) })) : [{ title: '', lessons: exists(previous?.lessons) }];
   const manual = !!previous?.manual;
-  const fresh = manual ? [] : lessons.filter((lesson) => !kept.includes(lesson.id) && !OFF_TRAIL_AREAS.has(lesson.area)).sort(trailOrder).map((lesson) => lesson.id);
+  if (!manual) {
+    const kept = new Set(stages.flatMap((stage) => stage.lessons));
+    const fresh = lessons.filter((lesson) => !kept.has(lesson.id) && !OFF_TRAIL_AREAS.has(lesson.area)).sort(trailOrder);
+    const placed = new Set();
+    for (const lesson of byDependency(fresh)) placeLesson(stages, lesson, byId, placed);
+  }
+  const full = stages.filter((stage) => stage.lessons.length);
   return {
     goal: String(goal || previous?.goal || '').trim(),
     title: previous?.title || 'Trilha do objetivo',
     ...(manual ? { manual: true } : {}),
     createdAt: previous?.createdAt || today,
     updatedAt: today,
-    lessons: [...kept, ...fresh],
+    ...(staged ? { stages: full } : {}),
+    lessons: full.flatMap((stage) => stage.lessons),
   };
 }
 
 const stateOf = (progress) => (progress?.done > 0 ? 'done' : progress && (progress.seen > 0 || progress.step > 0) ? 'doing' : 'new');
 
 /**
- * Onde você está na trilha: cada aula com o estado, quantas estão concluídas e a próxima (a em andamento mais recente
- * ou, sem nenhuma, a primeira não concluída).
+ * Onde você está na trilha: cada aula com o estado e a etapa, quantas estão concluídas e a próxima (a em andamento mais
+ * recente ou, sem nenhuma, a primeira não concluída que não espera por outra).
  */
 export function trailState(trail, lessons, progress = {}) {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
-  const items = (trail?.lessons || []).map((id) => byId.get(id)).filter(Boolean).map((lesson) => ({ lesson, state: stateOf(progress[lesson.id]) }));
+  const stageOf = new Map((trail?.stages || []).flatMap((stage, index) => stage.lessons.map((id) => [id, { number: index + 1, title: stage.title }])));
+  const items = (trail?.lessons || []).map((id) => byId.get(id)).filter(Boolean).map((lesson) => ({ lesson, state: stateOf(progress[lesson.id]), stage: stageOf.get(lesson.id) || null }));
   const doing = items.filter((x) => x.state === 'doing').sort((a, b) => (progress[b.lesson.id]?.updatedAt || 0) - (progress[a.lesson.id]?.updatedAt || 0))[0];
-  const next = doing || items.find((x) => x.state !== 'done') || null;
+  const left = items.filter((x) => x.state !== 'done');
+  const next = doing || left.find((x) => !isWaiting(x.lesson, lessons, progress)) || left[0] || null;
   return { items, done: items.filter((x) => x.state === 'done').length, total: items.length, next: next?.lesson || null };
 }
 
