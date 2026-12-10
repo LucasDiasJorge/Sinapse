@@ -2,16 +2,15 @@
   CARTÕES, LINHAS E ESTADO VAZIO
   Regras:
   • Grade de cartões: .cards (colunas de 290 px+, 14 px de espaço). O cartão inteiro é navegável pelo título (a.card-title);
-    as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse OU focar por teclado (e sempre visíveis em toque).
-  • Ordem dentro do cartão: mídia → chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
+    as ações (.card-actions) flutuam no canto de baixo e só aparecem ao passar o mouse OU focar por teclado (e sempre em toque).
+  • Sem miniatura: a faixa à esquerda tem a cor da área (--cat no .card). Ordem: chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
   • Para listas densas use .mini (linha compacta com ícone do tipo) ou .st-row (linha de leitura). Alterne grade/lista com .cards-list.
-  • Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": miniatura dessaturada. "Descartado": 60% de opacidade.
+  • Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": o selo verde. "Descartado": 60% de opacidade.
   • Estado VAZIO: ícone grande (40 px), título curto, UMA frase de explicação e a ação que resolve. Nunca só "Nenhum resultado".
 -->
 <div class="stack" style="gap:24px">
   <div class="cards">
-    <article class="card">
-      <a class="card-media" href="#/estudo/1" tabindex="-1"><span class="card-thumb">📄</span></a>
+    <article class="card" style="--cat:#bf5af2">
       <div class="card-body">
         <div class="card-top"><span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span><span class="badge badge-doing">◐ Estudando</span></div>
         <a class="card-title" href="#/estudo/1"><span class="star">★</span> Designing Data-Intensive Applications</a>
@@ -26,8 +25,7 @@
       </div>
     </article>
 
-    <article class="card is-selected is-done">
-      <a class="card-media" href="#/estudo/2" tabindex="-1"><span class="card-thumb">🎥</span></a>
+    <article class="card is-selected is-done" style="--cat:#30d158">
       <div class="card-body">
         <div class="card-top"><span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span><span class="badge badge-done">✓ Estudado</span></div>
         <a class="card-title" href="#/estudo/2">TDD na prática: teste e design no mundo real</a>

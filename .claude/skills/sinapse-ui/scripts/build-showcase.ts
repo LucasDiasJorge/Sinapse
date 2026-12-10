@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // Gera showcase.html: todos os componentes de components/*.html numa página só, com o código embaixo de cada um.
-//   node scripts/build-showcase.mjs
-// Rode de novo depois de mexer em qualquer components/*.html ou nos CSS. Sirva por HTTP: node scripts/serve.mjs
+//   node scripts/build-showcase.ts
+// Rode de novo depois de mexer em qualquer components/*.html ou nos CSS. Sirva por HTTP: node scripts/serve.ts
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const files = (await readdir(join(skill, 'components'))).filter((f) => f.endsWith('.html')).sort();
 
-const sections = [];
+const sections: string[] = [];
 for (const file of files) {
   const source = await readFile(join(skill, 'components', file), 'utf8');
   const comment = /<!--([\s\S]*?)-->/.exec(source)?.[1] ?? '';
@@ -33,7 +33,7 @@ for (const file of files) {
 const toc = files.map((f) => `<a class="pill" href="#${f.replace('.html', '')}">${f.replace(/^\d+-/, '').replace('.html', '').replace(/-/g, ' ')}</a>`).join('');
 
 const page = `<!doctype html>
-<!-- GERADO por scripts/build-showcase.mjs — não edite à mão; mexa em components/*.html e rode o script. -->
+<!-- GERADO por scripts/build-showcase.ts — não edite à mão; mexa em components/*.html e rode o script. -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -68,7 +68,7 @@ const page = `<!doctype html>
       ${sections.join('\n')}
       <section class="sc" id="cena">
         <header class="sc-head"><h2>Cena animada (diagrama das aulas)</h2><code class="faint small">assets/sinapse.js → createScene</code></header>
-        <pre class="sc-notes">Nós deslizam entre os passos, pontinhos andam pelas ligações. A aula completa (texto + diagrama + testes) é montada por assets/lesson.js.</pre>
+        <pre class="sc-notes">Nós deslizam entre os passos, pontinhos andam pelas ligações; células, linha do tempo e gráfico mostram ordem, tempo e número. A aula completa (texto + diagrama + testes) é montada por assets/lesson.js.</pre>
         <div class="sc-demo cs-lesson" style="min-height:0;height:auto;padding:0">
           <div class="cs-stage"><div class="cs-svg-host" id="demo-scene" style="min-height:0;flex:none;aspect-ratio:900/420;max-width:900px"></div>
             <div class="row"><button class="btn btn-sm" id="scene-prev" type="button">← Anterior</button><button class="btn btn-sm btn-primary" id="scene-next" type="button">Próximo →</button><span class="small muted" id="scene-label"></span></div></div>
@@ -108,6 +108,9 @@ const page = `<!doctype html>
       const steps = [
         { label: 'Tudo junto: o comprador espera 6 s', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 330, y: 200, label: 'API', sub: 'grava + PDF + e-mail', load: 0.75, w: 190 }, db: { kind: 'db', x: 600, y: 200, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: '6 s esperando' }, b: { from: 'api', to: 'db' } }, flows: [{ link: 'a', n: 3, dur: 3, tone: 'warn' }, { link: 'b', n: 2 }] },
         { label: 'Uma fila no meio: responde em 80 ms', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 300, y: 130, label: 'API', sub: 'só grava', tone: 'ok', badge: '80 ms' }, q: { kind: 'queue', x: 330, y: 290, label: 'Fila', sub: '12 tarefas', tone: 'violet' }, w: { kind: 'worker', x: 600, y: 290, label: 'Trabalhador', sub: 'PDF + e-mail', tone: 'accent' }, db: { kind: 'db', x: 600, y: 110, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: 'pedido' }, b: { from: 'api', to: 'db' }, c: { from: 'api', to: 'q', label: 'enfileira' }, d: { from: 'q', to: 'w' } }, flows: [{ link: 'a', n: 4, dur: 1.2 }, { link: 'a', n: 4, dur: 1.2, back: true, tone: 'ok' }, { link: 'c', n: 3, tone: 'violet' }, { link: 'd', n: 2, tone: 'violet' }] },
+        { label: 'Áreas e células: a fila por dentro', zones: { fila: { x: 380, y: 200, w: 640, h: 230, label: 'Fila', tone: 'violet', style: 'dashed' } }, cells: { log: { x: 380, y: 205, cw: 84, ch: 52, index: 41, items: [{ t: 'nota', sub: 'feita', tone: 'ok', dim: true }, { t: 'nota', sub: 'feita', tone: 'ok', dim: true }, { t: 'e-mail', sub: 'agora', tone: 'accent' }, { t: 'PDF' }, { t: 'nota' }, { t: '', empty: true }], pointers: [{ id: 'w', at: 2, label: 'trabalhador', tone: 'accent' }] } } },
+        { label: 'Linha do tempo: quem espera o quê', timeline: { span: [0, 6], axis: 'segundos', ticks: [{ at: 0, label: '0' }, { at: 3, label: '3 s' }], lanes: [{ id: 'c', label: 'Comprador' }, { id: 'a', label: 'API' }, { id: 'w', label: 'Trabalhador' }], items: [{ type: 'msg', from: 'c', to: 'a', at: 0.3, end: 0.7, label: 'compra' }, { type: 'bar', lane: 'a', from: 0.7, to: 1.5, label: 'grava', tone: 'ok' }, { type: 'msg', from: 'a', to: 'w', at: 1.5, end: 2, label: 'enfileira', tone: 'violet' }, { type: 'bar', lane: 'w', from: 2, to: 5.4, label: 'PDF + e-mail', tone: 'violet' }, { type: 'mark', at: 1.5, label: 'respondeu', tone: 'ok' }] } },
+        { label: 'Gráfico: antes e depois (ilustrativo)', chart: { type: 'bars', title: 'Espera do comprador (ilustrativo)', unit: 'ms', bars: [{ id: 'antes', label: 'Tudo junto', value: 6000, tone: 'danger' }, { id: 'depois', label: 'Com fila', value: 80, tone: 'ok' }], refs: [{ value: 1000, label: 'meta: 1 s', tone: 'warn' }] } },
       ];
       const stage = createScene(document.getElementById('demo-scene'), { motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, label: 'Diagrama de exemplo' });
       let at = 0;

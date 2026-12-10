@@ -1,0 +1,25 @@
+<!--
+  PERGUNTAR AOS DADOS E COMPARAR COM A META
+  Regras:
+  • A pergunta é um campo só, grande (.kn-ask); a resposta são trechos da própria pessoa, agrupados por origem (.kn-group),
+    do que ela escreveu ao que só salvou. O termo achado vem em <mark>. Cada resultado (.kn-hit) é um link inteiro.
+  • Escape o trecho ANTES de pôr o <mark> (é o único HTML que entra nele).
+  • Comparação (.kn-area): duas barras por linha, "você" na cor de destaque e "meta" em cinza, sempre com o número escrito ao lado.
+    Quem ficou para trás ganha .is-behind e um rótulo; a conclusão vem em UMA frase (.kn-advice), antes das barras.
+-->
+<div class="stack" style="gap:20px">
+  <form class="kn-ask"><input type="search" value="cache" placeholder="O que eu sei sobre… (ex.: cache, idempotência)" aria-label="O que eu sei sobre" /></form>
+  <section class="kn-group">
+    <h2 class="kn-group-title">🗒 Suas anotações <span class="muted small">2</span></h2>
+    <a class="kn-hit" href="#/anotacao/1"><b class="ellipsis">Invalidar no checkout</b><span class="kn-passage">…o <mark>cache</mark> do preço precisa cair quando o produto muda, senão o comprador vê o valor antigo…</span></a>
+    <a class="kn-hit" href="#/anotacao/2"><b class="ellipsis">L1 e L2</b><span class="kn-passage">…L1 na memória do processo, L2 no Redis: o <mark>cache</mark> de perto evita a ida à rede…</span></a>
+  </section>
+  <section>
+    <p class="kn-advice">O objetivo pede <b>17%</b> em Engenharia, e você dedicou <b>0%</b>. É a área para a próxima sessão.</p>
+    <div class="kn-areas">
+      <div class="kn-area kn-area-head muted small"><span>Área</span><span><i class="kn-key is-you"></i> você <i class="kn-key is-goal"></i> objetivo</span><span class="kn-area-num">Seu tempo</span><span class="kn-area-goal">Objetivo</span><span></span></div>
+      <div class="kn-area"><span class="ellipsis">🏛 Arquitetura</span><span class="kn-bars"><span class="kn-bar is-you"><i style="width:65%"></i></span><span class="kn-bar is-goal"><i style="width:32%"></i></span></span><span class="kn-area-num">9 min · 65%</span><span class="kn-area-goal">32%</span><span class="kn-area-tag"></span></div>
+      <div class="kn-area is-behind"><span class="ellipsis">🛠 Engenharia</span><span class="kn-bars"><span class="kn-bar is-you"><i style="width:0%"></i></span><span class="kn-bar is-goal"><i style="width:17%"></i></span></span><span class="kn-area-num">0 min · 0%</span><span class="kn-area-goal">17%</span><span class="kn-area-tag">↑ estude mais</span></div>
+    </div>
+  </section>
+</div>
