@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Confere se uma tela (HTML/CSS/JS) segue a linguagem da Sinapse. Rode depois de escrever ou mudar a UI:
-//   node scripts/check-ui.mjs <arquivo> [outros arquivos…]
+// Confere se uma tela (HTML/CSS/JS/TS) segue a linguagem da Sinapse. Rode depois de escrever ou mudar a UI:
+//   node scripts/check-ui.ts <arquivo> [outros arquivos…]
 // ERRO (exit 1): variável CSS que não existe, <html> sem lang, <img> sem alt.
 // AVISO: classe que não existe no kit, cor fixa fora dos tokens, caixa-alta em texto corrido, fonte fixa, outline removido,
 //        !important, botão só com ícone sem rótulo acessível, mais de um .btn-primary na mesma área.
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const files = process.argv.slice(2);
 if (!files.length) {
-  console.error('Uso: node scripts/check-ui.mjs <arquivo> [...]');
+  console.error('Uso: node scripts/check-ui.ts <arquivo> [...]');
   process.exit(1);
 }
 
@@ -24,11 +24,11 @@ const EXTRA_CLASSES = new Set(['is-app', 'is-on', 'is-off', 'is-up', 'is-down', 
 
 let errors = 0;
 let warnings = 0;
-const report = (level, file, line, message) => {
+const report = (level: 'erro' | 'aviso', file: string, line: number, message: string): void => {
   console.log(`${level === 'erro' ? '✗' : '!'} ${file}:${line}  ${message}`);
   if (level === 'erro') errors++; else warnings++;
 };
-const lineOf = (text, index) => text.slice(0, index).split('\n').length;
+const lineOf = (text: string, index: number): number => text.slice(0, index).split('\n').length;
 
 for (const path of files) {
   const text = await readFile(path, 'utf8');
@@ -50,7 +50,7 @@ for (const path of files) {
 
   if (!isKit) {
     for (const { css, offset } of cssParts) {
-      const at = (i) => lineOf(text, offset + i);
+      const at = (i: number): number => lineOf(text, offset + i);
       // 2. cor fixa fora de :root/tokens (valores atribuídos a uma variável --x:… são permitidos)
       for (const m of css.matchAll(/([\w-]+)\s*:\s*([^;{}]*?(?:#[0-9a-fA-F]{3,8}\b|rgba?\()[^;{}]*)/g)) {
         if (m[1].startsWith('--')) continue;
@@ -75,7 +75,7 @@ for (const path of files) {
     }
   }
 
-  if (isHtml || /\.js$/.test(path)) {
+  if (isHtml || /\.[jt]sx?$/.test(path)) {
     // 7. classes desconhecidas (em class="…", tirando as interpolações ${…})
     for (const m of text.matchAll(/class="([^"]*)"/g)) {
       const value = m[1].replace(/\$\{[^}]*\}/g, ' ').replace(/\{\{[^}]*\}\}/g, ' ');
