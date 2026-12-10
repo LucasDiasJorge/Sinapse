@@ -15,10 +15,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -146,7 +165,7 @@ private fun TrailCard(goal: String, trail: TrailState, open: Boolean, onToggle: 
             SinapseProgress(trail.done.toFloat() / trail.total, Modifier.fillMaxWidth())
             trail.next?.let { next ->
                 Button(shape = ControlShape, onClick = { onOpen(next.id) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text("▶ ${next.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("▶ ${next.title}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             } ?: Text("✓ Trilha concluída", style = MaterialTheme.typography.bodyMedium, color = ink)
             TextButton(onClick = onToggle) { Text(if (open) "Esconder a trilha" else "Ver a trilha (${trail.total} aulas)") }
@@ -169,7 +188,7 @@ private fun TrailRow(position: Int, entry: TrailEntry, isNext: Boolean, onClick:
                 color = if (entry.state == "done") Sinapse.tokens.ok else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(28.dp),
             )
-            Text(entry.lesson.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            Text(entry.lesson.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                 color = if (entry.state == "done") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
             Text("${entry.lesson.minutes} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -230,8 +249,12 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         val saved = library.course[id]
         if (saved == null || saved.step != step || (step == steps.size - 1 && saved.done == 0L)) repository.lessonStep(id, step, steps.size)
     }
-    val strip = rememberLazyListState()
-    LaunchedEffect(step) { strip.animateScrollToItem(maxOf(0, step - 2)) }
+    // Cada passo começa do alto, e não de onde o anterior parou.
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
+    var showSteps by rememberSaveable { mutableStateOf(false) }
+    if (showSteps) StepsSheet(steps, step, onPick = { step = it; showSteps = false }, onDismiss = { showSteps = false })
+    val snackbar = remember { SnackbarHostState() }
     var confirmReset by remember { mutableStateOf(false) }
     if (confirmReset) {
         AlertDialog(
@@ -249,23 +272,14 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         )
     }
 
-    Screen(title = lesson.title, onBack = onBack, actions = { TextButton(onClick = { confirmReset = true }) { Text("↺ Recomeçar") } }) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
+        containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { LessonHeader(lesson, step, snackbar, onBack = onBack, onSteps = { showSteps = true }, onReset = { confirmReset = true }) },
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            // A faixa de passos, com a cor do capítulo: dá para ver a forma da aula e pular para qualquer passo.
-            LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(steps) { index, s ->
-                    val color = Color(CHAPTERS[s.str("chapter")]?.second ?: 0xFF8B8D98)
-                    Surface(
-                        onClick = { step = index },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (index == step) color.copy(alpha = 0.35f) else color.copy(alpha = 0.12f),
-                        modifier = if (index == step) Modifier.border(1.5.dp, color, RoundedCornerShape(8.dp)) else Modifier,
-                    ) {
-                        Text("${index + 1}. ${s.str("short")}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
-                    }
-                }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StepContent(lesson, step, onGoTo = { step = it })
                 if (step == steps.size - 1) {
                     val trail = library.lessons.filter { it.area == lesson.area }
@@ -273,15 +287,87 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
                     LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
-                        OutlinedButton(shape = ControlShape, onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        OutlinedButton(shape = ControlShape, onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}") }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { step-- }, enabled = step > 0) { Text("‹ Anterior") }
-                Text("${step + 1} / ${steps.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (step < steps.size - 1) Button(shape = ControlShape, onClick = { step++ }) { Text("Próximo ›") }
-                else Button(shape = ControlShape, onClick = onBack) { Text("Concluir") }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(shape = ControlShape, onClick = { step-- }, enabled = step > 0, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("‹ Anterior") }
+                val last = step == steps.size - 1
+                Button(shape = ControlShape, onClick = { if (last) onBack() else step++ }, modifier = Modifier.weight(1.5f).heightIn(min = 48.dp)) { Text(if (last) "Concluir" else "Próximo ›") }
+            }
+        }
+    }
+}
+
+private fun chapterOf(step: JsonObject): Pair<String, Color> =
+    CHAPTERS[step.str("chapter")]?.let { it.first to Color(it.second) } ?: ("Passo" to Color(0xFF8B8D98))
+
+/** O topo da aula: o título inteiro (quebra em quantas linhas precisar) e onde você está. */
+@Composable
+private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.padding(horizontal = 4.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
+            // 12 dp em cima e embaixo alinham a primeira linha com os botões de 48 dp.
+            Text(lesson.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 12.dp))
+            SyncButton(snackbar)
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Mais opções") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Recomeçar a aula") }, onClick = { menu = false; onReset() })
+                }
+            }
+        }
+        // O andamento: um traço por passo, na cor do capítulo. Tocar abre a lista de todos.
+        val (chapter, color) = chapterOf(lesson.steps[step])
+        Column(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Ver todos os passos", role = Role.Button, onClick = onSteps).padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                lesson.steps.forEachIndexed { index, s ->
+                    val done = index <= step
+                    Box(Modifier.weight(1f).height(5.dp).background(if (done) chapterOf(s).second else Sinapse.tokens.borderStrong, RoundedCornerShape(50)))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(color)
+                Text("$chapter · passo ${step + 1} de ${lesson.steps.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                Text("Todos os passos", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider(color = Sinapse.tokens.border)
+    }
+}
+
+/** Todos os passos, com o título inteiro; tocar pula para ele. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StepsSheet(steps: List<JsonObject>, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sinapse.tokens.bg) {
+        LazyColumn(state = rememberLazyListState(maxOf(0, current - 2)), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
+            itemsIndexed(steps) { index, s ->
+                val (chapter, color) = chapterOf(s)
+                Surface(
+                    onClick = { onPick(index) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (index == current) Sinapse.tokens.accentSoft else Color.Transparent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(28.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.str("title"), style = MaterialTheme.typography.bodyMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Dot(color)
+                                Text(chapter, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -290,9 +376,10 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
 @Composable
 private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
     val step = lesson.steps[index]
-    val (label, tone) = CHAPTERS[step.str("chapter")] ?: ("Passo" to 0xFF8B8D98)
-    Box(Modifier.background(Color(tone).copy(alpha = 0.18f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color(tone))
+    if (index == 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Tag("⏱ ${lesson.minutes} min")
+        if (lesson.level.isNotBlank()) Tag(lesson.level)
+        if (lesson.topic.isNotBlank()) Tag(lesson.topic)
     }
     Text(step.str("title"), style = MaterialTheme.typography.headlineSmall)
     // O diagrama animado do passo, como na versão de PC: os nós deslizam de um passo para o outro.
@@ -301,9 +388,18 @@ private fun StepContent(lesson: Lesson, index: Int, onGoTo: (Int) -> Unit) {
 
     if (index == 0 && lesson.goals.isNotEmpty()) {
         Section("Nesta aula") {
-            lesson.goals.forEach { goal ->
-                Surface(onClick = { onGoTo((goal.long("step").toInt()).coerceIn(0, lesson.steps.size - 1)) }, shape = RoundedCornerShape(10.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
-                    Text("→ ${goal.str("text")}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
+            Surface(shape = RoundedCornerShape(12.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    lesson.goals.forEachIndexed { at, goal ->
+                        if (at > 0) HorizontalDivider(color = Sinapse.tokens.border)
+                        Row(
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) { onGoTo((goal.long("step").toInt()).coerceIn(0, lesson.steps.size - 1)) }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(goal.str("text"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }

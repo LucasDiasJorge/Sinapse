@@ -77,6 +77,8 @@ data class AnsweredQuestion(
     val right: Boolean,
     val at: Long,
     val fromDesktop: Boolean,
+    /** A nota (1 a 3) que você deu à pergunta; 0: sem nota. */
+    val rating: Int = 0,
 )
 
 data class TrailEntry(val lesson: Lesson, val state: String)
@@ -177,7 +179,7 @@ object Daily {
     /** O histórico, da resposta mais recente para a mais antiga, com as do PC. */
     fun history(library: Library): List<AnsweredQuestion> {
         val attempts = library.plan.answers?.objects("history").orEmpty().map {
-            AnsweredQuestion(it.str("key"), it.str("lessonTitle"), it.str("q"), it.str("chosen"), it.str("correct"), it.bool("right"), it.long("at"), fromDesktop = false)
+            AnsweredQuestion(it.str("key"), it.str("lessonTitle"), it.str("q"), it.str("chosen"), it.str("correct"), it.bool("right"), it.long("at"), fromDesktop = false, rating = rating(library, it.str("key")))
         }
         val recorded = attempts.mapTo(HashSet()) { it.key }
         // Sem o registro de cada tentativa, resta a última de cada pergunta.
@@ -185,10 +187,20 @@ object Daily {
             val entry = value as? JsonObject ?: return@mapNotNull null
             if (!desktop && key in recorded) return@mapNotNull null
             val question = question(library, key)
-            AnsweredQuestion(key, question?.lessonTitle.orEmpty(), question?.q ?: "Pergunta que saiu das aulas", "", question?.let { it.options.getOrNull(it.answer) }.orEmpty(), entry.bool("lastRight"), entry.long("last"), desktop)
+            AnsweredQuestion(key, question?.lessonTitle.orEmpty(), question?.q ?: "Pergunta que saiu das aulas", "", question?.let { it.options.getOrNull(it.answer) }.orEmpty(), entry.bool("lastRight"), entry.long("last"), desktop, rating(library, key))
         }
         return (attempts + totals(library.plan.answers, false) + totals(library.plan.desktopAnswers, true)).sortedByDescending { it.at }
     }
+
+    /** A nota da pergunta: 1 (menos assim), 2 (tanto faz) ou 3 (mais assim). O PC usa as notas para escolher e criar as próximas. */
+    fun rate(file: JsonObject?, key: String, value: Int, now: Long = System.currentTimeMillis()): JsonObject {
+        val current = file ?: JsonObject(emptyMap())
+        val entry = JsonObject(mapOf("value" to json(value.coerceIn(1, 3)), "at" to json(now)))
+        return current.with("updatedAt" to json(now), "ratings" to (current.obj("ratings") ?: JsonObject(emptyMap())).with(key to entry))
+    }
+
+    /** 0: ainda sem nota. */
+    fun rating(library: Library, key: String): Int = library.plan.answers?.obj("ratings")?.obj(key)?.long("value")?.toInt() ?: 0
 
     const val MAX_HISTORY = 300
 
@@ -221,7 +233,7 @@ object Daily {
                 "lastRight" to json(right),
             ),
         )
-        return JsonObject(mapOf("updatedAt" to json(now), "answers" to answers.with(key to next)))
+        return (file ?: JsonObject(emptyMap())).with("updatedAt" to json(now), "answers" to answers.with(key to next))
     }
 }
 

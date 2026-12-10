@@ -158,7 +158,7 @@ object Notifier {
         val right = choice == question.answer
         val correct = question.options.getOrNull(question.answer).orEmpty()
         val title = if (right) "✓ Isso!" else "✗ A certa é a ${LETTERS[question.answer]}"
-        val body = if (right) question.why else "${LETTERS[question.answer]}) $correct\n\n${question.why}"
+        val body = (if (right) question.why else "${LETTERS[question.answer]}) $correct\n\n${question.why}") + "\n\nQuer mais perguntas assim?"
         val id = idOf(question)
         post(
             context,
@@ -170,8 +170,16 @@ object Notifier {
                 .setSubText(question.lessonTitle)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(openQuestion(context, question, choice))
-                // Longe dos códigos das perguntas (idOf), que também abrem a MainActivity.
-                .addAction(0, "📚 Abrir a aula", openLesson(context, question.lessonId, 100_000 + id))
+                // O Android mostra no máximo três botões: a aula fica na tela da pergunta, que abre com um toque.
+                .apply {
+                    listOf("1 Menos", "2 Tanto faz", "3 Mais").forEachIndexed { i, label ->
+                        val intent = Intent(context, QuizReceiver::class.java)
+                            .putExtra(QuizReceiver.EXTRA_KEY, question.key)
+                            .putExtra(QuizReceiver.EXTRA_RATING, i + 1)
+                        // 0 a 2 são os botões A, B e C da mesma pergunta.
+                        addAction(0, label, PendingIntent.getBroadcast(context, id * 10 + 5 + i, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                    }
+                }
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setAutoCancel(true)
@@ -187,13 +195,19 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** O botão A, B ou C de uma pergunta: grava a resposta e mostra a correção. */
+/** Os botões da notificação: A, B e C gravam a resposta e mostram a correção; 1, 2 e 3 dão a nota e a fecham. */
 class QuizReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
         val choice = intent.getIntExtra(EXTRA_CHOICE, -1)
+        val rating = intent.getIntExtra(EXTRA_RATING, 0)
         val repository = context.repository
         val question = Daily.question(repository.library.value, key) ?: return
+        if (rating > 0) {
+            repository.rateQuestion(question, rating)
+            Notifier.dismiss(context, question)
+            return
+        }
         repository.answerQuestion(question, choice)
         Notifier.showAnswer(context, question, choice)
     }
@@ -201,5 +215,6 @@ class QuizReceiver : BroadcastReceiver() {
     companion object {
         const val EXTRA_KEY = "key"
         const val EXTRA_CHOICE = "choice"
+        const val EXTRA_RATING = "rating"
     }
 }

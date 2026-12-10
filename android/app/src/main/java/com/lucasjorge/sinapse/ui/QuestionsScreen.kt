@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -32,6 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,11 +109,32 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
             if (answered) {
                 val next = remember(library, key) { Daily.nextQuestion(library, key) }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RatingRow(Daily.rating(library, key), onRate = { repository.rateQuestion(question, it) })
                     if (next != null) Button(shape = ControlShape, onClick = { onNext(next.key) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Próxima pergunta") }
                     OutlinedButton(shape = ControlShape, onClick = { onLesson(question.lessonId) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text("📚 ${question.lessonTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("📚 ${question.lessonTitle}")
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A nota da pergunta, de 1 a 3: diz ao PC de que tipo criar as próximas. */
+@Composable
+private fun RatingRow(rating: Int, onRate: (Int) -> Unit) {
+    val t = Sinapse.tokens
+    Text("Quer mais perguntas assim?", style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("1 · Menos", "2 · Tanto faz", "3 · Mais").forEachIndexed { index, label ->
+            val selected = rating == index + 1
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) t.accentSoft else glassFill(),
+                border = if (selected) BorderStroke(1.5.dp, t.accent) else glassBorder(),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).selectable(selected, role = Role.RadioButton, onClick = { onRate(index + 1) }),
+            ) {
+                Text(if (selected) "✓ $label" else label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 13.dp))
             }
         }
     }
@@ -238,7 +264,7 @@ private fun HistoryRow(entry: AnsweredQuestion, onClick: () -> Unit) {
                 if (entry.chosen.isNotEmpty()) Text("Você: ${plain(entry.chosen)}", style = MaterialTheme.typography.bodySmall, color = if (entry.right) Sinapse.tokens.ok else Sinapse.tokens.danger)
                 if (!entry.right && entry.correct.isNotEmpty()) Text("Certa: ${plain(entry.correct)}", style = MaterialTheme.typography.bodySmall, color = Sinapse.tokens.ok)
                 Text(
-                    listOf(formatDateTime(entry.at), entry.lessonTitle, if (entry.fromDesktop) "no computador" else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                    listOf(formatDateTime(entry.at), entry.lessonTitle, if (entry.rating > 0) "nota ${entry.rating}" else "", if (entry.fromDesktop) "no computador" else "").filter { it.isNotEmpty() }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
