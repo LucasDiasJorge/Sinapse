@@ -90,6 +90,40 @@ export function reconcile(incoming, incomingGraves, local, localGraves) {
   };
 }
 
+/** Os arquivos dos estudos, projetos e anotações que a base daqui conhece, vivos ou excluídos. */
+export function knownFiles({ items = [], projects = [], notes = [] }, tombstones = emptyTombstones()) {
+  const known = new Set([META_FILE]);
+  for (const [kind, list] of Object.entries({ items, projects, notes })) {
+    for (const id of [...list.map((entry) => entry.id), ...Object.keys(tombstones[kind] ?? {})]) known.add(`${DIRS[kind]}/${fileNameOf(id)}.json`);
+  }
+  return known;
+}
+
+/** O arquivo do estudo a que um texto capturado pertence; para os outros arquivos, o próprio caminho. */
+const ownerOf = (path) => (path.startsWith(`${DIRS.contents}/`) ? path.replace(DIRS.contents, DIRS.items) : path);
+
+/**
+ * Os arquivos da pasta a ler: os que mudaram desde a última sincronização e os que a base daqui não conhece, como um
+ * ilegível (que pode ter sido consertado aqui ou lá) ou um estudo que se perdeu na base. O texto de um estudo só entra
+ * junto com o estudo: se só o texto mudou, o arquivo do estudo é lido também.
+ * library: Map caminho → hash; hashes: { caminho: hash } da última sincronização.
+ */
+export function filesToRead(library, hashes, known) {
+  const wanted = new Set([...library].filter(([path, hash]) => hashes[path] !== hash || !known.has(ownerOf(path))).map(([path]) => path));
+  for (const path of [...wanted]) if (library.has(ownerOf(path))) wanted.add(ownerOf(path));
+  return wanted;
+}
+
+/**
+ * Os arquivos da pasta a apagar. Excluir um estudo, projeto ou anotação deixa uma lápide no lugar, então só sai texto
+ * capturado: o de um estudo excluído, o que foi tirado aqui (sent: o que já saiu daqui) ou todos, se eles não são
+ * versionados. O que a base não reconhece fica: pode ser um arquivo ilegível, de outra versão ou de outra máquina.
+ */
+export function filesToRemove(paths, files, { tombstones = emptyTombstones(), sent = {}, includeTexts = true } = {}) {
+  const gone = new Set(Object.keys(tombstones.items ?? {}).map(contentFile));
+  return paths.filter((path) => path.startsWith(`${DIRS.contents}/`) && !(path in files) && (!includeTexts || (ownerOf(path) in files && (gone.has(path) || path in sent))));
+}
+
 /** Caminho do arquivo de um item da biblioteca, e do texto capturado dele. */
 export const itemFile = (id) => `${DIRS.items}/${fileNameOf(id)}.json`;
 export const contentFile = (id) => `${DIRS.contents}/${fileNameOf(id)}.json`;
