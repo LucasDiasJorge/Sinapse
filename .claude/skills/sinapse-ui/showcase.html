@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- GERADO por scripts/build-showcase.mjs — não edite à mão; mexa em components/*.html e rode o script. -->
+<!-- GERADO por scripts/build-showcase.ts — não edite à mão; mexa em components/*.html e rode o script. -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -29,7 +29,7 @@
         <div class="segmented" id="sc-font" role="group" aria-label="Fonte" style="width:520px"><button type="button" data-v="opendyslexic">OpenDyslexic</button><button type="button" data-v="atkinson">Atkinson</button><button type="button" data-v="lexend">Lexend</button><button type="button" data-v="literata">Literata</button><button type="button" data-v="system">Sistema</button></div>
         <label class="row small">Destaque <input id="sc-accent" type="color" value="#0078d4" /></label>
         <label class="check" style="margin:0"><input id="sc-mica" type="checkbox" /> Fundo translúcido</label>
-        <nav class="pills" aria-label="Componentes"><a class="pill" href="#01-page-head">page head</a><a class="pill" href="#02-buttons-chips">buttons chips</a><a class="pill" href="#03-forms">forms</a><a class="pill" href="#04-panel-kpi-charts">panel kpi charts</a><a class="pill" href="#05-cards-lists-empty">cards lists empty</a><a class="pill" href="#06-toolbar-filters-tabs">toolbar filters tabs</a><a class="pill" href="#07-overlays-menus">overlays menus</a><a class="pill" href="#08-table">table</a><a class="pill" href="#09-course">course</a></nav>
+        <nav class="pills" aria-label="Componentes"><a class="pill" href="#01-page-head">page head</a><a class="pill" href="#02-buttons-chips">buttons chips</a><a class="pill" href="#03-forms">forms</a><a class="pill" href="#04-panel-kpi-charts">panel kpi charts</a><a class="pill" href="#05-cards-lists-empty">cards lists empty</a><a class="pill" href="#06-toolbar-filters-tabs">toolbar filters tabs</a><a class="pill" href="#07-overlays-menus">overlays menus</a><a class="pill" href="#08-table">table</a><a class="pill" href="#09-course">course</a><a class="pill" href="#10-suggestion-trail">suggestion trail</a><a class="pill" href="#11-ask-compare">ask compare</a></nav>
       </div>
       
     <section class="sc" id="01-page-head">
@@ -440,15 +440,14 @@ Laranja, não vermelho: queda de ritmo é aviso, não erro.
       <header class="sc-head"><h2>Cartões, linhas e estado vazio</h2><code class="faint small">components/05-cards-lists-empty.html</code></header>
       <pre class="sc-notes">Regras:
 • Grade de cartões: .cards (colunas de 290 px+, 14 px de espaço). O cartão inteiro é navegável pelo título (a.card-title);
-as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse OU focar por teclado (e sempre visíveis em toque).
-• Ordem dentro do cartão: mídia → chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
+as ações (.card-actions) flutuam no canto de baixo e só aparecem ao passar o mouse OU focar por teclado (e sempre em toque).
+• Sem miniatura: a faixa à esquerda tem a cor da área (--cat no .card). Ordem: chips/selos → título (máx. 2 linhas) → meta (12 px, apagada) → progresso → ações.
 • Para listas densas use .mini (linha compacta com ícone do tipo) ou .st-row (linha de leitura). Alterne grade/lista com .cards-list.
-• Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": miniatura dessaturada. "Descartado": 60% de opacidade.
+• Estado selecionado: .is-selected (borda de destaque + anel). Estado "estudado": o selo verde. "Descartado": 60% de opacidade.
 • Estado VAZIO: ícone grande (40 px), título curto, UMA frase de explicação e a ação que resolve. Nunca só "Nenhum resultado".</pre>
       <div class="sc-demo"><div class="stack" style="gap:24px">
   <div class="cards">
-    <article class="card">
-      <a class="card-media" href="#/estudo/1" tabindex="-1"><span class="card-thumb">📄</span></a>
+    <article class="card" style="--cat:#bf5af2">
       <div class="card-body">
         <div class="card-top"><span class="chip chip-cat" style="--cat:#bf5af2">🏛 Arquitetura</span><span class="badge badge-doing">◐ Estudando</span></div>
         <a class="card-title" href="#/estudo/1"><span class="star">★</span> Designing Data-Intensive Applications</a>
@@ -463,8 +462,7 @@ as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse 
       </div>
     </article>
 
-    <article class="card is-selected is-done">
-      <a class="card-media" href="#/estudo/2" tabindex="-1"><span class="card-thumb">🎥</span></a>
+    <article class="card is-selected is-done" style="--cat:#30d158">
       <div class="card-body">
         <div class="card-top"><span class="chip chip-cat" style="--cat:#30d158">🧪 Testes</span><span class="badge badge-done">✓ Estudado</span></div>
         <a class="card-title" href="#/estudo/2">TDD na prática: teste e design no mundo real</a>
@@ -509,8 +507,7 @@ as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse 
 </div></div>
       <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:24px"&gt;
   &lt;div class="cards"&gt;
-    &lt;article class="card"&gt;
-      &lt;a class="card-media" href="#/estudo/1" tabindex="-1"&gt;&lt;span class="card-thumb"&gt;📄&lt;/span&gt;&lt;/a&gt;
+    &lt;article class="card" style="--cat:#bf5af2"&gt;
       &lt;div class="card-body"&gt;
         &lt;div class="card-top"&gt;&lt;span class="chip chip-cat" style="--cat:#bf5af2"&gt;🏛 Arquitetura&lt;/span&gt;&lt;span class="badge badge-doing"&gt;◐ Estudando&lt;/span&gt;&lt;/div&gt;
         &lt;a class="card-title" href="#/estudo/1"&gt;&lt;span class="star"&gt;★&lt;/span&gt; Designing Data-Intensive Applications&lt;/a&gt;
@@ -525,8 +522,7 @@ as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse 
       &lt;/div&gt;
     &lt;/article&gt;
 
-    &lt;article class="card is-selected is-done"&gt;
-      &lt;a class="card-media" href="#/estudo/2" tabindex="-1"&gt;&lt;span class="card-thumb"&gt;🎥&lt;/span&gt;&lt;/a&gt;
+    &lt;article class="card is-selected is-done" style="--cat:#30d158"&gt;
       &lt;div class="card-body"&gt;
         &lt;div class="card-top"&gt;&lt;span class="chip chip-cat" style="--cat:#30d158"&gt;🧪 Testes&lt;/span&gt;&lt;span class="badge badge-done"&gt;✓ Estudado&lt;/span&gt;&lt;/div&gt;
         &lt;a class="card-title" href="#/estudo/2"&gt;TDD na prática: teste e design no mundo real&lt;/a&gt;
@@ -579,7 +575,8 @@ as ações (.card-actions) ficam a 45% de opacidade e acendem ao passar o mouse 
 Quando há filtro, ofereça "Limpar filtros".
 • Filtros avançados ficam num painel recolhível (.filters-panel), aberto/fechado como a pessoa deixou na sessão.
 • Selecionou itens? A barra de lote (.bulk-bar) aparece ACIMA da lista com a contagem e as ações em massa; "Cancelar" limpa a seleção.
-• Abas de uma seção (.st-tabs): trilho de pílulas, a atual em relevo. É navegação entre telas irmãs (links), não filtro.</pre>
+• Abas de uma seção (.st-tabs): trilho de pílulas, a atual em relevo. É navegação entre telas irmãs (links), não filtro.
+• Conteúdos irmãos na MESMA tela (dentro de uma caixa): .p-tabs com &lt;button role="tab"&gt;, e a contagem no &lt;em&gt;.</pre>
       <div class="sc-demo"><div class="stack" style="gap:20px">
   <div class="st-tabs-row">
     <nav class="st-tabs" aria-label="Seções de Estudar">
@@ -589,6 +586,14 @@ Quando há filtro, ofereça "Limpar filtros".
     </nav>
     <input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" />
   </div>
+
+  <section class="p-box">
+    <div class="p-tabs" role="tablist" aria-label="Análise do projeto">
+      <button class="p-tab is-on" type="button" role="tab" aria-selected="true">Código <em>8</em></button>
+      <button class="p-tab" type="button" role="tab" aria-selected="false">Para estudar <em>3</em></button>
+    </div>
+    <div class="p-pane" role="tabpanel"><p class="muted" style="margin:0">O conteúdo da aba escolhida.</p></div>
+  </section>
 
   <div class="toolbar" style="position:static">
     <div class="toolbar-row">
@@ -635,6 +640,14 @@ Quando há filtro, ofereça "Limpar filtros".
     &lt;/nav&gt;
     &lt;input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" /&gt;
   &lt;/div&gt;
+
+  &lt;section class="p-box"&gt;
+    &lt;div class="p-tabs" role="tablist" aria-label="Análise do projeto"&gt;
+      &lt;button class="p-tab is-on" type="button" role="tab" aria-selected="true"&gt;Código &lt;em&gt;8&lt;/em&gt;&lt;/button&gt;
+      &lt;button class="p-tab" type="button" role="tab" aria-selected="false"&gt;Para estudar &lt;em&gt;3&lt;/em&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="p-pane" role="tabpanel"&gt;&lt;p class="muted" style="margin:0"&gt;O conteúdo da aba escolhida.&lt;/p&gt;&lt;/div&gt;
+  &lt;/section&gt;
 
   &lt;div class="toolbar" style="position:static"&gt;
     &lt;div class="toolbar-row"&gt;
@@ -935,9 +948,142 @@ A TELA DA AULA (texto + diagrama animado) é montada por assets/lesson.js → mo
   &lt;div class="cs-jobs" style="margin-top:20px"&gt;&lt;div class="cs-job"&gt;&lt;span class="cs-spinner" aria-hidden="true"&gt;&lt;/span&gt;&lt;b&gt;Event sourcing&lt;/b&gt;&lt;span class="muted"&gt;lendo o material…&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
 &lt;/div&gt;</code></pre></details>
     </section>
+
+    <section class="sc" id="10-suggestion-trail">
+      <header class="sc-head"><h2>Uma sugestão, a trilha e os números do topo</h2><code class="faint small">components/10-suggestion-trail.html</code></header>
+      <pre class="sc-notes">Regras:
+• Quem está cansado não quer escolher: UMA sugestão em destaque (.tired-hero), com a ação principal e "outra".
+• O resto vem em linhas todas iguais (.tired-row): ícone, título, uma linha apagada e o tempo à direita. Sem cartões.
+• Trilha (.cs-goal): o próximo passo à vista, a lista inteira dentro de &lt;details&gt;. Concluída = ✓ verde; a próxima = ➜ e fundo.
+• Números do topo (.p-stats): no máximo 4, só contagem. Se o número sobe e desce, é KPI (.wk-kpi, exemplo 04).</pre>
+      <div class="sc-demo"><div class="stack" style="gap:24px">
+  <div class="p-stats">
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">🚀</span><span><b>6</b><small>projetos ativos</small></span></div>
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">✅</span><span><b>14</b><small>tarefas abertas</small></span></div>
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">📚</span><span><b>3</b><small>temas para estudar</small></span></div>
+  </div>
+
+  <section class="cs-goal" aria-label="Trilha do objetivo">
+    <div class="cs-goal-text">
+      <span class="tired-eyebrow">🎯 Trilha do objetivo · 3 de 95</span>
+      <h2 class="cs-goal-title">Testes: mudar o código sem medo</h2>
+      <span class="small muted">Engenharia · 11 min</span>
+      <div class="progress"><span style="width:3%"></span></div>
+    </div>
+    <a class="btn btn-primary" href="#/aula/testes">Continuar</a>
+    <details class="cs-goal-list">
+      <summary>Ver a trilha inteira</summary>
+      <ol>
+        <li class="is-done"><span class="cs-goal-mark" aria-hidden="true">✓</span><a href="#/aula/cache">Cache: a resposta que já estava pronta</a><span class="small faint">feita</span></li>
+        <li class="is-next"><span class="cs-goal-mark" aria-hidden="true">➜</span><a href="#/aula/testes">Testes: mudar o código sem medo</a><span class="small faint">11 min</span></li>
+        <li><span class="cs-goal-mark" aria-hidden="true">○</span><a href="#/aula/playwright">Playwright: testes que não quebram à toa</a><span class="small faint">9 min</span></li>
+      </ol>
+    </details>
+  </section>
+
+  <div class="tired">
+    <section class="tired-hero">
+      <span class="tired-hero-icon" aria-hidden="true">📖</span>
+      <div class="tired-hero-text">
+        <div class="tired-eyebrow">Que tal esta, de 5 minutos?</div>
+        <h2 class="tired-hero-title">Idempotência em uma página</h2>
+        <p class="small muted">Um artigo curto, que você já começou.</p>
+      </div>
+      <div class="tired-hero-actions"><button class="btn btn-primary" type="button">Ler agora</button><button class="btn btn-ghost" type="button">Outra</button></div>
+    </section>
+    <div class="tired-list">
+      <button class="tired-row" type="button"><span class="tired-row-icon" aria-hidden="true">🎥</span><span class="tired-row-text"><span>Kafka em 10 minutos</span><span class="tired-row-sub">Vídeo · Arquitetura</span></span><span class="tired-row-min">10 min</span></button>
+      <button class="tired-row is-seen" type="button"><span class="tired-row-icon" aria-hidden="true">📄</span><span class="tired-row-text"><span>O que é um índice</span><span class="tired-row-sub">Artigo · visto hoje</span></span><span class="tired-row-min">6 min</span></button>
+    </div>
+  </div>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:24px"&gt;
+  &lt;div class="p-stats"&gt;
+    &lt;div class="p-stat"&gt;&lt;span class="p-stat-icon" aria-hidden="true"&gt;🚀&lt;/span&gt;&lt;span&gt;&lt;b&gt;6&lt;/b&gt;&lt;small&gt;projetos ativos&lt;/small&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;div class="p-stat"&gt;&lt;span class="p-stat-icon" aria-hidden="true"&gt;✅&lt;/span&gt;&lt;span&gt;&lt;b&gt;14&lt;/b&gt;&lt;small&gt;tarefas abertas&lt;/small&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;div class="p-stat"&gt;&lt;span class="p-stat-icon" aria-hidden="true"&gt;📚&lt;/span&gt;&lt;span&gt;&lt;b&gt;3&lt;/b&gt;&lt;small&gt;temas para estudar&lt;/small&gt;&lt;/span&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;section class="cs-goal" aria-label="Trilha do objetivo"&gt;
+    &lt;div class="cs-goal-text"&gt;
+      &lt;span class="tired-eyebrow"&gt;🎯 Trilha do objetivo · 3 de 95&lt;/span&gt;
+      &lt;h2 class="cs-goal-title"&gt;Testes: mudar o código sem medo&lt;/h2&gt;
+      &lt;span class="small muted"&gt;Engenharia · 11 min&lt;/span&gt;
+      &lt;div class="progress"&gt;&lt;span style="width:3%"&gt;&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;a class="btn btn-primary" href="#/aula/testes"&gt;Continuar&lt;/a&gt;
+    &lt;details class="cs-goal-list"&gt;
+      &lt;summary&gt;Ver a trilha inteira&lt;/summary&gt;
+      &lt;ol&gt;
+        &lt;li class="is-done"&gt;&lt;span class="cs-goal-mark" aria-hidden="true"&gt;✓&lt;/span&gt;&lt;a href="#/aula/cache"&gt;Cache: a resposta que já estava pronta&lt;/a&gt;&lt;span class="small faint"&gt;feita&lt;/span&gt;&lt;/li&gt;
+        &lt;li class="is-next"&gt;&lt;span class="cs-goal-mark" aria-hidden="true"&gt;➜&lt;/span&gt;&lt;a href="#/aula/testes"&gt;Testes: mudar o código sem medo&lt;/a&gt;&lt;span class="small faint"&gt;11 min&lt;/span&gt;&lt;/li&gt;
+        &lt;li&gt;&lt;span class="cs-goal-mark" aria-hidden="true"&gt;○&lt;/span&gt;&lt;a href="#/aula/playwright"&gt;Playwright: testes que não quebram à toa&lt;/a&gt;&lt;span class="small faint"&gt;9 min&lt;/span&gt;&lt;/li&gt;
+      &lt;/ol&gt;
+    &lt;/details&gt;
+  &lt;/section&gt;
+
+  &lt;div class="tired"&gt;
+    &lt;section class="tired-hero"&gt;
+      &lt;span class="tired-hero-icon" aria-hidden="true"&gt;📖&lt;/span&gt;
+      &lt;div class="tired-hero-text"&gt;
+        &lt;div class="tired-eyebrow"&gt;Que tal esta, de 5 minutos?&lt;/div&gt;
+        &lt;h2 class="tired-hero-title"&gt;Idempotência em uma página&lt;/h2&gt;
+        &lt;p class="small muted"&gt;Um artigo curto, que você já começou.&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div class="tired-hero-actions"&gt;&lt;button class="btn btn-primary" type="button"&gt;Ler agora&lt;/button&gt;&lt;button class="btn btn-ghost" type="button"&gt;Outra&lt;/button&gt;&lt;/div&gt;
+    &lt;/section&gt;
+    &lt;div class="tired-list"&gt;
+      &lt;button class="tired-row" type="button"&gt;&lt;span class="tired-row-icon" aria-hidden="true"&gt;🎥&lt;/span&gt;&lt;span class="tired-row-text"&gt;&lt;span&gt;Kafka em 10 minutos&lt;/span&gt;&lt;span class="tired-row-sub"&gt;Vídeo · Arquitetura&lt;/span&gt;&lt;/span&gt;&lt;span class="tired-row-min"&gt;10 min&lt;/span&gt;&lt;/button&gt;
+      &lt;button class="tired-row is-seen" type="button"&gt;&lt;span class="tired-row-icon" aria-hidden="true"&gt;📄&lt;/span&gt;&lt;span class="tired-row-text"&gt;&lt;span&gt;O que é um índice&lt;/span&gt;&lt;span class="tired-row-sub"&gt;Artigo · visto hoje&lt;/span&gt;&lt;/span&gt;&lt;span class="tired-row-min"&gt;6 min&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
+
+    <section class="sc" id="11-ask-compare">
+      <header class="sc-head"><h2>Perguntar aos dados e comparar com a meta</h2><code class="faint small">components/11-ask-compare.html</code></header>
+      <pre class="sc-notes">Regras:
+• A pergunta é um campo só, grande (.kn-ask); a resposta são trechos da própria pessoa, agrupados por origem (.kn-group),
+do que ela escreveu ao que só salvou. O termo achado vem em &lt;mark&gt;. Cada resultado (.kn-hit) é um link inteiro.
+• Escape o trecho ANTES de pôr o &lt;mark&gt; (é o único HTML que entra nele).
+• Comparação (.kn-area): duas barras por linha, "você" na cor de destaque e "meta" em cinza, sempre com o número escrito ao lado.
+Quem ficou para trás ganha .is-behind e um rótulo; a conclusão vem em UMA frase (.kn-advice), antes das barras.</pre>
+      <div class="sc-demo"><div class="stack" style="gap:20px">
+  <form class="kn-ask"><input type="search" value="cache" placeholder="O que eu sei sobre… (ex.: cache, idempotência)" aria-label="O que eu sei sobre" /></form>
+  <section class="kn-group">
+    <h2 class="kn-group-title">🗒 Suas anotações <span class="muted small">2</span></h2>
+    <a class="kn-hit" href="#/anotacao/1"><b class="ellipsis">Invalidar no checkout</b><span class="kn-passage">…o <mark>cache</mark> do preço precisa cair quando o produto muda, senão o comprador vê o valor antigo…</span></a>
+    <a class="kn-hit" href="#/anotacao/2"><b class="ellipsis">L1 e L2</b><span class="kn-passage">…L1 na memória do processo, L2 no Redis: o <mark>cache</mark> de perto evita a ida à rede…</span></a>
+  </section>
+  <section>
+    <p class="kn-advice">O objetivo pede <b>17%</b> em Engenharia, e você dedicou <b>0%</b>. É a área para a próxima sessão.</p>
+    <div class="kn-areas">
+      <div class="kn-area kn-area-head muted small"><span>Área</span><span><i class="kn-key is-you"></i> você <i class="kn-key is-goal"></i> objetivo</span><span class="kn-area-num">Seu tempo</span><span class="kn-area-goal">Objetivo</span><span></span></div>
+      <div class="kn-area"><span class="ellipsis">🏛 Arquitetura</span><span class="kn-bars"><span class="kn-bar is-you"><i style="width:65%"></i></span><span class="kn-bar is-goal"><i style="width:32%"></i></span></span><span class="kn-area-num">9 min · 65%</span><span class="kn-area-goal">32%</span><span class="kn-area-tag"></span></div>
+      <div class="kn-area is-behind"><span class="ellipsis">🛠 Engenharia</span><span class="kn-bars"><span class="kn-bar is-you"><i style="width:0%"></i></span><span class="kn-bar is-goal"><i style="width:17%"></i></span></span><span class="kn-area-num">0 min · 0%</span><span class="kn-area-goal">17%</span><span class="kn-area-tag">↑ estude mais</span></div>
+    </div>
+  </section>
+</div></div>
+      <details class="sc-code"><summary class="btn btn-sm">Ver o código</summary><pre><code>&lt;div class="stack" style="gap:20px"&gt;
+  &lt;form class="kn-ask"&gt;&lt;input type="search" value="cache" placeholder="O que eu sei sobre… (ex.: cache, idempotência)" aria-label="O que eu sei sobre" /&gt;&lt;/form&gt;
+  &lt;section class="kn-group"&gt;
+    &lt;h2 class="kn-group-title"&gt;🗒 Suas anotações &lt;span class="muted small"&gt;2&lt;/span&gt;&lt;/h2&gt;
+    &lt;a class="kn-hit" href="#/anotacao/1"&gt;&lt;b class="ellipsis"&gt;Invalidar no checkout&lt;/b&gt;&lt;span class="kn-passage"&gt;…o &lt;mark&gt;cache&lt;/mark&gt; do preço precisa cair quando o produto muda, senão o comprador vê o valor antigo…&lt;/span&gt;&lt;/a&gt;
+    &lt;a class="kn-hit" href="#/anotacao/2"&gt;&lt;b class="ellipsis"&gt;L1 e L2&lt;/b&gt;&lt;span class="kn-passage"&gt;…L1 na memória do processo, L2 no Redis: o &lt;mark&gt;cache&lt;/mark&gt; de perto evita a ida à rede…&lt;/span&gt;&lt;/a&gt;
+  &lt;/section&gt;
+  &lt;section&gt;
+    &lt;p class="kn-advice"&gt;O objetivo pede &lt;b&gt;17%&lt;/b&gt; em Engenharia, e você dedicou &lt;b&gt;0%&lt;/b&gt;. É a área para a próxima sessão.&lt;/p&gt;
+    &lt;div class="kn-areas"&gt;
+      &lt;div class="kn-area kn-area-head muted small"&gt;&lt;span&gt;Área&lt;/span&gt;&lt;span&gt;&lt;i class="kn-key is-you"&gt;&lt;/i&gt; você &lt;i class="kn-key is-goal"&gt;&lt;/i&gt; objetivo&lt;/span&gt;&lt;span class="kn-area-num"&gt;Seu tempo&lt;/span&gt;&lt;span class="kn-area-goal"&gt;Objetivo&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;
+      &lt;div class="kn-area"&gt;&lt;span class="ellipsis"&gt;🏛 Arquitetura&lt;/span&gt;&lt;span class="kn-bars"&gt;&lt;span class="kn-bar is-you"&gt;&lt;i style="width:65%"&gt;&lt;/i&gt;&lt;/span&gt;&lt;span class="kn-bar is-goal"&gt;&lt;i style="width:32%"&gt;&lt;/i&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="kn-area-num"&gt;9 min · 65%&lt;/span&gt;&lt;span class="kn-area-goal"&gt;32%&lt;/span&gt;&lt;span class="kn-area-tag"&gt;&lt;/span&gt;&lt;/div&gt;
+      &lt;div class="kn-area is-behind"&gt;&lt;span class="ellipsis"&gt;🛠 Engenharia&lt;/span&gt;&lt;span class="kn-bars"&gt;&lt;span class="kn-bar is-you"&gt;&lt;i style="width:0%"&gt;&lt;/i&gt;&lt;/span&gt;&lt;span class="kn-bar is-goal"&gt;&lt;i style="width:17%"&gt;&lt;/i&gt;&lt;/span&gt;&lt;/span&gt;&lt;span class="kn-area-num"&gt;0 min · 0%&lt;/span&gt;&lt;span class="kn-area-goal"&gt;17%&lt;/span&gt;&lt;span class="kn-area-tag"&gt;↑ estude mais&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+&lt;/div&gt;</code></pre></details>
+    </section>
       <section class="sc" id="cena">
         <header class="sc-head"><h2>Cena animada (diagrama das aulas)</h2><code class="faint small">assets/sinapse.js → createScene</code></header>
-        <pre class="sc-notes">Nós deslizam entre os passos, pontinhos andam pelas ligações. A aula completa (texto + diagrama + testes) é montada por assets/lesson.js.</pre>
+        <pre class="sc-notes">Nós deslizam entre os passos, pontinhos andam pelas ligações; células, linha do tempo e gráfico mostram ordem, tempo e número. A aula completa (texto + diagrama + testes) é montada por assets/lesson.js.</pre>
         <div class="sc-demo cs-lesson" style="min-height:0;height:auto;padding:0">
           <div class="cs-stage"><div class="cs-svg-host" id="demo-scene" style="min-height:0;flex:none;aspect-ratio:900/420;max-width:900px"></div>
             <div class="row"><button class="btn btn-sm" id="scene-prev" type="button">← Anterior</button><button class="btn btn-sm btn-primary" id="scene-next" type="button">Próximo →</button><span class="small muted" id="scene-label"></span></div></div>
@@ -977,6 +1123,9 @@ A TELA DA AULA (texto + diagrama animado) é montada por assets/lesson.js → mo
       const steps = [
         { label: 'Tudo junto: o comprador espera 6 s', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 330, y: 200, label: 'API', sub: 'grava + PDF + e-mail', load: 0.75, w: 190 }, db: { kind: 'db', x: 600, y: 200, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: '6 s esperando' }, b: { from: 'api', to: 'db' } }, flows: [{ link: 'a', n: 3, dur: 3, tone: 'warn' }, { link: 'b', n: 2 }] },
         { label: 'Uma fila no meio: responde em 80 ms', nodes: { u: { kind: 'user', x: 90, y: 200, label: 'Compradores' }, api: { kind: 'server', x: 300, y: 130, label: 'API', sub: 'só grava', tone: 'ok', badge: '80 ms' }, q: { kind: 'queue', x: 330, y: 290, label: 'Fila', sub: '12 tarefas', tone: 'violet' }, w: { kind: 'worker', x: 600, y: 290, label: 'Trabalhador', sub: 'PDF + e-mail', tone: 'accent' }, db: { kind: 'db', x: 600, y: 110, label: 'Banco' } }, links: { a: { from: 'u', to: 'api', label: 'pedido' }, b: { from: 'api', to: 'db' }, c: { from: 'api', to: 'q', label: 'enfileira' }, d: { from: 'q', to: 'w' } }, flows: [{ link: 'a', n: 4, dur: 1.2 }, { link: 'a', n: 4, dur: 1.2, back: true, tone: 'ok' }, { link: 'c', n: 3, tone: 'violet' }, { link: 'd', n: 2, tone: 'violet' }] },
+        { label: 'Áreas e células: a fila por dentro', zones: { fila: { x: 380, y: 200, w: 640, h: 230, label: 'Fila', tone: 'violet', style: 'dashed' } }, cells: { log: { x: 380, y: 205, cw: 84, ch: 52, index: 41, items: [{ t: 'nota', sub: 'feita', tone: 'ok', dim: true }, { t: 'nota', sub: 'feita', tone: 'ok', dim: true }, { t: 'e-mail', sub: 'agora', tone: 'accent' }, { t: 'PDF' }, { t: 'nota' }, { t: '', empty: true }], pointers: [{ id: 'w', at: 2, label: 'trabalhador', tone: 'accent' }] } } },
+        { label: 'Linha do tempo: quem espera o quê', timeline: { span: [0, 6], axis: 'segundos', ticks: [{ at: 0, label: '0' }, { at: 3, label: '3 s' }], lanes: [{ id: 'c', label: 'Comprador' }, { id: 'a', label: 'API' }, { id: 'w', label: 'Trabalhador' }], items: [{ type: 'msg', from: 'c', to: 'a', at: 0.3, end: 0.7, label: 'compra' }, { type: 'bar', lane: 'a', from: 0.7, to: 1.5, label: 'grava', tone: 'ok' }, { type: 'msg', from: 'a', to: 'w', at: 1.5, end: 2, label: 'enfileira', tone: 'violet' }, { type: 'bar', lane: 'w', from: 2, to: 5.4, label: 'PDF + e-mail', tone: 'violet' }, { type: 'mark', at: 1.5, label: 'respondeu', tone: 'ok' }] } },
+        { label: 'Gráfico: antes e depois (ilustrativo)', chart: { type: 'bars', title: 'Espera do comprador (ilustrativo)', unit: 'ms', bars: [{ id: 'antes', label: 'Tudo junto', value: 6000, tone: 'danger' }, { id: 'depois', label: 'Com fila', value: 80, tone: 'ok' }], refs: [{ value: 1000, label: 'meta: 1 s', tone: 'warn' }] } },
       ];
       const stage = createScene(document.getElementById('demo-scene'), { motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, label: 'Diagrama de exemplo' });
       let at = 0;
