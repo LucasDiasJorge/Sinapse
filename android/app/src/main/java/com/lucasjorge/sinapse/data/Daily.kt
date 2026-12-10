@@ -1,8 +1,10 @@
 package com.lucasjorge.sinapse.data
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * O plano do dia no celular: a versão pequena de extension/lib/daily.js. O PC monta (scripts/plano-diario.mjs) a trilha
@@ -18,8 +20,15 @@ data class Question(
     val options: List<String>,
     val answer: Int,
     val why: String,
+    /** O assunto de um cenário de arquitetura (plano/perguntas.json); vazio nas perguntas das aulas. */
+    val topic: String = "",
 ) {
+    val isScenario get() = key.startsWith(SCENARIO_PREFIX)
+    val valid get() = key.isNotEmpty() && options.size >= 2 && answer in options.indices
+
     companion object {
+        const val SCENARIO_PREFIX = "cenario:"
+
         fun from(json: JsonObject) = Question(
             key = json.str("key"),
             lessonId = json.str("lessonId"),
@@ -29,6 +38,7 @@ data class Question(
             options = json.strings("options"),
             answer = json.long("answer").toInt(),
             why = json.str("why"),
+            topic = json.str("topic"),
         )
     }
 }
@@ -40,18 +50,34 @@ data class Plan(
     val lessonId: String = "",
     val questions: List<Question> = emptyList(),
     val answers: JsonObject? = null,
+    val desktopAnswers: JsonObject? = null,
+    val scenarios: JsonObject? = null,
 ) {
     companion object {
-        fun from(trail: JsonObject?, today: JsonObject?, answers: JsonObject?) = Plan(
+        fun from(trail: JsonObject?, today: JsonObject?, answers: JsonObject?, desktopAnswers: JsonObject? = null, scenarios: JsonObject? = null) = Plan(
             goal = trail?.str("goal").orEmpty().ifEmpty { today?.str("goal").orEmpty() },
             trail = trail?.strings("lessons").orEmpty(),
             date = today?.str("date").orEmpty(),
             lessonId = today?.obj("lesson")?.str("id").orEmpty(),
-            questions = today?.objects("questions").orEmpty().map(Question::from).filter { it.key.isNotEmpty() && it.options.size >= 2 },
+            questions = today?.objects("questions").orEmpty().map(Question::from).filter { it.valid },
             answers = answers,
+            desktopAnswers = desktopAnswers,
+            scenarios = scenarios,
         )
     }
 }
+
+/** Uma resposta do histórico. chosen vazio: só se sabe se acertou (respostas do PC e as de antes do histórico). */
+data class AnsweredQuestion(
+    val key: String,
+    val lessonTitle: String,
+    val q: String,
+    val chosen: String,
+    val correct: String,
+    val right: Boolean,
+    val at: Long,
+    val fromDesktop: Boolean,
+)
 
 data class TrailEntry(val lesson: Lesson, val state: String)
 data class TrailState(val items: List<TrailEntry>, val done: Int, val next: Lesson?) {
@@ -93,12 +119,95 @@ object Daily {
 
     fun question(library: Library, key: String): Question? =
         questions(library).firstOrNull { it.key == key }
+            ?: scenarios(library).firstOrNull { it.key == key }
             ?: library.lessons.firstNotNullOfOrNull { lesson ->
                 if (!key.startsWith("${lesson.id}#")) return@firstNotNullOfOrNull null
                 val index = key.substringAfterLast('#').toIntOrNull() ?: return@firstNotNullOfOrNull null
                 val check = lesson.steps.getOrNull(index)?.obj("check") ?: return@firstNotNullOfOrNull null
-                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why"))
+                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why")).takeIf { it.valid }
             }
+
+    /** Os cenários de arquitetura (plano/perguntas.json); cada um aponta a aula que o explica. */
+    fun scenarios(library: Library): List<Question> =
+        library.plan.scenarios?.objects("questions").orEmpty().mapNotNull { json ->
+            val lesson = library.lesson(json.str("lessonId")) ?: return@mapNotNull null
+            Question(
+                key = Question.SCENARIO_PREFIX + json.str("id"),
+                lessonId = lesson.id,
+                lessonTitle = lesson.title,
+                step = 0,
+                q = json.str("q"),
+                options = json.strings("options"),
+                answer = json.long("answer", -1).toInt(),
+                why = json.str("why"),
+                topic = json.str("topic", "Arquitetura"),
+            ).takeIf { it.valid && json.str("id").isNotEmpty() }
+        }
+
+    /** A última resposta de cada pergunta, no celular ou no PC: chave → (quando, acertou). */
+    fun lastAnswers(library: Library): Map<String, Pair<Long, Boolean>> {
+        val out = HashMap<String, Pair<Long, Boolean>>()
+        for (file in listOf(library.plan.answers, library.plan.desktopAnswers)) {
+            file?.obj("answers")?.forEach { (key, value) ->
+                val entry = value as? JsonObject ?: return@forEach
+                if (entry.long("last") > (out[key]?.first ?: 0)) out[key] = entry.long("last") to entry.bool("lastRight")
+            }
+        }
+        return out
+    }
+
+    /** Respondida hoje: a última resposta, se foi hoje. */
+    fun answeredToday(library: Library, today: LocalDate = LocalDate.now()): Map<String, Boolean> {
+        val start = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return lastAnswers(library).filterValues { it.first >= start }.mapValues { it.value.second }
+    }
+
+    /** A próxima pergunta: do lote do dia e, no fim dele, um cenário; nenhuma das que você já respondeu hoje. */
+    fun nextQuestion(library: Library, currentKey: String, today: LocalDate = LocalDate.now()): Question? {
+        val answered = answeredToday(library, today).keys
+        fun open(list: List<Question>): Question? {
+            // A partir da atual, dando a volta.
+            val start = list.indexOfFirst { it.key == currentKey } + 1
+            return (list.drop(start) + list.take(start)).firstOrNull { it.key != currentKey && it.key !in answered }
+        }
+        val last = lastAnswers(library)
+        return open(questions(library, today)) ?: open(scenarios(library).sortedBy { last[it.key]?.first ?: 0 })
+    }
+
+    /** O histórico, da resposta mais recente para a mais antiga, com as do PC. */
+    fun history(library: Library): List<AnsweredQuestion> {
+        val attempts = library.plan.answers?.objects("history").orEmpty().map {
+            AnsweredQuestion(it.str("key"), it.str("lessonTitle"), it.str("q"), it.str("chosen"), it.str("correct"), it.bool("right"), it.long("at"), fromDesktop = false)
+        }
+        val recorded = attempts.mapTo(HashSet()) { it.key }
+        // Sem o registro de cada tentativa, resta a última de cada pergunta.
+        fun totals(file: JsonObject?, desktop: Boolean): List<AnsweredQuestion> = file?.obj("answers").orEmpty().mapNotNull { (key, value) ->
+            val entry = value as? JsonObject ?: return@mapNotNull null
+            if (!desktop && key in recorded) return@mapNotNull null
+            val question = question(library, key)
+            AnsweredQuestion(key, question?.lessonTitle.orEmpty(), question?.q ?: "Pergunta que saiu das aulas", "", question?.let { it.options.getOrNull(it.answer) }.orEmpty(), entry.bool("lastRight"), entry.long("last"), desktop)
+        }
+        return (attempts + totals(library.plan.answers, false) + totals(library.plan.desktopAnswers, true)).sortedByDescending { it.at }
+    }
+
+    const val MAX_HISTORY = 300
+
+    /** recordAnswer e mais o histórico do celular: cada tentativa com a pergunta e a opção escolhida, as 300 mais recentes. */
+    fun recordAttempt(file: JsonObject?, question: Question, choice: Int, now: Long = System.currentTimeMillis()): JsonObject {
+        val right = choice == question.answer
+        val attempt = JsonObject(
+            mapOf(
+                "key" to json(question.key),
+                "lessonTitle" to json(question.lessonTitle),
+                "q" to json(question.q),
+                "chosen" to json(question.options.getOrNull(choice).orEmpty()),
+                "correct" to json(question.options.getOrNull(question.answer).orEmpty()),
+                "right" to json(right),
+                "at" to json(now),
+            ),
+        )
+        return recordAnswer(file, question.key, right, now).with("history" to JsonArray((file?.objects("history").orEmpty() + attempt).takeLast(MAX_HISTORY)))
+    }
 
     /** recordAnswer: { updatedAt, answers: { chave: { right, wrong, last, lastRight } } }. */
     fun recordAnswer(file: JsonObject?, key: String, right: Boolean, now: Long = System.currentTimeMillis()): JsonObject {

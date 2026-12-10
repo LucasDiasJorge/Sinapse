@@ -25,14 +25,16 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A aula do dia e as perguntas rápidas como notificações. Um trabalho periódico (a cada 15 min) confere o que já devia
- * ter saído hoje (dueReminders); a pergunta é respondida pelos botões A, B e C da própria notificação (QuizReceiver),
- * que vira a correção, com o porquê.
+ * ter saído hoje (dueReminders). Tocar na pergunta abre a tela dela, com as opções (ui/QuestionsScreen.kt); os botões
+ * A, B e C respondem ali mesmo (QuizReceiver), e a notificação vira a correção, com o porquê.
  */
 object Notifier {
     private const val CHANNEL_LESSON = "lesson"
     private const val CHANNEL_QUIZ = "quiz"
     private const val LESSON_ID = 1001
     const val EXTRA_LESSON = "lesson"
+    const val EXTRA_QUESTION = "question"
+    const val EXTRA_CHOICE = "choice"
     private val LETTERS = listOf("A", "B", "C", "D", "E")
 
     fun canNotify(context: Context) =
@@ -42,7 +44,7 @@ object Notifier {
     private fun channels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_LESSON, "Aula do dia", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "A aula da trilha do objetivo, uma vez por dia" })
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_QUIZ, "Perguntas rápidas", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Uma pergunta das aulas, respondida na própria notificação" })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_QUIZ, "Perguntas rápidas", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Perguntas das aulas e cenários de arquitetura" })
     }
 
     /** Liga ou desliga o trabalho periódico conforme as configurações. */
@@ -62,6 +64,18 @@ object Notifier {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
+
+    /** Abre a tela da pergunta; choice >= 0 quando ela já foi respondida pelos botões (mostra a correção). */
+    private fun openQuestion(context: Context, question: Question, choice: Int = -1): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_QUESTION, question.key)
+            .putExtra(EXTRA_CHOICE, choice)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(context, idOf(question), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** Respondida dentro do app: a notificação dela sai. */
+    fun dismiss(context: Context, question: Question) = NotificationManagerCompat.from(context).cancel(idOf(question))
 
     private fun post(context: Context, id: Int, notification: android.app.Notification) {
         if (!canNotify(context)) return
@@ -123,11 +137,11 @@ object Notifier {
         val options = question.options.mapIndexed { i, option -> "${LETTERS[i]}) $option" }.joinToString("\n")
         val builder = NotificationCompat.Builder(context, CHANNEL_QUIZ)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("❓ Pergunta rápida")
+            .setContentTitle(if (question.isScenario) "🏛 Arquitetura · ${question.topic}" else "❓ Pergunta rápida")
             .setContentText(question.q)
             .setSubText(question.lessonTitle)
             .setStyle(NotificationCompat.BigTextStyle().bigText("${question.q}\n\n$options"))
-            .setContentIntent(openLesson(context, question.lessonId, id))
+            .setContentIntent(openQuestion(context, question))
             .setAutoCancel(true)
         question.options.take(3).forEachIndexed { i, _ ->
             val intent = Intent(context, QuizReceiver::class.java)
@@ -155,8 +169,9 @@ object Notifier {
                 .setContentText(body)
                 .setSubText(question.lessonTitle)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(openLesson(context, question.lessonId, id))
-                .addAction(0, "📚 Abrir a aula", openLesson(context, question.lessonId, id + 1))
+                .setContentIntent(openQuestion(context, question, choice))
+                // Longe dos códigos das perguntas (idOf), que também abrem a MainActivity.
+                .addAction(0, "📚 Abrir a aula", openLesson(context, question.lessonId, 100_000 + id))
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setAutoCancel(true)
@@ -179,7 +194,7 @@ class QuizReceiver : BroadcastReceiver() {
         val choice = intent.getIntExtra(EXTRA_CHOICE, -1)
         val repository = context.repository
         val question = Daily.question(repository.library.value, key) ?: return
-        repository.answerQuestion(key, choice == question.answer)
+        repository.answerQuestion(question, choice)
         Notifier.showAnswer(context, question, choice)
     }
 

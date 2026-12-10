@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { dataRoot as defaultDataRoot, workspace as defaultWorkspace } from './paths.mjs';
-import { buildToday, buildTrail, HISTORY_FILE, localDate, mergeAnswers, TODAY_FILE, TRAIL_FILE } from '../extension/lib/daily.js';
+import { buildToday, buildTrail, HISTORY_FILE, localDate, mergeAnswers, QUESTIONS_FILE, scenarioQuestions, TODAY_FILE, TRAIL_FILE } from '../extension/lib/daily.js';
 
 const args = process.argv.slice(2);
 const option = (name) => {
@@ -81,7 +81,7 @@ function main() {
   const progress = meta.course || {};
   const trail = buildTrail(lessons, readJson(TRAIL_FILE), meta.settings?.mainGoal, date);
   const history = readJson(HISTORY_FILE, { asked: {} });
-  const today = buildToday({ lessons, trail, progress, answers: loadAnswers(), history: history.asked || {}, date });
+  const today = buildToday({ lessons, trail, progress, answers: loadAnswers(), history: history.asked || {}, scenarios: scenarioQuestions(readJson(QUESTIONS_FILE), lessons), date });
 
   // O histórico guarda só os últimos 30 dias.
   const limit = new Date(`${date}T12:00:00`).getTime() - 30 * 24 * 60 * 60 * 1000;

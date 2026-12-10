@@ -61,7 +61,7 @@ fun RemindersSection() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Aula do dia e perguntas", style = MaterialTheme.typography.titleMedium)
         Text(
-            "A aula vem da trilha do objetivo; as perguntas, das aulas (as que você errou voltam). Responda pelos botões A, B e C da própria notificação. O plano é montado todo dia no PC.",
+            "A aula vem da trilha do objetivo; as perguntas, das aulas e dos cenários de arquitetura (as que você errou voltam). Toque na notificação para abrir a pergunta, ou responda pelos botões A, B e C. O plano é montado todo dia no PC.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

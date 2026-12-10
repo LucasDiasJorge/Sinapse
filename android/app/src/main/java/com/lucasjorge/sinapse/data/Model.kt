@@ -491,7 +491,7 @@ data class Library(
                 lessons = lessons.sortedWith(compareBy({ it.area }, { it.order }, { it.title })),
                 course = course,
                 meta = meta,
-                plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS]),
+                plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles[Paths.PLAN_ANSWERS_DESKTOP], planFiles[Paths.PLAN_SCENARIOS]),
             )
         }
     }
