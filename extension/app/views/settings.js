@@ -80,6 +80,9 @@ function parseSubcategories(text) {
     .filter((s) => s.name);
 }
 
+// Perguntas por dia: de 1 em 1 até 10; depois, de 5 em 5.
+const QUESTION_CHOICES = Array.from({ length: POOL_SIZE + 1 }, (_, n) => n).filter((n) => n <= 10 || n % 5 === 0);
+
 export function render(view, route) {
   const openCats = new Set();
   view.innerHTML = String(html`
@@ -93,7 +96,7 @@ export function render(view, route) {
         <p class="small muted">Notificações deste computador; o celular tem as próprias configurações. A aula vem da trilha do objetivo, e as perguntas vêm dos quizzes das aulas (as que você errou voltam). O plano é montado todo dia pelo <code>scripts/plano-diario.mjs</code>.</p>
         <label class="check"><input type="checkbox" data-rem="lesson" /> 📚 Aula do dia, às <select data-rem="lessonHour">${hourOptions()}</select></label>
         <div class="row row-wrap">
-          <label>❓ Perguntas por dia <select data-rem="questions">${Array.from({ length: POOL_SIZE + 1 }, (_, n) => html`<option value="${String(n)}">${n ? String(n) : 'nenhuma'}</option>`)}</select></label>
+          <label>❓ Perguntas por dia <select data-rem="questions">${QUESTION_CHOICES.map((n) => html`<option value="${String(n)}">${n ? String(n) : 'nenhuma'}</option>`)}</select></label>
           <label>entre <select data-rem="startHour">${hourOptions()}</select></label>
           <label>e <select data-rem="endHour">${hourOptions(1)}</select></label>
         </div>

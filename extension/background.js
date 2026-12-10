@@ -20,7 +20,7 @@ const NOTE_URL = chrome.runtime.getURL('note/note.html');
 const NOTE_WINDOW = { width: 480, height: 440 };
 const NOTE_TITLE = 'Nova anotação · Sinapse';
 const QUIZ_URL = chrome.runtime.getURL('quiz/quiz.html');
-const QUIZ_WINDOW = { width: 520, height: 560 };
+const QUIZ_WINDOW = { width: 560, height: 680 };
 const REMINDER_ALARM = 'daily-reminders';
 const HOST = 'com.lucasjorge.estudoteca';
 const AI_PENDING_PREFIX = 'ai:';
@@ -40,7 +40,8 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   chrome.contextMenus.create({ id: 'quick-note', title: 'Nova anotação por voz', contexts: ['action'] });
   await installNetworkRules();
   await db.getMeta();
-  if (reason === 'install') await openApp('#/painel');
+  // Instalação nova: a tela que liga ao repositório de dados (ela dá lugar ao Painel se já há um workspace).
+  if (reason === 'install') await openApp('#/conectar');
 });
 
 chrome.runtime.onStartup.addListener(() => installNetworkRules());

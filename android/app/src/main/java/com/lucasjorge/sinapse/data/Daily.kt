@@ -2,6 +2,8 @@ package com.lucasjorge.sinapse.data
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -22,6 +24,10 @@ data class Question(
     val why: String,
     /** O assunto de um cenário de arquitetura (plano/perguntas.json); vazio nas perguntas das aulas. */
     val topic: String = "",
+    /** Exemplo da situação (código, log, esquema), mostrado antes de responder; vazio: a pergunta não tem. */
+    val code: String = "",
+    /** Como fica com a resposta certa, mostrado depois. */
+    val fix: String = "",
 ) {
     val isScenario get() = key.startsWith(SCENARIO_PREFIX)
     val valid get() = key.isNotEmpty() && options.size >= 2 && answer in options.indices
@@ -39,6 +45,8 @@ data class Question(
             answer = json.long("answer").toInt(),
             why = json.str("why"),
             topic = json.str("topic"),
+            code = json.str("code"),
+            fix = json.str("fix"),
         )
     }
 }
@@ -133,25 +141,38 @@ object Daily {
         return trail(library).next
     }
 
-    /** O lote do dia; sem plano (o PC ainda não montou), as perguntas das aulas que você já começou. */
+    /**
+     * As perguntas do dia: o lote do PC e, até o máximo que se pode pedir, as que este celular já tem (o PC pode estar
+     * desligado há dias): os cenários e as aulas que você já começou antes das outras, na mesma ordem o dia inteiro.
+     */
     fun questions(library: Library, today: LocalDate = LocalDate.now()): List<Question> {
-        if (library.plan.questions.isNotEmpty()) return library.plan.questions
-        val started = library.lessons.filter { (library.course[it.id]?.state ?: "new") != "new" }.ifEmpty { library.lessons }
-        val all = started.flatMap { lesson ->
+        val lot = library.plan.questions
+        if (lot.size >= Reminders.MAX_QUESTIONS) return lot
+        val taken = lot.mapTo(HashSet()) { it.key }
+        val seed = today.toString()
+        val rest = (scenarios(library) + lessonQuestions(library)).filter { it.key !in taken }
+            .sortedWith(compareBy({ !it.isScenario && library.lessonState(it.lessonId) == "new" }, { (seed + it.key).hashCode() }))
+        return lot + rest.take(Reminders.MAX_QUESTIONS - lot.size)
+    }
+
+    /** As de hoje na tela: tantas quantas você escolheu receber (sem notificações, as 10 primeiras). */
+    fun questionsToday(library: Library, perDay: Int, today: LocalDate = LocalDate.now()): List<Question> =
+        questions(library, today).take(if (perDay > 0) perDay else 10)
+
+    private fun lessonQuestions(library: Library): List<Question> =
+        library.lessons.flatMap { lesson ->
             lesson.steps.mapIndexedNotNull { index, step ->
                 val check = step.obj("check") ?: return@mapIndexedNotNull null
                 val options = check.strings("options")
                 if (check.str("q").isEmpty() || options.size < 2) null
-                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why"))
+                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why")).takeIf { it.valid }
             }
         }
-        val seed = today.toString()
-        return all.sortedBy { (seed + it.key).hashCode() }.take(10)
-    }
 
     fun question(library: Library, key: String): Question? =
-        questions(library).firstOrNull { it.key == key }
-            ?: scenarios(library).firstOrNull { it.key == key }
+        // O cenário vem do banco antes do lote: um lote montado por um PC desatualizado não traz os exemplos.
+        scenarios(library).firstOrNull { it.key == key }
+            ?: questions(library).firstOrNull { it.key == key }
             ?: library.lessons.firstNotNullOfOrNull { lesson ->
                 if (!key.startsWith("${lesson.id}#")) return@firstNotNullOfOrNull null
                 val index = key.substringAfterLast('#').toIntOrNull() ?: return@firstNotNullOfOrNull null
@@ -173,6 +194,8 @@ object Daily {
                 answer = json.long("answer", -1).toInt(),
                 why = json.str("why"),
                 topic = json.str("topic", "Arquitetura"),
+                code = json.str("code"),
+                fix = json.str("fix"),
             ).takeIf { it.valid && json.str("id").isNotEmpty() }
         }
 
@@ -194,9 +217,15 @@ object Daily {
         return lastAnswers(library).filterValues { it.first >= start }.mapValues { it.value.second }
     }
 
-    /** A próxima pergunta: do lote do dia e, no fim dele, um cenário; nenhuma das que você já respondeu hoje. */
+    /** Puladas hoje: não contam como erro e continuam na lista, mas não voltam sozinhas nem viram notificação. */
+    fun skippedToday(library: Library, today: LocalDate = LocalDate.now()): Set<String> {
+        val start = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return library.plan.answers?.obj("skips").orEmpty().keys.filterTo(HashSet()) { (library.plan.answers?.obj("skips")?.long(it) ?: 0) >= start }
+    }
+
+    /** A próxima pergunta: do lote do dia e, no fim dele, um cenário; nenhuma das que você já respondeu ou pulou hoje. */
     fun nextQuestion(library: Library, currentKey: String, today: LocalDate = LocalDate.now()): Question? {
-        val answered = answeredToday(library, today).keys
+        val answered = answeredToday(library, today).keys + skippedToday(library, today)
         fun open(list: List<Question>): Question? {
             // A partir da atual, dando a volta.
             val start = list.indexOfFirst { it.key == currentKey } + 1
@@ -227,6 +256,12 @@ object Daily {
         val current = file ?: JsonObject(emptyMap())
         val entry = JsonObject(mapOf("value" to json(value.coerceIn(1, 3)), "at" to json(now)))
         return current.with("updatedAt" to json(now), "ratings" to (current.obj("ratings") ?: JsonObject(emptyMap())).with(key to entry))
+    }
+
+    /** Pular: { skips: { chave: quando } }, só os da última semana. */
+    fun skip(file: JsonObject?, key: String, now: Long = System.currentTimeMillis()): JsonObject {
+        val recent = file?.obj("skips").orEmpty().filterValues { ((it as? JsonPrimitive)?.longOrNull ?: 0) > now - 7L * 24 * 60 * 60 * 1000 }
+        return (file ?: JsonObject(emptyMap())).with("updatedAt" to json(now), "skips" to JsonObject(recent + (key to json(now))))
     }
 
     /** 0: ainda sem nota. */
@@ -284,7 +319,12 @@ data class Reminders(
     }
 
     companion object {
-        const val MAX_QUESTIONS = 10
+        /** O mesmo que POOL_SIZE, em extension/lib/daily.js. */
+        const val MAX_QUESTIONS = 30
+
+        /** O − e o + das configurações: de 1 em 1 até 10; depois, de 5 em 5. */
+        fun stepQuestions(current: Int, up: Boolean): Int =
+            (if (up) current + (if (current < 10) 1 else 5) else current - (if (current > 10) 5 else 1)).coerceIn(0, MAX_QUESTIONS)
     }
 }
 

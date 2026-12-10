@@ -124,7 +124,9 @@ object Notifier {
         }
         if (questionIndex >= 0) {
             val pool = Daily.questions(library)
-            pool.getOrNull(questionIndex % maxOf(1, pool.size))?.let { showQuestion(context, it) }
+            val question = pool.getOrNull(questionIndex % maxOf(1, pool.size))
+            // Já respondida ou pulada hoje dentro do app: não pergunta de novo.
+            if (question != null && (force.isNotEmpty() || (question.key !in Daily.answeredToday(library) && question.key !in Daily.skippedToday(library)))) showQuestion(context, question)
             if (force.isEmpty()) next = next.copy(asked = questionIndex + 1)
         }
         if (force.isEmpty()) settings.reminderState = next

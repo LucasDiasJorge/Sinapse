@@ -322,7 +322,7 @@ private fun LessonRow(position: Int, lesson: Lesson, library: Library, isNext: B
 }
 
 /** O HTML de um parágrafo da aula, ajustado para o TextView: tabelas viram linhas e blocos de código mantêm as quebras. */
-private fun lessonHtml(html: String): String =
+internal fun lessonHtml(html: String): String =
     html.replace(Regex("(?s)<pre[^>]*>(.*?)</pre>")) { match ->
         "<br><tt>" + match.groupValues[1].replace(Regex("</?code[^>]*>"), "").trim().replace("\n", "<br>").replace("  ", "&nbsp;&nbsp;") + "</tt><br>"
     }

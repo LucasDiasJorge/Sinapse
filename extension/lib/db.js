@@ -765,7 +765,8 @@ export async function importData(data, { mode = 'merge' } = {}) {
     // e grava por cima das configurações importadas.
     const before = Object.keys(await storage().get(null));
     await storage().set(writes);
-    const stale = before.filter((key) => !(key in writes));
+    // O link com o repositório de dados é desta máquina, não do backup: fica.
+    const stale = before.filter((key) => !(key in writes) && key !== 'github:workspace');
     if (stale.length) await storage().remove(stale);
     summary.added = incomingItems.length;
     summary.projectsAdded = incomingProjects.length;

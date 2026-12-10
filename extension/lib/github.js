@@ -204,7 +204,7 @@ const MANIFEST = /(^|\/)(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requi
 const MAX_MANIFESTS = 6;
 
 /** Uma consulta à API GraphQL (só leitura). Erros de um campo (arquivo que não existe) vêm como null nos dados. */
-async function graphql(token, query, variables) {
+export async function graphql(token, query, variables) {
   let res;
   try {
     res = await fetch(GRAPHQL, {

@@ -29,12 +29,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.SinapseApp
+import com.lucasjorge.sinapse.data.RepoLink
 import com.lucasjorge.sinapse.data.SyncConfig
 import com.lucasjorge.sinapse.repository
 import com.lucasjorge.sinapse.data.obj
@@ -42,8 +44,6 @@ import com.lucasjorge.sinapse.data.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private const val TOKEN_URL = "https://github.com/settings/personal-access-tokens/new"
 
 /** "Sépia · fonte do sistema · fundo translúcido · cor do sistema", o que vem do PC. */
 private fun describeDesktop(desktop: kotlinx.serialization.json.JsonObject): String {
@@ -65,9 +65,12 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
     val settings = repository.settings
     val sync by repository.sync.collectAsStateWithLifecycle()
     val saved = remember { settings.config }
-    var owner by remember { mutableStateOf(saved.owner) }
-    var repo by remember { mutableStateOf(saved.repo) }
-    var branch by remember { mutableStateOf(saved.branch) }
+    var link by remember { mutableStateOf(saved.link) }
+    // Vazia: a branch principal do repositório, que o app descobre sozinho.
+    var branch by remember { mutableStateOf(if (repository.isConfigured) saved.branch else "") }
+    var advanced by remember { mutableStateOf(false) }
+    val target = RepoLink.parse(link)
+    val clipboard = LocalClipboardManager.current
     var dataDir by remember { mutableStateOf(saved.dataDir) }
     var message by remember { mutableStateOf(saved.commitMessage) }
     var autoSync by remember { mutableStateOf(saved.autoSync) }
@@ -82,16 +85,36 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    /** A branch pedida: a do link, a do campo ou, vazia, a principal (num repositório novo, a do campo ainda é a do outro). */
+    fun wantedBranch(): String {
+        val repo = target ?: return ""
+        val other = repo.owner != saved.owner || repo.repo != saved.repo
+        return repo.branch.ifEmpty { if (other && branch.trim() == saved.branch) "" else branch.trim() }
+    }
+
+    /** Outro repositório, branch ou pasta: a cópia local é de outro lugar. */
+    fun moved(): Boolean {
+        val repo = target ?: return false
+        val wanted = wantedBranch()
+        return repo.owner != saved.owner || repo.repo != saved.repo || (wanted.isNotEmpty() && wanted != saved.branch) || dataDir.trim().trim('/') != saved.dataDir
+    }
+
     fun connect() {
-        val config = SyncConfig(owner.trim(), repo.trim(), branch.trim().ifEmpty { "main" }, dataDir.trim().trim('/'), message, autoSync)
-        val moved = config.owner != saved.owner || config.repo != saved.repo || config.branch != saved.branch || config.dataDir != saved.dataDir
+        val repo = target ?: return
+        val moved = moved()
+        val wanted = wantedBranch()
+        var config = SyncConfig(repo.owner, repo.repo, wanted.ifEmpty { "main" }, dataDir.trim().trim('/'), message, autoSync)
         busy = true
         scope.launch {
             val previousToken = settings.token
             settings.config = config
             if (token.isNotBlank()) settings.token = token
             try {
-                val name = withContext(Dispatchers.IO) { repository.checkConnection() }
+                val (name, mainBranch) = withContext(Dispatchers.IO) { repository.checkConnection() }
+                if (wanted.isEmpty()) {
+                    config = config.copy(branch = mainBranch)
+                    settings.config = config
+                }
                 if (moved && sync.last.at > 0) repository.resetLocal()
                 SinapseApp.scheduleSync(context)
                 val result = repository.syncNow()
@@ -116,20 +139,24 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Workspace no GitHub", style = MaterialTheme.typography.titleMedium)
+            val first = onBack == null
+            Text(if (first) "Conectar ao repositório" else "Workspace no GitHub", style = MaterialTheme.typography.titleMedium)
             Text(
-                "O celular lê e grava a mesma pasta de dados que a extensão usa no computador, direto no repositório de dados (pasta vazia: a raiz dele). No computador, o 🔄 Sincronizar da Sinapse traz o que você fez aqui.",
+                if (first) "O link do seu repositório de dados e um token. O resto o app descobre sozinho."
+                else "O celular lê e grava os mesmos dados do computador, direto no repositório.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(owner, { owner = it }, label = { Text("Dono") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(repo, { repo = it }, label = { Text("Repositório") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(branch, { branch = it }, label = { Text("Branch") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(dataDir, { dataDir = it }, label = { Text("Pasta de dados") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
+            OutlinedTextField(
+                link,
+                { link = it },
+                label = { Text("Link do repositório") },
+                singleLine = true,
+                isError = link.isNotBlank() && target == null,
+                supportingText = if (link.isNotBlank() && target == null) ({ Text("Exemplo: https://github.com/voce/sinapse-dados") }) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
             OutlinedTextField(
                 token,
                 { token = it },
@@ -137,30 +164,37 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = { TextButton(onClick = { clipboard.getText()?.text?.trim()?.let { token = it } }) { Text("Colar") } },
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "Crie um token fine-grained só para este repositório, com a permissão Contents: Read and write. Ele fica cifrado neste aparelho (Android Keystore) e não vai para backup.",
+                "No GitHub o formulário já vem preenchido: marque Only select repositories, escolha o repositório, toque em Generate token, copie e cole aqui. O token fica cifrado neste aparelho e não vai para backup.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { openUrl(context, TOKEN_URL) }) { Text("Criar o token no GitHub ↗") }
-            OutlinedTextField(message, { message = it }, label = { Text("Mensagem do commit") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Sincronizar sozinho no Wi-Fi", style = MaterialTheme.typography.bodyLarge)
-                    Text("Ao abrir e ao sair do app, e a cada 2 h, só no Wi-Fi. Nos dados móveis, só pelo botão da nuvem. Desligado: só pelo botão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { openUrl(context, target?.tokenUrl ?: RepoLink.TOKEN_URL) }) { Text("Criar o token no GitHub ↗") }
+            if (!first) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sincronizar sozinho no Wi-Fi", style = MaterialTheme.typography.bodyLarge)
+                        Text("Ao abrir e ao sair do app, e a cada 2 h, só no Wi-Fi. Nos dados móveis, só pelo botão da nuvem. Desligado: só pelo botão.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(autoSync, { autoSync = it })
                 }
-                Switch(autoSync, { autoSync = it })
             }
-            Button(shape = ControlShape, 
-                onClick = {
-                    val moved = owner.trim() != saved.owner || repo.trim() != saved.repo || branch.trim() != saved.branch || dataDir.trim().trim('/') != saved.dataDir
-                    if (moved && sync.pending > 0) confirmMove = true else connect()
-                },
-                enabled = !busy && owner.isNotBlank() && repo.isNotBlank() && (token.isNotBlank() || settings.hasToken),
+            TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Avançado ▴" else "Avançado ▾") }
+            if (advanced) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(branch, { branch = it }, label = { Text("Branch") }, placeholder = { Text("a principal") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(dataDir, { dataDir = it }, label = { Text("Pasta de dados") }, placeholder = { Text("a raiz") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(message, { message = it }, label = { Text("Mensagem do commit") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            Button(shape = ControlShape,
+                onClick = { if (moved() && sync.pending > 0) confirmMove = true else connect() },
+                enabled = !busy && target != null && (token.isNotBlank() || settings.hasToken),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy) "Conectando…" else "Salvar e sincronizar") }
+            ) { Text(if (busy) "Conectando…" else if (first) "Conectar" else "Salvar e sincronizar") }
 
             if (sync.last.at > 0) {
                 val last = sync.last
@@ -173,6 +207,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            if (first) return@Column
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             RemindersSection()

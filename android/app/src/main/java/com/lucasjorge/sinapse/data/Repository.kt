@@ -109,7 +109,8 @@ class Repository(context: Context) {
         if (store.dirtyCount() > 0) autoSync()
     }
 
-    fun checkConnection(): String = engine().check()
+    /** Confere o token e o repositório: o nome completo e a branch principal dele. */
+    fun checkConnection(): Pair<String, String> = engine().check()
 
     /** Troca de repositório ou de pasta: a cópia local é de outro lugar e sai. */
     fun resetLocal() {
@@ -309,6 +310,13 @@ class Repository(context: Context) {
         store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.recordAttempt(current, question, choice)))
         reload()
         autoSync()
+    }
+
+    /** Pulou a pergunta. Não envia na hora: vai com a próxima resposta ou sincronização. */
+    fun skipQuestion(question: Question) {
+        val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }
+        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.skip(current, question.key)))
+        reload()
     }
 
     /** A nota (1 a 3) de uma pergunta: o plano do dia do PC escolhe e cria as próximas por ela. */

@@ -1,6 +1,7 @@
 package com.lucasjorge.sinapse.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -36,17 +38,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.Notifier
 import com.lucasjorge.sinapse.data.AnsweredQuestion
 import com.lucasjorge.sinapse.data.Daily
 import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.Question
+import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.str
+import com.lucasjorge.sinapse.data.strings
 import com.lucasjorge.sinapse.repository
+import kotlinx.serialization.json.JsonObject
 
 private val LETTERS = listOf("A", "B", "C", "D", "E")
 private fun letter(index: Int) = LETTERS.getOrElse(index) { "${index + 1}" }
@@ -77,6 +85,9 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(kicker(question), style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.accentInk)
                 Text(plain(question.q), style = MaterialTheme.typography.titleLarge)
+                val lesson = library.lesson(question.lessonId)
+                if (question.code.isNotEmpty()) CodeCard("A situação", question.code)
+                else if (lesson != null && lesson.summary.isNotEmpty()) ContextCard(lesson.summary)
                 question.options.forEachIndexed { index, option ->
                     OptionRow(
                         letter = letter(index),
@@ -104,7 +115,22 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                         color = if (right) Sinapse.tokens.ok else Sinapse.tokens.danger,
                     )
                     Text(plain(question.why), style = MaterialTheme.typography.bodyLarge)
+                    if (question.fix.isNotEmpty()) CodeCard("Como fica", question.fix, right = true)
                 }
+                // Nas perguntas das aulas, o passo que a explica: uma dica antes, aberto depois de responder.
+                if (!question.isScenario) lesson?.steps?.getOrNull(question.step)?.let { LessonExcerpt(it, key, answered) }
+            }
+            if (!answered) {
+                val next = remember(library, key) { Daily.nextQuestion(library, key) }
+                OutlinedButton(
+                    shape = ControlShape,
+                    onClick = {
+                        repository.skipQuestion(question)
+                        Notifier.dismiss(context, question)
+                        if (next != null) onNext(next.key) else onAll()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 48.dp),
+                ) { Text("Pular") }
             }
             if (answered) {
                 val next = remember(library, key) { Daily.nextQuestion(library, key) }
@@ -117,6 +143,55 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                 }
             }
         }
+    }
+}
+
+/** Um exemplo em código. As linhas não quebram: as largas rolam para o lado. */
+@Composable
+private fun CodeCard(title: String, code: String, right: Boolean = false) {
+    val t = Sinapse.tokens
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = glassFill(strong = true),
+        border = if (right) BorderStroke(1.dp, t.ok.copy(alpha = 0.6f)) else glassBorder(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = if (right) t.ok else t.textDim, modifier = Modifier.padding(horizontal = 14.dp))
+            SelectionContainer {
+                Text(
+                    code,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
+                    softWrap = false,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+/** O resumo da aula, para lembrar do que a pergunta trata. */
+@Composable
+private fun ContextCard(summary: String) {
+    Surface(shape = RoundedCornerShape(12.dp), color = glassFill(strong = true), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Da aula", style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.textDim)
+            Text(plain(summary), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** O trecho da aula: o diagrama e o texto do passo. Antes de responder, fechado, como dica. */
+@Composable
+private fun LessonExcerpt(step: JsonObject, key: String, answered: Boolean) {
+    var open by rememberSaveable(key, answered) { mutableStateOf(answered) }
+    TextButton(onClick = { open = !open }) {
+        Text(if (open) "Esconder o trecho da aula" else if (answered) "Ver o trecho da aula" else "💡 Dica: ver o trecho da aula")
+    }
+    if (open) {
+        Text(step.str("title"), style = MaterialTheme.typography.titleMedium)
+        step.obj("scene")?.let { SceneStage(it) }
+        step.strings("body").forEach { HtmlText(lessonHtml(it)) }
     }
 }
 
@@ -191,9 +266,10 @@ fun QuestionsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             when (tab) {
                 "today" -> {
                     val answered = Daily.answeredToday(library)
-                    val questions = Daily.questions(library)
+                    val skipped = Daily.skippedToday(library)
+                    val questions = Daily.questionsToday(library, repository.settings.reminders.questions)
                     if (questions.isEmpty()) item { Hint("As perguntas saem das aulas. Crie uma aula no computador e sincronize.") }
-                    items(questions, key = { it.key }) { QuestionRow(it, answered[it.key], onClick = { onOpen(it.key) }) }
+                    items(questions, key = { it.key }) { QuestionRow(it, answered[it.key], skipped = it.key in skipped, onClick = { onOpen(it.key) }) }
                 }
                 "scenarios" -> {
                     val last = Daily.lastAnswers(library)
@@ -242,12 +318,12 @@ private fun Mark(right: Boolean?) = Text(
 )
 
 @Composable
-private fun QuestionRow(question: Question, right: Boolean?, onClick: () -> Unit) {
+private fun QuestionRow(question: Question, right: Boolean?, skipped: Boolean = false, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp)) {
             Mark(right)
             Column(Modifier.weight(1f)) {
-                Text(kicker(question), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (skipped && right == null) "Pulada · ${kicker(question)}" else kicker(question), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(plain(question.q), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -276,7 +352,7 @@ private fun HistoryRow(entry: AnsweredQuestion, onClick: () -> Unit) {
 /** A entrada das perguntas, na aba Aulas. */
 @Composable
 fun QuestionsCard(library: Library, onClick: () -> Unit) {
-    val today = Daily.questions(library)
+    val today = Daily.questionsToday(library, LocalContext.current.repository.settings.reminders.questions)
     val answered = Daily.answeredToday(library)
     Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {

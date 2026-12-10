@@ -30,15 +30,14 @@ Precisa do JDK 17 ou mais novo e do Android SDK (API 35).
 
 ### 2. Criar o token do GitHub
 
-O repositório do workspace é privado, então o app precisa de um token. Em github.com → **Settings → Developer settings → Fine-grained tokens → Generate new token** (o app tem um link direto):
+O repositório do workspace é privado, então o app precisa de um token. Toque em **Criar o token no GitHub ↗** no app: o formulário de lá já vem com o nome, a permissão (*Contents: Read and write*) e a validade de um ano. Falta:
 
 - **Repository access:** *Only select repositories* → o repositório do workspace;
-- **Permissions → Repository permissions → Contents:** *Read and write* (o resto fica sem acesso);
-- uma validade que faça sentido para você (quando vencer, o app avisa e é só colar um novo).
+- **Generate token** e copiar (quando vencer, o app avisa e é só colar um novo).
 
 ### 3. Configurar o app
 
-Na primeira vez o app abre em **Configurações**: confira o dono, o repositório, a branch e a pasta de dados (os padrões são os deste workspace), cole o token e toque em **Salvar e sincronizar**. O token fica cifrado com uma chave do Android Keystore deste aparelho e não vai para o backup do Google.
+Na primeira vez o app pede só o **link do repositório** (já preenchido com o deste workspace) e o **token**: toque em **Colar** e em **Conectar**. A branch é descoberta sozinha; ela, a pasta de dados e a mensagem do commit ficam em **Configurações → Avançado**. O token fica cifrado com uma chave do Android Keystore deste aparelho e não vai para o backup do Google.
 
 ## Como a sincronização funciona
 
