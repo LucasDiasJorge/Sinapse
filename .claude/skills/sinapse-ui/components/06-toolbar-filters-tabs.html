@@ -7,6 +7,7 @@
   • Filtros avançados ficam num painel recolhível (.filters-panel), aberto/fechado como a pessoa deixou na sessão.
   • Selecionou itens? A barra de lote (.bulk-bar) aparece ACIMA da lista com a contagem e as ações em massa; "Cancelar" limpa a seleção.
   • Abas de uma seção (.st-tabs): trilho de pílulas, a atual em relevo. É navegação entre telas irmãs (links), não filtro.
+  • Conteúdos irmãos na MESMA tela (dentro de uma caixa): .p-tabs com <button role="tab">, e a contagem no <em>.
 -->
 <div class="stack" style="gap:20px">
   <div class="st-tabs-row">
@@ -17,6 +18,14 @@
     </nav>
     <input class="st-search" type="search" placeholder="Buscar em tudo o que você estuda…" aria-label="Buscar" />
   </div>
+
+  <section class="p-box">
+    <div class="p-tabs" role="tablist" aria-label="Análise do projeto">
+      <button class="p-tab is-on" type="button" role="tab" aria-selected="true">Código <em>8</em></button>
+      <button class="p-tab" type="button" role="tab" aria-selected="false">Para estudar <em>3</em></button>
+    </div>
+    <div class="p-pane" role="tabpanel"><p class="muted" style="margin:0">O conteúdo da aba escolhida.</p></div>
+  </section>
 
   <div class="toolbar" style="position:static">
     <div class="toolbar-row">
