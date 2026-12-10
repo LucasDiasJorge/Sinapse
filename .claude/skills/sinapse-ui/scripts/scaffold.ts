@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Copia a Sinapse UI para QUALQUER projeto — é assim que a skill roda sem o projeto Sinapse por perto.
-//   node scripts/scaffold.mjs <pasta-destino> [--no-template] [--components]
-// Cria <destino>/sinapse/ com sinapse.css, components.css, sinapse.js, lesson.js, theme-boot.js, icon.svg e fonts/;
+//   node scripts/scaffold.ts <pasta-destino> [--no-template] [--components]
+// Cria <destino>/sinapse/ com sinapse.css, components.css, sinapse.js, lesson.js e os módulos deles (com os tipos, .d.ts),
+// theme-boot.js, icon.svg e fonts/;
 // e (a não ser com --no-template) <destino>/index.html com a casca do app + lesson-sample.json, já com os caminhos certos.
 // --components também copia os exemplos (components/*.html) para <destino>/sinapse/components/ (referência local).
 import { cp, mkdir, readFile, writeFile, access } from 'node:fs/promises';
@@ -12,16 +13,16 @@ const skill = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const dest = args.find((a) => !a.startsWith('--'));
 if (!dest) {
-  console.error('Uso: node scripts/scaffold.mjs <pasta-destino> [--no-template] [--components]');
+  console.error('Uso: node scripts/scaffold.ts <pasta-destino> [--no-template] [--components]');
   process.exit(1);
 }
 const target = resolve(dest);
 const lib = join(target, 'sinapse');
-const exists = (p) => access(p).then(() => true, () => false);
+const exists = (p: string): Promise<boolean> => access(p).then(() => true, () => false);
 
 await mkdir(lib, { recursive: true });
 await cp(join(skill, 'assets'), lib, { recursive: true });
-console.log(`✓ ${lib}  (css, js, fontes, ícone)`);
+console.log(`✓ ${lib}  (css, js + tipos, fontes, ícone)`);
 
 if (args.includes('--components')) {
   await cp(join(skill, 'components'), join(lib, 'components'), { recursive: true });
@@ -40,4 +41,4 @@ if (!args.includes('--no-template')) {
   }
 }
 console.log('\nPróximo passo: sirva a pasta por HTTP (módulos ES não abrem em file://):');
-console.log(`  node ${join(skill, 'scripts', 'serve.mjs')} "${target}"`);
+console.log(`  node ${join(skill, 'scripts', 'serve.ts')} "${target}"`);
