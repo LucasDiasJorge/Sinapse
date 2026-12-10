@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -91,6 +92,9 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: (
     var area by rememberSaveable { mutableStateOf("") }
     var trailOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = area.isNotEmpty()) { area = "" }
+    // Cada lista com a sua rolagem: a área abre na primeira aula, e a volta cai onde estava.
+    val areasScroll = rememberLazyListState()
+    val areaScroll = rememberSaveable(area, saver = LazyListState.Saver) { LazyListState() }
     val byArea = remember(library) { library.lessons.groupBy { it.area } }
     // Uma aula que pede outra antes avisa, e abre se a pessoa quiser.
     var waiting by rememberSaveable { mutableStateOf("") }
@@ -107,7 +111,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: (
             EmptyState("🧭", "Nenhuma aula ainda", "As aulas criadas no computador (/criar-aula) ficam em aulas/ no workspace e aparecem aqui.", Modifier.padding(padding))
             return@Screen
         }
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), state = if (area.isEmpty()) areasScroll else areaScroll, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (area.isEmpty()) {
                 item(key = "questions") { QuestionsCard(library, onQuestions) }
                 val trail = Daily.trail(library)
