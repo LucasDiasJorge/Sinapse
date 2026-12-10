@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allQuestions, buildToday, buildTrail, dueReminders, lessonOfDay, mergeAnswers, normalizeReminders, pickQuestions, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
+import { allQuestions, buildToday, buildTrail, byDependency, dueReminders, lessonOfDay, mergeAnswers, normalizeReminders, pickQuestions, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
 
 const check = (q) => ({ q, options: ['a', 'b', 'c'], answer: 1, why: 'porque' });
 const lesson = (id, area, level, order, checks = 1) => ({
@@ -30,6 +30,38 @@ test('a trilha: iniciante antes de avançado, fundamentos antes de dados, sem IA
   assert.equal(later.createdAt, '2026-12-09');
   // Editada à mão ("manual": true): não ganha aulas sozinha.
   assert.deepEqual(buildTrail([...LESSONS, lesson('outra', 'dados', 'iniciante', 1)], { lessons: ['arq-av'], manual: true }).lessons, ['arq-av']);
+});
+
+test('a trilha em etapas: a aula nova entra depois das que pede; sem pedir nada, na etapa do assunto dela', () => {
+  const previous = { goal: 'g', stages: [{ title: 'Base', lessons: ['fun-ini', 'dados-ini'] }, { title: 'Sistemas', lessons: ['arq-ini', 'apagada', 'arq-av'] }], lessons: [] };
+  const fresh = [
+    { ...lesson('n2', 'web', 'iniciante', 2), requires: ['n1'] },
+    { ...lesson('n1', 'web', 'iniciante', 9), requires: ['fun-ini', 'nao-existe'] },
+    { ...lesson('n3', 'web', 'avancado', 1), requires: ['fun-ini'] },
+    lesson('n4', 'dados', 'avancado', 1),
+  ];
+  const trail = buildTrail([...LESSONS, ...fresh], previous, 'g', '2026-12-10');
+  assert.deepEqual(trail.stages, [
+    { title: 'Base', lessons: ['fun-ini', 'n1', 'n2', 'n3', 'dados-ini', 'n4'] },
+    { title: 'Sistemas', lessons: ['arq-ini', 'arq-av'] },
+  ]);
+  assert.deepEqual(trail.lessons, trail.stages.flatMap((stage) => stage.lessons));
+  // Montar de novo não muda nada.
+  assert.deepEqual(buildTrail([...LESSONS, ...fresh], trail, 'g', '2026-12-10'), trail);
+  assert.deepEqual(trailState(trail, [...LESSONS, ...fresh]).items.at(-1).stage, { number: 2, title: 'Sistemas' });
+});
+
+test('dependências: cada aula depois das que pede; ciclo não trava; a próxima não espera por outra', () => {
+  const a = { ...lesson('a', 'dados', 'iniciante', 1), requires: ['c'] };
+  const b = lesson('b', 'dados', 'iniciante', 2);
+  const c = lesson('c', 'dados', 'iniciante', 3);
+  assert.deepEqual(byDependency([a, b, c]).map((x) => x.id), ['b', 'c', 'a']);
+  assert.equal(byDependency([a, { ...c, requires: ['a'] }]).length, 2);
+  const trail = { lessons: ['a', 'b', 'c'] };
+  assert.equal(trailState(trail, [a, b, c]).next.id, 'b');
+  assert.equal(trailState(trail, [a, b, c], { b: { done: 1 }, c: { done: 1 } }).next.id, 'a');
+  // Já começada, não espera mais.
+  assert.equal(trailState(trail, [a, b, c], { a: { step: 1, seen: 1, updatedAt: 1 } }).next.id, 'a');
 });
 
 test('a próxima aula da trilha é a em andamento mais recente; senão, a primeira não concluída', () => {

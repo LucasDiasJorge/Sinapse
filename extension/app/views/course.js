@@ -1,6 +1,6 @@
 // Curso interativo da aba Estudar, em três níveis, um por tela:
 //  - entrada (#/estudar): "Continuar" e as trilhas, uma por área da biblioteca, com o progresso;
-//  - trilha (#/trilha/<área>): as aulas agrupadas por tema e os estudos da área que ainda não viraram aula, cada um com
+//  - trilha (#/trilha/<área>): as aulas na ordem de estudar, em etapas, e os estudos da área que ainda não viraram aula, cada um com
 //    "Criar aula" (o Claude Code escreve a aula pelo host local; ver course/jobs.js);
 //  - aula (#/aula/<id>?passo=N): o texto do passo à esquerda e o diagrama com os números à direita; ← e → trocam de passo.
 // O progresso vai para meta.course, que sincroniza com o workspace como o resto.
@@ -9,13 +9,13 @@ import { formatMinutes, normalizeText, uid } from '../../lib/util.js';
 import { lessonTakeaways, practiceTaskText, projectsForLesson } from '../../lib/practice.js';
 import { perfProfile } from '../../lib/performance.js';
 import { typeById } from '../../lib/taxonomy.js';
-import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, LEVELS, lessonState, nextLesson, resetProgress } from '../../lib/course.js';
+import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, isWaiting, LEVELS, lessonState, missingBefore, nextLesson, resetProgress } from '../../lib/course.js';
 import * as store from '../store.js';
 import { emptyState } from '../components.js';
 import { setImmersive } from '../shell.js';
 import { confirmDialog, toast } from '../ui.js';
 import { call, refreshLessons } from '../sync.js';
-import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, topicsOf } from '../course/catalog.js';
+import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, sequenceOf, topicsOf } from '../course/catalog.js';
 import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
 import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
@@ -60,14 +60,20 @@ const lessonHtml = (lesson, text) => raw(lesson.origin === 'workspace' ? cleanLe
 
 // ---------- entrada da aba ----------
 
-function lessonCard(lesson, progress, area) {
+/** "Depois de: …", nas aulas que pedem outra antes. */
+const waitingText = (lesson) =>
+  isWaiting(lesson, allLessons(), progressOf()) ? `Depois de: ${missingBefore(lesson, allLessons(), progressOf()).map((other) => other.title).join(' · ')}` : '';
+
+function lessonCard(lesson, progress, area, position) {
+  const waiting = waitingText(lesson);
   const state = lessonState(progress);
   const total = lesson.steps.length;
   const reached = progress ? Math.min(total, progress.seen + 1) : 0;
   const status = state === 'done' ? '✓ concluída' : state === 'doing' ? `passo ${Math.min(total, progress.step + 1)} de ${total}` : `${total} passos`;
-  return html`<a class="cs-card is-${state}" href="#/aula/${lesson.id}" ${areaStyle(area)}>
+  return html`<a class="cs-card is-${state}${waiting ? ' is-waiting' : ''}" href="#/aula/${lesson.id}" ${areaStyle(area)}>
     <span class="cs-card-state">${status}</span>
-    <span class="cs-card-title">${lesson.title}</span>
+    <span class="cs-card-title">${String(position)}. ${lesson.title}</span>
+    ${waiting ? html`<span class="cs-card-waiting">${waiting}</span>` : ''}
     <span class="cs-card-summary">${lesson.summary}</span>
     <span class="cs-card-meta">${lesson.minutes} min · ${levelLabel(lesson)}${lesson.origin === 'workspace' && lesson.source?.title ? html` · de <i>${lesson.source.title}</i>` : ''}</span>
     <span class="cs-card-bar" aria-hidden="true"><span style="width:${state === 'done' ? 100 : Math.round((reached / total) * 100)}%"></span></span>
@@ -119,7 +125,7 @@ function trailCard() {
     ${next ? html`<a class="btn btn-primary cs-goal-next" href="#/aula/${next.id}" title="${next.title}">▶ ${nextState === 'doing' ? 'Continuar' : 'Próxima aula'}</a>` : html`<span class="cs-kicker">✓ Trilha concluída</span>`}
     <details class="cs-goal-list">
       <summary>Ver a trilha${next ? html` · próxima: <b>${next.title}</b>` : ''}</summary>
-      <ol>${items.map(({ lesson, state }) => html`<li class="is-${state}${lesson.id === next?.id ? ' is-next' : ''}"><span class="cs-goal-mark">${STATE_MARK[state]}</span><a href="#/aula/${lesson.id}">${lesson.title}</a><span class="muted small">${String(lesson.minutes)} min</span></li>`)}</ol>
+      <ol>${items.map(({ lesson, state, stage }, index) => html`${stage && stage.number !== items[index - 1]?.stage?.number ? html`<li class="cs-goal-stage">Etapa ${String(stage.number)} · ${stage.title}</li>` : ''}<li class="is-${state}${lesson.id === next?.id ? ' is-next' : ''}" title="${waitingText(lesson)}"><span class="cs-goal-mark">${STATE_MARK[state]}</span><a href="#/aula/${lesson.id}">${lesson.title}</a><span class="muted small">${String(lesson.minutes)} min</span></li>`)}</ol>
     </details>
   </section>`;
 }
@@ -172,7 +178,7 @@ export function mountCourseHome(container) {
     goalTrail = (await loadPlan()).trail;
     draw();
   };
-  loadTrail().then(() => refreshPlanFiles()).then((fresh) => fresh && loadTrail()).catch(() => {});
+  loadTrail().then(() => refreshPlanFiles()).then((fresh) => fresh && loadTrail().then(reload)).catch(() => {});
   const offJobs = onJobsChange(draw);
   const offStore = store.subscribe((change) => (change.items.length || (change.meta && change.origin !== 'course')) && draw());
   const onClick = (event) => {
@@ -189,6 +195,16 @@ export function mountCourseHome(container) {
     container.removeEventListener('click', onClick);
     window.removeEventListener('estudoteca:aulas', reload);
   };
+}
+
+/** "Antes desta aula", no primeiro passo: as que ela pede, com as que você já viu marcadas. */
+function beforeBox(lesson) {
+  const before = (lesson.requires || []).map(findLesson).filter(Boolean);
+  if (!before.length) return '';
+  return html`<div class="cs-goals cs-before"><h3>Antes desta aula</h3><ul>${before.map((other) => {
+    const state = lessonState(progressOf()[other.id]);
+    return html`<li><span class="cs-goal-mark">${STATE_MARK[state]}</span> <a href="#/aula/${other.id}">${other.title}</a></li>`;
+  })}</ul></div>`;
 }
 
 /** As aulas que combinam com a busca da aba Estudar, como linhas. */
@@ -225,6 +241,7 @@ function trailHtml(areaId) {
   const pending = trail?.pending || [];
   const progress = progressOf();
   const summary = courseSummary(lessons, progress);
+  const position = new Map(lessons.map((lesson, index) => [lesson.id, index + 1]));
   const errors = lessonErrors().filter((error) => error.startsWith(`aulas/${areaId}/`));
   return html`
     <header class="cs-trail-head" ${areaStyle(area)}>
@@ -238,7 +255,7 @@ function trailHtml(areaId) {
     ${topicsOf(lessons).map(
       ({ topic, lessons: list }) => html`<section class="cs-topic">
         <h2>${topic} <span class="muted">${list.length}</span></h2>
-        <div class="cs-cards">${list.map((lesson) => lessonCard(lesson, progress[lesson.id], area))}</div>
+        <div class="cs-cards">${list.map((lesson) => lessonCard(lesson, progress[lesson.id], area, position.get(lesson.id)))}</div>
       </section>`,
     )}
     ${!lessons.length ? html`<p class="muted">Nenhuma aula nesta trilha ainda. Crie a primeira a partir de um dos estudos abaixo.</p>` : ''}
@@ -266,6 +283,7 @@ export function renderTrail(view, route) {
   view.innerHTML = String(html`<div class="page"><p class="muted">Carregando…</p></div>`);
   loadCatalog().then(draw);
   refreshLessons().then((changed) => changed && reload()).catch(() => {});
+  refreshPlanFiles().then((fresh) => fresh && reload()).catch(() => {});
   const onClick = (event) => {
     if (event.target.closest('[data-batch="cancel"]')) return cancelQueue();
     const button = event.target.closest('[data-create]');
@@ -352,6 +370,7 @@ function stepText(lesson, index) {
     </div>
     <h2 class="cs-step-title">${step.title}</h2>
     <div class="cs-body">${step.body.map((part) => lessonHtml(lesson, BLOCK.test(part) ? part : `<p>${part}</p>`))}</div>
+    ${index === 0 ? beforeBox(lesson) : ''}
     ${index === 0 && lesson.goals?.length
       ? html`<div class="cs-goals"><h3>Nesta aula</h3><ol>${lesson.goals.map((goal) => html`<li><button type="button" data-step="${goal.step}">${goal.text}</button></li>`)}</ol></div>`
       : ''}
@@ -409,13 +428,12 @@ async function renderLesson(view, route) {
   }
   setImmersive(false);
   const area = areaById(lesson.area);
-  const trail = lessonsOfArea(lesson.area);
   const total = lesson.steps.length;
   const saved = progressOf()[lesson.id];
   const asked = Number(route.params.get('passo'));
   let current = Math.min(total - 1, Math.max(0, asked ? asked - 1 : saved && !saved.done ? saved.step : 0));
   let seen = Math.max(current, saved?.seen || 0);
-  const next = nextLesson(trail, lesson.id);
+  const next = nextLesson(sequenceOf(lesson), lesson.id);
 
   view.innerHTML = String(html`
     <div class="cs-lesson">

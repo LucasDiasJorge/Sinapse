@@ -1,7 +1,7 @@
 // Confere as aulas da pasta de dados (aulas/<área>/<id>.json; veja paths.mjs): JSON válido, passos completos, nós dentro
 // do palco, ligações e fluxos entre nós que existem, área que existe na biblioteca, arquivo na pasta da área com o nome
 // do id, id que não repete (nem com as aulas que vêm com a Sinapse) e o estudo de origem existindo. Também avisa (⚠,
-// sem reprovar) quando o desenho de uma figura tem rótulos sobrepostos ou saindo do palco (veja lesson-layout.mjs).
+// sem reprovar) quando a trilha põe uma aula antes de outra que ela pede (requires) e quando o desenho de uma figura tem rótulos sobrepostos ou saindo do palco (veja lesson-layout.mjs).
 // Uso (na pasta do app):
 //   node scripts/check-aulas.mjs                  (todas)
 //   node scripts/check-aulas.mjs <arquivo.json>…  (só essas, mas o id é comparado com todas)
@@ -37,6 +37,27 @@ for (const file of every) {
   if (!owners.has(id)) owners.set(id, relative(file));
 }
 
+// As aulas que cada uma pede antes (requires): precisam existir e não podem formar um círculo.
+const requires = new Map();
+for (const file of every) {
+  const { lesson } = parseLessonFile(fs.readFileSync(file, 'utf8'), relative(file));
+  if (lesson) requires.set(lesson.id, Array.isArray(lesson.requires) ? lesson.requires : []);
+}
+function inCircle(id) {
+  const seen = new Set();
+  const left = [...(requires.get(id) || [])];
+  while (left.length) {
+    const at = left.pop();
+    if (at === id) return true;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    left.push(...(requires.get(at) || []));
+  }
+  return false;
+}
+const trailFile = path.join(dataDir, 'plano', 'trilha.json');
+const trail = fs.existsSync(trailFile) ? JSON.parse(fs.readFileSync(trailFile, 'utf8')).lessons || [] : [];
+
 let failures = 0;
 for (const file of chosen) {
   const name = relative(file);
@@ -56,6 +77,14 @@ for (const file of chosen) {
       if (!lesson.topic) problems.push('falta topic (o tema que agrupa a aula na trilha)');
       if (!lesson.source?.itemId) problems.push('falta source.itemId (o estudo de onde a aula saiu)');
       else if (!fs.existsSync(path.join(library, 'items', `${lesson.source.itemId}.json`))) problems.push(`o estudo ${lesson.source.itemId} não existe na biblioteca`);
+      if (lesson.requires !== undefined && !(Array.isArray(lesson.requires) && lesson.requires.every((id) => typeof id === 'string'))) problems.push('requires deve ser uma lista de ids de aulas');
+      else {
+        for (const id of lesson.requires || []) {
+          if (!requires.has(id)) problems.push(`requires: a aula "${id}" não existe`);
+          else if (trail.includes(id) && trail.includes(lesson.id) && trail.indexOf(id) > trail.indexOf(lesson.id)) warnings.push(`na trilha (plano/trilha.json), vem antes de "${id}", que ela pede`);
+        }
+        if (inCircle(lesson.id)) problems.push('requires: as aulas pedem umas às outras em círculo');
+      }
       if (lesson.steps.at(-1)?.chapter !== 'recap') problems.push('o último passo deve ser o resumo (chapter "recap")');
       if (!lesson.steps.some((step) => step.check)) problems.push('falta um teste rápido (check) em algum passo, de preferência no resumo');
       lesson.steps.forEach((step, i) => layoutWarnings(step.scene).forEach((w) => warnings.push(`passo ${i} (${step.short || step.title}): ${w}`)));

@@ -9544,6 +9544,30 @@ a.cs-card:hover {
 .cs-goal-list li.is-next {
   background: var(--bg-hover);
 }
+.cs-goal-list li.cs-goal-stage {
+  padding-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.cs-before ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cs-before li {
+  padding: 4px 0;
+}
+.cs-before .cs-goal-mark {
+  display: inline-block;
+}
+.cs-card-waiting {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.cs-card.is-waiting .cs-card-title {
+  color: var(--text-dim);
+}
 .cs-goal-mark {
   width: 14px;
   color: var(--accent-ink);

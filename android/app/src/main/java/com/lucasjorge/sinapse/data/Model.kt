@@ -322,6 +322,9 @@ class Lesson(val json: JsonObject, val path: String) {
     val area get() = json.str("area", path.split('/').getOrElse(1) { FALLBACK_CATEGORY })
     val topic get() = json.str("topic")
     val order get() = json.long("order", 9999)
+
+    /** As aulas para ver antes desta (ids). */
+    val requires get() = json.strings("requires")
     val steps get() = json.objects("steps")
     val goals get() = json.objects("goals")
     val metrics get() = json.objects("metrics")
@@ -460,6 +463,13 @@ data class Library(
     fun note(id: String) = notes.firstOrNull { it.id == id }
     fun project(id: String) = projects.firstOrNull { it.id == id }
     fun lesson(id: String) = lessons.firstOrNull { it.id == id }
+    fun lessonState(id: String) = course[id]?.state ?: "new"
+
+    /** As aulas que vêm antes desta e ainda não foram concluídas (missingBefore da extensão). */
+    fun missingBefore(lesson: Lesson) = lesson.requires.mapNotNull(::lesson).filter { lessonState(it.id) != "done" }
+
+    /** A aula ainda espera por outra; uma já começada não espera mais. É um aviso: dá para abrir do mesmo jeito. */
+    fun isWaiting(lesson: Lesson) = lessonState(lesson.id) == "new" && missingBefore(lesson).isNotEmpty()
 
     companion object {
         fun from(files: Map<String, String>): Library {
@@ -483,15 +493,18 @@ data class Library(
             }
             val categories = meta?.objects("categories")?.map(Category::from)?.takeIf { it.isNotEmpty() } ?: listOf(Category.FALLBACK)
             val course = meta?.obj("course")?.mapNotNull { (id, value) -> LessonProgress.from(value as? JsonObject)?.let { id to it } }?.toMap().orEmpty()
+            val plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles[Paths.PLAN_ANSWERS_DESKTOP], planFiles[Paths.PLAN_SCENARIOS])
+            // As aulas na ordem da trilha; as de fora dela, pela área e pela ordem na área.
+            val position = plan.trail.withIndex().associate { it.value to it.index }
             return Library(
                 items = items.sortedByDescending { it.createdAt },
                 notes = notes.sortedByDescending { it.createdAt },
                 projects = projects.sortedByDescending { it.updatedAt },
                 categories = if (categories.any { it.id == FALLBACK_CATEGORY }) categories else categories + Category.FALLBACK,
-                lessons = lessons.sortedWith(compareBy({ it.area }, { it.order }, { it.title })),
+                lessons = lessons.sortedWith(compareBy({ position[it.id] ?: Int.MAX_VALUE }, { it.area }, { it.order }, { it.title })),
                 course = course,
                 meta = meta,
-                plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles[Paths.PLAN_ANSWERS_DESKTOP], planFiles[Paths.PLAN_SCENARIOS]),
+                plan = plan,
             )
         }
     }

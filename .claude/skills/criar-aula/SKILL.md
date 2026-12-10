@@ -68,6 +68,7 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
   "area": "arquitetura",                 // id da categoria do estudo (o .md mostra); também a pasta
   "topic": "Microsserviços",             // agrupa na trilha: de preferência uma das subcategorias da área (o .md lista)
   "order": 50,                           // ordem na trilha: o próximo múltiplo de 10 depois das aulas da pasta
+  "requires": ["transacao-nao-e-escudo"],  // ids das aulas para ver antes desta; [] se não pede nenhuma
   "source": { "itemId": "itm_…", "title": "título do estudo", "url": "url do estudo ou vazio" },
   "createdAt": "AAAA-MM-DD",
   "createdBy": "claude-code",
@@ -79,6 +80,9 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
 
 - `metrics`: 2 a 4. `unit`: `"ms"` (vira segundos acima de 1000), `"%"`, `"/s"`, `""` ou uma palavra curta.
   `better`: `"low"`, `"high"` ou ausente (neutro). A tela mostra seta verde/vermelha quando o valor melhora/piora.
+- `requires`: de 0 a 3 aulas que ensinam o que esta usa sem explicar. Veja os ids que existem com Glob
+  (`<dados>/aulas/*/*.json`; o nome do arquivo é o id, sem abrir as aulas) e cite só a dependência direta. Na dúvida,
+  `[]`. É o que põe a aula nova no lugar certo da trilha.
 - `goals`: 3 a 5; `step` é o índice (a partir de 0) do passo que explica o objetivo.
 
 Cada passo:

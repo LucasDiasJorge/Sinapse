@@ -35,6 +35,12 @@ export async function refreshPlanFiles() {
   }
 }
 
+/** Só a trilha (plano/trilha.json), da última cópia. */
+export async function loadTrail() {
+  const { [PLAN_KEY]: plan } = await chrome.storage.local.get(PLAN_KEY);
+  return parse(plan?.files?.[TRAIL_FILE]);
+}
+
 /** A trilha, o plano de hoje, as aulas e o progresso: { trail, today, lessons, progress }. */
 export async function loadPlan() {
   const { [PLAN_KEY]: plan, [LESSONS_KEY]: lessonFiles } = await chrome.storage.local.get([PLAN_KEY, LESSONS_KEY]);
