@@ -1,5 +1,6 @@
 package com.lucasjorge.sinapse.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,14 +43,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.data.Item
 import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.STATUSES
+import com.lucasjorge.sinapse.data.Streak
+import com.lucasjorge.sinapse.data.Streaks
 import com.lucasjorge.sinapse.data.normalizeText
 import com.lucasjorge.sinapse.data.statusOf
 import com.lucasjorge.sinapse.data.typeOf
 import com.lucasjorge.sinapse.repository
+import java.text.NumberFormat
+import java.util.Locale
 
 private val SORTS = listOf("priority" to "Prioridade", "recent" to "Mais recentes", "opened" to "Abertos por último", "title" to "Título")
 
@@ -62,6 +68,12 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
     var category by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf("priority") }
     var sortMenu by remember { mutableStateOf(false) }
+    val streakError by repository.streakError.collectAsStateWithLifecycle()
+    // Cada vez que a tela volta (de outro app, por exemplo depois de um commit), confere a sequência.
+    LifecycleResumeEffect(Unit) {
+        repository.refreshStreak()
+        onPauseOrDispose {}
+    }
 
     // O texto de busca de cada estudo, já normalizado: refeito só quando a biblioteca muda, não a cada letra digitada.
     val index = remember(library) { searchIndex(library) }
@@ -86,6 +98,9 @@ fun LibraryScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (repository.isConfigured) {
+                item { StreakCard(Streaks.of(library.contributions), streakError, onRefresh = { repository.refreshStreak(force = true) }) }
+            }
             item {
                 OutlinedTextField(
                     value = query,
@@ -208,6 +223,48 @@ fun ItemRow(item: Item, library: Library, onClick: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text("${item.percent}%", style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+    }
+}
+
+/** A sequência de dias com commit no GitHub (o 🔥 do Painel do PC). O toque lê de novo. */
+@Composable
+private fun StreakCard(streak: Streak?, error: String, onRefresh: () -> Unit) {
+    val t = Sinapse.tokens
+    val pending = streak != null && streak.current > 0 && !streak.today
+    Surface(
+        onClick = onRefresh,
+        shape = RoundedCornerShape(12.dp),
+        color = glassFill(),
+        border = if (pending) BorderStroke(1.dp, t.warn.copy(alpha = 0.7f)) else glassBorder(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("🔥", style = MaterialTheme.typography.headlineMedium)
+            Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val number = NumberFormat.getIntegerInstance(Locale("pt", "BR"))
+                Text(
+                    when (streak?.current) {
+                        null -> "Sequência no GitHub"
+                        1 -> "1 dia seguido"
+                        else -> "${number.format(streak.current)} dias seguidos"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                val (line, color) = when {
+                    streak == null -> "Toque para ler." to t.textDim
+                    streak.today -> "✓ Hoje já conta" to t.ok
+                    pending -> "Falta o commit de hoje: vai até a meia-noite" to t.warn
+                    else -> "Comece hoje: um commit já conta" to t.textDim
+                }
+                Text(line, style = MaterialTheme.typography.bodySmall, color = color)
+                if (streak != null) {
+                    val goal = if (streak.current > 0) "faltam ${number.format(streak.milestone - streak.current)} para ${number.format(streak.milestone)}" else ""
+                    val best = if (streak.longest > streak.current) "maior: ${number.format(streak.longest)}" else if (streak.current > 0) "é a sua maior" else ""
+                    Text(listOf(best, goal).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = t.textFaint)
+                }
+                if (error.isNotEmpty()) Text(error, style = MaterialTheme.typography.labelSmall, color = t.danger)
             }
         }
     }

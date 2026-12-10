@@ -76,6 +76,26 @@ class Settings(context: Context) {
             else prefs.edit().putString("remDate", value.date).putBoolean("remLessonShown", value.lesson).putInt("remAsked", value.asked).apply()
         }
 
+    /** O último push de cada repositório, lido do GitHub: { "dono/nome": quando }. Só deste celular, para os projetos. */
+    var pushed: Map<String, Long>
+        get() = prefs.getString("pushed", null)?.let(StableJson::parseObject)?.let { map -> map.keys.associateWith { map.long(it) } }.orEmpty()
+        set(value) = prefs.edit()
+            .putString("pushed", StableJson.write(kotlinx.serialization.json.JsonObject(value.mapValues { json(it.value) })))
+            .putLong("pushedReadAt", System.currentTimeMillis())
+            .apply()
+
+    val pushedReadAt get() = prefs.getLong("pushedReadAt", 0)
+
+    /** As contribuições de cada dia, lidas do GitHub por este celular: { "AAAA-MM-DD": quantas }. */
+    var contributions: Map<String, Int>
+        get() = prefs.getString("contributions", null)?.let(StableJson::parseObject)?.let { map -> map.keys.associateWith { map.long(it).toInt() } }.orEmpty()
+        set(value) = prefs.edit()
+            .putString("contributions", StableJson.write(kotlinx.serialization.json.JsonObject(value.mapValues { json(it.value) })))
+            .putLong("contributionsReadAt", System.currentTimeMillis())
+            .apply()
+
+    val contributionsReadAt get() = prefs.getLong("contributionsReadAt", 0)
+
     var token: String
         get() = prefs.getString("token", null)?.let { runCatching { decrypt(it) }.getOrNull() } ?: ""
         set(value) {

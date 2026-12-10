@@ -90,4 +90,8 @@ class SyncEngine(private val store: LocalStore, private val config: SyncConfig, 
     }
 
     fun check(): Pair<String, String> = api.check()
+
+    fun listPushed(): Map<String, Long> = api.listPushed()
+
+    fun contributions(): Map<String, Int> = api.contributions()
 }

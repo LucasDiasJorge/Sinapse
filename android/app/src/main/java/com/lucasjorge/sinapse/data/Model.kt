@@ -208,7 +208,7 @@ class Review(val json: JsonObject) {
     }
 }
 
-class Project(val json: JsonObject) {
+class Project(val json: JsonObject, pushed: Map<String, Long> = emptyMap()) {
     val id get() = json.str("id")
     val name get() = json.str("name", "Sem nome")
     val description get() = json.str("description")
@@ -229,8 +229,8 @@ class Project(val json: JsonObject) {
     val review get() = repo?.obj("ai")?.let(::Review)
     val history get() = repo?.objects("history").orEmpty().map { it.long("at") to it.long("score").toInt() }
     val score get() = analysis?.score
-    /** O último commit no GitHub, lido na análise do código (de qualquer versão); 0 quando não há. */
-    val lastCommitAt get() = repo?.obj("analysis")?.obj("stats")?.long("lastCommitAt") ?: 0L
+    /** O commit mais recente que se conhece: o da análise do código (de qualquer versão) ou o último push; 0 quando não há. */
+    val lastCommitAt = maxOf(repo?.obj("analysis")?.obj("stats")?.long("lastCommitAt") ?: 0L, pushed[fullName.lowercase()] ?: 0L)
     /** ★ Projeto importante (de referência). */
     val important get() = json.bool("important")
     /** Pedidos ao PC (reanalisar, puxar, Claude Code), por tipo. */
@@ -457,6 +457,10 @@ data class Library(
     val course: Map<String, LessonProgress> = emptyMap(),
     val meta: JsonObject? = null,
     val plan: Plan = Plan(),
+    /** O último "atualizar todos" os projetos no PC. */
+    val pull: PullStatus? = null,
+    /** As contribuições no GitHub de cada dia, para a sequência. */
+    val contributions: Map<String, Int> = emptyMap(),
 ) {
     fun category(id: String) = categories.firstOrNull { it.id == id } ?: categories.firstOrNull { it.id == FALLBACK_CATEGORY } ?: Category.FALLBACK
     fun item(id: String) = items.firstOrNull { it.id == id }
@@ -472,10 +476,11 @@ data class Library(
     fun isWaiting(lesson: Lesson) = lessonState(lesson.id) == "new" && missingBefore(lesson).isNotEmpty()
 
     companion object {
-        fun from(files: Map<String, String>): Library {
+        /** pushed: o último push de cada repositório que o celular leu do GitHub. */
+        fun from(files: Map<String, String>, pushed: Map<String, Long> = emptyMap(), contributions: Map<String, Int> = emptyMap()): Library {
             val items = ArrayList<Item>()
             val notes = ArrayList<Note>()
-            val projects = ArrayList<Project>()
+            val projects = ArrayList<JsonObject>()
             val lessons = ArrayList<Lesson>()
             var meta: JsonObject? = null
             val planFiles = HashMap<String, JsonObject>()
@@ -487,24 +492,28 @@ data class Library(
                     value.bool("deleted") -> Unit
                     path.startsWith(Paths.ITEMS) -> items += Item(value)
                     path.startsWith(Paths.NOTES) -> notes += Note(value)
-                    path.startsWith(Paths.PROJECTS) -> projects += Project(value)
+                    path.startsWith(Paths.PROJECTS) -> projects += value
                     path.startsWith(Paths.LESSONS) -> if (value.arr("steps").isNotEmpty()) lessons += Lesson(value, path)
                 }
             }
             val categories = meta?.objects("categories")?.map(Category::from)?.takeIf { it.isNotEmpty() } ?: listOf(Category.FALLBACK)
             val course = meta?.obj("course")?.mapNotNull { (id, value) -> LessonProgress.from(value as? JsonObject)?.let { id to it } }?.toMap().orEmpty()
             val plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles.filterKeys { it != Paths.PLAN_ANSWERS && Paths.PLAN_ANSWERS_FILE.matches(it) }.values.toList(), planFiles[Paths.PLAN_SCENARIOS])
+            val activity = planFiles.filterKeys { Paths.PROJECTS_FILE.matches(it) }
+            val lastPush = ProjectActivity.pushed(pushed, activity.values)
             // As aulas na ordem da trilha; as de fora dela, pela área e pela ordem na área.
             val position = plan.trail.withIndex().associate { it.value to it.index }
             return Library(
                 items = items.sortedByDescending { it.createdAt },
                 notes = notes.sortedByDescending { it.createdAt },
-                projects = projects.sortedByDescending { it.updatedAt },
+                projects = projects.map { Project(it, lastPush) }.sortedByDescending { it.updatedAt },
                 categories = if (categories.any { it.id == FALLBACK_CATEGORY }) categories else categories + Category.FALLBACK,
                 lessons = lessons.sortedWith(compareBy({ position[it.id] ?: Int.MAX_VALUE }, { it.area }, { it.order }, { it.title })),
                 course = course,
                 meta = meta,
                 plan = plan,
+                pull = ProjectActivity.status(activity),
+                contributions = Streaks.merge(contributions, activity.values),
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.lucasjorge.sinapse.data
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,6 +28,13 @@ class GitHubApi(private val config: SyncConfig, private val token: String) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
     private val base = "https://api.github.com/repos/${config.owner}/${config.repo}"
+    private companion object {
+        const val PUSHED_QUERY =
+            "query(\$after: String) { viewer { repositories(first: 100, after: \$after, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], " +
+                "ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: { field: PUSHED_AT, direction: DESC }) " +
+                "{ pageInfo { hasNextPage endCursor } nodes { nameWithOwner pushedAt } } } }"
+    }
+
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun request(method: String, path: String, body: JsonObject? = null): JsonObject {
@@ -59,6 +67,50 @@ class GitHubApi(private val config: SyncConfig, private val token: String) {
     fun check(): Pair<String, String> {
         val repo = request("GET", "")
         return repo.str("full_name") to repo.str("default_branch").ifEmpty { "main" }
+    }
+
+    private fun query(query: String, variables: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()): JsonObject {
+        val response = request("POST", "https://api.github.com/graphql", JsonObject(mapOf("query" to json(query), "variables" to JsonObject(variables))))
+        return response.obj("data")?.obj("viewer") ?: throw GitHubException(response.objects("errors").firstOrNull()?.str("message") ?: "O GitHub não respondeu à consulta.")
+    }
+
+    /** As contribuições de cada dia do dono do token, desde a criação da conta (um contributionsCollection por ano). */
+    fun contributions(): Map<String, Int> {
+        val created = query("query { viewer { createdAt } }").str("createdAt")
+        val thisYear = java.time.LocalDate.now().year
+        val first = created.take(4).toIntOrNull() ?: thisYear
+        val fields = (first..thisYear).joinToString(" ") { year ->
+            "y$year: contributionsCollection(from: \"$year-01-01T00:00:00Z\", to: \"$year-12-31T23:59:59Z\") { contributionCalendar { weeks { contributionDays { date contributionCount } } } }"
+        }
+        val viewer = query("query { viewer { $fields } }")
+        val out = HashMap<String, Int>()
+        for (year in first..thisYear) {
+            for (week in viewer.obj("y$year")?.obj("contributionCalendar")?.objects("weeks").orEmpty()) {
+                for (day in week.objects("contributionDays")) {
+                    val count = day.long("contributionCount").toInt()
+                    if (count > 0) out[day.str("date")] = count
+                }
+            }
+        }
+        return out
+    }
+
+    /** O último push de cada repositório do dono do token: { "dono/nome": quando }. Só nomes e datas, 100 por página. */
+    fun listPushed(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        var after: String? = null
+        repeat(20) {
+            val page = query(PUSHED_QUERY, mapOf("after" to (after?.let { json(it) } ?: JsonNull))).obj("repositories")
+                ?: throw GitHubException("O GitHub não devolveu os repositórios.")
+            for (node in page.objects("nodes")) {
+                val at = runCatching { java.time.Instant.parse(node.str("pushedAt")).toEpochMilli() }.getOrNull() ?: continue
+                out[node.str("nameWithOwner")] = at
+            }
+            val info = page.obj("pageInfo")
+            if (info?.bool("hasNextPage") != true) return out
+            after = info.str("endCursor")
+        }
+        return out
     }
 
     fun headCommit(): String =

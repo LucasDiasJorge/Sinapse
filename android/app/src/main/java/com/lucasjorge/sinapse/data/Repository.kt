@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +25,9 @@ data class SyncStatus(
     val pending: Int = 0,
 )
 
+/** De quanto em quanto tempo a sincronização confere no GitHub o último push dos projetos. */
+private const val PUSHED_MAX_AGE = 60L * 60 * 1000
+
 /** O ponto único do app: a biblioteca em memória, as edições (que vão para a cópia local) e a sincronização. */
 class Repository(context: Context) {
     private val app = context.applicationContext
@@ -32,7 +36,7 @@ class Repository(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncLock = Mutex()
 
-    private val _library = MutableStateFlow(Library.from(store.snapshot()))
+    private val _library = MutableStateFlow(Library.from(store.snapshot(), settings.pushed, settings.contributions))
     val library: StateFlow<Library> = _library.asStateFlow()
 
     private val _sync = MutableStateFlow(SyncStatus(last = store.last, pending = store.dirtyCount()))
@@ -57,7 +61,7 @@ class Repository(context: Context) {
     }
 
     private fun reload() {
-        _library.value = Library.from(store.snapshot())
+        _library.value = Library.from(store.snapshot(), settings.pushed, settings.contributions)
         _sync.update { it.copy(pending = store.dirtyCount()) }
     }
 
@@ -75,6 +79,7 @@ class Repository(context: Context) {
             } catch (error: Exception) {
                 SyncResult(at = System.currentTimeMillis(), error = error.message ?: error.javaClass.simpleName).also { store.finish(it) }
             }
+            if (result.error.isEmpty() && System.currentTimeMillis() - settings.pushedReadAt > PUSHED_MAX_AGE) readPushed()
             reload()
             _sync.update { it.copy(running = false, message = "", last = result, pending = store.dirtyCount()) }
             result
@@ -282,6 +287,72 @@ class Repository(context: Context) {
         }
         // Um pedido é pequeno, mas a sincronização também puxa: nos dados móveis ele espera o Wi-Fi ou o botão da nuvem.
         autoSync()
+    }
+
+    private val _projectsUpdate = MutableStateFlow("")
+
+    /** "" ou o que o celular está fazendo (ou por que não conseguiu) no "atualizar todos" os projetos. */
+    val projectsUpdate: StateFlow<String> = _projectsUpdate.asStateFlow()
+
+    /** Lê do GitHub o último push de cada repositório. → o erro, ou "". */
+    private suspend fun readPushed(): String = withContext(Dispatchers.IO) {
+        try {
+            settings.pushed = engine().listPushed()
+            ""
+        } catch (error: Exception) {
+            error.message ?: error.javaClass.simpleName
+        }
+    }
+
+    /**
+     * "Atualizar todos": as datas dos commits vêm do GitHub na hora, e o git pull nos clones fica pedido ao PC (a Sinapse
+     * aberta lá acha o pedido na sincronização dela e devolve o resumo).
+     */
+    fun updateAllProjects() {
+        if (!isConfigured) {
+            _projectsUpdate.value = "Configure o repositório e o token do GitHub."
+            return
+        }
+        store.edit(Paths.PROJECTS_PHONE, StableJson.write(ProjectActivity.request()))
+        reload()
+        autoSync()
+        _projectsUpdate.value = "Lendo as datas no GitHub…"
+        scope.launch {
+            val error = readPushed()
+            reload()
+            _projectsUpdate.value = if (error.isEmpty()) "" else "Não deu para ler as datas no GitHub: $error"
+        }
+    }
+
+    // ---------- sequência ----------
+
+    private val _streakError = MutableStateFlow("")
+
+    /** Por que a última leitura das contribuições no GitHub falhou, ou "". */
+    val streakError: StateFlow<String> = _streakError.asStateFlow()
+
+    private val streakLock = Mutex()
+
+    /**
+     * Lê as contribuições do GitHub. Sozinho (force = false): só no Wi-Fi, e de novo depois de 10 min enquanto falta o
+     * commit de hoje, senão de hora em hora. Pelo toque no cartão (force): na hora, em qualquer rede.
+     */
+    fun refreshStreak(force: Boolean = false) {
+        if (!isConfigured || streakLock.isLocked) return
+        val counted = Streaks.of(library.value.contributions)?.today == true
+        val maxAge = if (counted) 60L * 60 * 1000 else 10L * 60 * 1000
+        if (!force && (!onUnmeteredNetwork() || System.currentTimeMillis() - settings.contributionsReadAt < maxAge)) return
+        scope.launch {
+            streakLock.withLock {
+                try {
+                    settings.contributions = engine().contributions()
+                    _streakError.value = ""
+                    reload()
+                } catch (error: Exception) {
+                    _streakError.value = error.message ?: error.javaClass.simpleName
+                }
+            }
+        }
     }
 
     // ---------- aulas ----------
