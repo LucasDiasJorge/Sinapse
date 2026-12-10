@@ -77,4 +77,4 @@ barra de título (busca Ctrl+K)
 - [ ] Funciona só com teclado; foco visível; `aria-label` nos ícones; `lang="pt-BR"`.
 - [ ] Bom nos dois temas e nas duas fontes; sem cor fixa; sem caixa-alta; estados não dependem só de cor.
 - [ ] Estreito (≈ 700 px de tela) e largo (≈ 1500 px) sem quebrar; textos longos truncam com `…`.
-- [ ] `node scripts/check-ui.mjs` sem erros.
+- [ ] `node scripts/check-ui.ts` sem erros.
