@@ -55,10 +55,10 @@ class GitHubApi(private val config: SyncConfig, private val token: String) {
         }
     }
 
-    /** Confere o token e o repositório. */
-    fun check(): String {
+    /** Confere o token e o repositório: o nome completo e a branch principal dele. */
+    fun check(): Pair<String, String> {
         val repo = request("GET", "")
-        return repo.str("full_name")
+        return repo.str("full_name") to repo.str("default_branch").ifEmpty { "main" }
     }
 
     fun headCommit(): String =

@@ -36,6 +36,7 @@ import * as flashcards from './views/flashcards.js';
 import * as importView from './views/import.js';
 import * as github from './views/github.js';
 import * as notes from './views/notes.js';
+import * as connect from './views/connect.js';
 import * as weekly from './views/weekly.js';
 import * as knowledge from './views/knowledge.js';
 import { reviewDue } from '../lib/weekly.js';
@@ -58,6 +59,7 @@ const ROUTES = {
   projetos: { render: projects.renderList, title: 'Projetos' },
   projeto: { render: projects.renderDetail, title: 'Projeto', nav: 'projetos' },
   github: { render: github.render, title: 'Importar do GitHub', nav: 'projetos' },
+  conectar: { render: connect.render, title: 'Conectar' },
   config: { render: settings.render, title: 'Configurações' },
 };
 

@@ -1,7 +1,9 @@
 // A sincronização com o workspace na tela: o botão da barra lateral e o painel das configurações.
 import { copyText, html } from '../lib/dom.js';
 import { relativeTime } from '../lib/util.js';
-import { toast } from './ui.js';
+import { clearLink, getLink, repoUrl } from '../lib/github-workspace.js';
+import { connectForm, wireConnectForm } from './connect.js';
+import { confirmDialog, toast } from './ui.js';
 import { call, describeSync, installCommand, isSyncing, sync, syncState } from './sync.js';
 import { scanRepos } from './local-repos.js';
 
@@ -10,7 +12,7 @@ const MODES = {
   pull: { pull: true, push: false },
   push: { pull: false, push: true },
 };
-const needsSetup = (error) => ['NOT_INSTALLED', 'FORBIDDEN', 'CONFIG'].includes(error.code);
+const needsSetup = (error) => ['NOT_INSTALLED', 'FORBIDDEN', 'CONFIG', 'AUTH', 'PERMISSION', 'NOT_FOUND'].includes(error.code);
 
 /** Sincroniza mostrando o andamento e o resultado em avisos. Devolve o resultado, ou null se falhou. */
 export async function runSync(mode = 'both') {
@@ -28,7 +30,7 @@ export async function runSync(mode = 'both') {
     toast(`Sincronização: ${error.message}`, {
       type: 'error',
       timeout: 15000,
-      action: needsSetup(error) ? { label: 'Como instalar', onClick: () => (location.hash = '#/config') } : null,
+      action: needsSetup(error) ? { label: 'Conectar', onClick: () => (location.hash = '#/config') } : null,
     });
     return null;
   } finally {
@@ -42,17 +44,50 @@ export function initSyncButton() {
   document.getElementById('sync-button').addEventListener('click', () => runSync('both'));
 }
 
-function setupHtml(error) {
+const HOST_EXTRAS = 'criar aulas com o Claude Code, clonar e revisar os projetos, a voz neural e a cor do Windows';
+
+/** Sem host e sem link: conectar com o link e um token. O host local fica como opção, fechado. */
+function setupHtml(error, form) {
   return html`
     <h2>🗂 Workspace e Git</h2>
-    <div class="callout">${error.message}</div>
-    <p class="small">Para os estudos, o progresso e o roadmap virem do workspace (e irem para o Git por um botão), instale o host local uma vez. No PowerShell, na raiz do workspace:</p>
-    <pre class="mono ws-command">${installCommand()}</pre>
+    <p class="small">Para os estudos, o progresso, as aulas e o roadmap virem do seu repositório (e voltarem para ele por um botão), bastam o link dele e um token.</p>
+    ${form}
+    <details class="connect-host">
+      <summary>Usar o programa local em vez do token</summary>
+      ${error.code === 'NOT_INSTALLED' ? '' : html`<div class="callout small">${error.message}</div>`}
+      <p class="small">Precisa do Node.js, do Git e dos repositórios clonados. Ele também serve para ${HOST_EXTRAS}. No PowerShell, na pasta da Sinapse:</p>
+      <pre class="mono ws-command">${installCommand()}</pre>
+      <div class="row row-wrap">
+        <button class="btn" type="button" data-ws="copy">📋 Copiar comando</button>
+        <button class="btn" type="button" data-ws="refresh">↻ Tentar de novo</button>
+      </div>
+    </details>`;
+}
+
+/** Com o link: a sincronização vai direto ao GitHub. */
+function linkedHtml(link, state, form) {
+  const days = link.expiresAt ? Math.ceil((link.expiresAt - Date.now()) / 86_400_000) : null;
+  const token = days == null ? (link.token ? 'guardado neste navegador' : 'o do seu login no GitHub') : days <= 0 ? 'vencido: crie outro' : `vence em ${days} dia(s)`;
+  return html`
+    <h2>🗂 Workspace e Git</h2>
+    <p class="small muted">Os estudos, as notas, os projetos, o progresso e os textos capturados ficam no repositório, um arquivo por estudo. <strong>Sincronizar</strong> traz o que mudou lá, mescla com o que há aqui e envia. PDFs, vídeos e áudios guardados na extensão não vão.</p>
+    <dl class="ws-status">
+      <dt>Repositório</dt><dd><a href="${repoUrl(link)}" target="_blank" rel="noopener noreferrer">${link.owner}/${link.repo}</a> <span class="faint">(branch ${link.branch})</span></dd>
+      <dt>Token</dt><dd>${token}</dd>
+      <dt>Última sincronização</dt><dd>${state.last ? `${relativeTime(state.last.at)}: ${describeSync(state.last.result)}` : 'nenhuma ainda nesta máquina'}</dd>
+    </dl>
+    ${link.public ? html`<div class="callout">Este repositório é público: qualquer pessoa pode ler os seus estudos e anotações. Deixe-o privado no GitHub.</div>` : ''}
+    ${days != null && days <= 14 ? html`<div class="callout small">${days <= 0 ? 'O token venceu.' : `O token vence em ${days} dia(s).`} Crie outro e cole em "Trocar o repositório ou o token".</div>` : ''}
     <div class="row row-wrap">
-      <button class="btn btn-primary" type="button" data-ws="copy">📋 Copiar comando</button>
-      <button class="btn" type="button" data-ws="refresh">↻ Tentar de novo</button>
+      <button class="btn btn-primary" type="button" data-ws="both" title="Trazer, mesclar e enviar">🔄 Sincronizar</button>
+      <button class="btn" type="button" data-ws="pull" title="Trazer e mesclar na biblioteca, sem enviar nada">⬇ Só puxar</button>
+      <button class="btn btn-ghost" type="button" data-ws="unlink">Desconectar</button>
     </div>
-    <p class="small muted">Precisa do Node.js e do Git instalados. O comando já leva o ID desta extensão, que muda conforme a pasta de onde ela foi carregada. Depois de instalar, não é preciso reiniciar o navegador.</p>`;
+    <details class="connect-host" ${days != null && days <= 0 ? 'open' : ''}>
+      <summary>Trocar o repositório ou o token</summary>
+      ${form}
+    </details>
+    <p class="small faint">Para ${HOST_EXTRAS}, é preciso o programa local (veja o README).</p>`;
 }
 
 function panelHtml(config, status, state) {
@@ -98,11 +133,15 @@ export function mountWorkspacePanel(section) {
     const fetch = fetchNext;
     fetchNext = false;
     let body;
+    const link = await getLink();
     try {
-      const [{ config }, status, state] = [await call('ping'), await call('status', { fetch }), await syncState()];
-      body = panelHtml(config, status, state);
+      if (link) body = linkedHtml(link, await syncState(), await connectForm({ label: 'Salvar e conectar' }));
+      else {
+        const [{ config }, status, state] = [await call('ping'), await call('status', { fetch }), await syncState()];
+        body = panelHtml(config, status, state);
+      }
     } catch (error) {
-      body = setupHtml(error);
+      body = setupHtml(error, await connectForm());
     }
     section.innerHTML = String(body);
   };
@@ -122,15 +161,27 @@ export function mountWorkspacePanel(section) {
         toast(error.message, { type: 'error', timeout: 9000 });
       }
       draw();
+    } else if (action === 'unlink') {
+      const ok = await confirmDialog('Os estudos continuam aqui e no GitHub. O token sai deste navegador e a Sinapse para de sincronizar.', { title: 'Desconectar do repositório?', okLabel: 'Desconectar' });
+      if (!ok) return;
+      await clearLink();
+      await chrome.storage.local.remove('workspace');
+      draw();
     } else {
       fetchNext = action === 'fetch';
       draw();
     }
   };
+  const offConnect = wireConnectForm(section, async ({ link, empty }) => {
+    toast(`Conectado a ${link.owner}/${link.repo}.`, { type: 'ok' });
+    // Com estudos no repositório, a primeira vez só traz; num repositório novo, já leva os daqui.
+    await runSync(empty ? 'both' : 'pull');
+  });
   section.addEventListener('click', onClick);
   window.addEventListener('estudoteca:sync', draw);
   draw();
   return () => {
+    offConnect();
     section.removeEventListener('click', onClick);
     window.removeEventListener('estudoteca:sync', draw);
   };

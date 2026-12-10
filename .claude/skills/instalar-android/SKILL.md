@@ -72,12 +72,12 @@ sincronizar antes, se o app ainda abrir) e só então rode `"$ADB" uninstall com
 ## 4. Primeira vez (celular novo)
 
 1. `./gradlew.bat installRelease` e abrir o app (comando acima).
-2. O app abre em **Configurações**, com dono `LucasDiasJorge`, repositório `sinapse-dados`, branch `main` e pasta
-   de dados vazia (a raiz) já preenchidos. Falta o **token do GitHub**: fine-grained, só o repositório de dados, permissão
-   **Contents: Read and write**. O app tem o botão **Criar o token no GitHub ↗**. Um token por celular é o ideal (dá
+2. O app abre em **Conectar ao repositório**, com o link do `sinapse-dados` já preenchido. Falta o **token do
+   GitHub**: o botão **Criar o token no GitHub ↗** abre o formulário com a permissão **Contents: Read and write** já
+   marcada; a pessoa escolhe só o repositório de dados, gera, copia e toca em **Colar**. Um token por celular é o ideal (dá
    para revogar um sem afetar os outros). Nunca peça nem copie o token para este chat, para arquivos ou para o `adb`: a
    pessoa cola direto no campo do celular.
-3. Tocar em **Salvar e sincronizar**. Em alguns segundos chegam a biblioteca, as anotações e as aulas.
+3. Tocar em **Conectar**. Em alguns segundos chegam a biblioteca, as anotações e as aulas.
 4. Para o celular passar a ditar anotações, ele precisa do reconhecimento de voz do sistema (app Google); aparelhos
    sem ele mostram um aviso na anotação.
 

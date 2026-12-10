@@ -1,9 +1,10 @@
-// O plano do dia no computador: lê plano/trilha.json e plano/hoje.json do workspace (pelo host local, com cópia em
-// chrome.storage para quando ele não responde), as aulas (a cópia que a aba Estudar guarda) e o progresso (meta.course);
+// O plano do dia no computador: lê plano/trilha.json e plano/hoje.json do workspace (pelo GitHub, com o link do
+// repositório, ou pelo host local, com cópia em chrome.storage para quando eles não respondem), as aulas (a cópia que a aba Estudar guarda) e o progresso (meta.course);
 // guarda as configurações dos lembretes e as respostas deste aparelho (plano/respostas/desktop.json).
 // Usado pelo background (notificações), pelo popup da pergunta (quiz/) e pela aba Estudar (a trilha).
 import * as db from './db.js';
 import { parseLessonFile } from './course.js';
+import { getLink, openRemote } from './github-workspace.js';
 import { answersFile, normalizeReminders, PLAN_FILES, recordAnswer, TODAY_FILE, TRAIL_FILE } from './daily.js';
 
 const HOST = 'com.lucasjorge.estudoteca';
@@ -22,10 +23,11 @@ const parse = (text) => {
   }
 };
 
-/** Pede ao host os arquivos do plano; sem host (ou com erro), fica a última cópia. */
+/** Pede ao GitHub (com o link) ou ao host os arquivos do plano; sem eles (ou com erro), fica a última cópia. */
 export async function refreshPlanFiles() {
   try {
-    const reply = await chrome.runtime.sendNativeMessage(HOST, { id: 1, type: 'read', paths: PLAN_FILES });
+    const remote = await openRemote();
+    const reply = remote ? { ok: true, ...(await remote.call('read', { paths: PLAN_FILES })) } : await chrome.runtime.sendNativeMessage(HOST, { id: 1, type: 'read', paths: PLAN_FILES });
     if (!reply?.ok) return false;
     const files = Object.fromEntries((reply.files || []).map((file) => [file.path, file.text]));
     await chrome.storage.local.set({ [PLAN_KEY]: { files, loadedAt: Date.now() } });
@@ -74,11 +76,19 @@ export async function getReminderState() {
 
 export const setReminderState = (state) => chrome.storage.local.set({ [STATE_KEY]: state });
 
+/** As respostas das perguntas dadas neste computador, para a sincronização pelo GitHub. */
+export async function getAnswers() {
+  const { [ANSWERS_KEY]: answers } = await chrome.storage.local.get(ANSWERS_KEY);
+  return answers || null;
+}
+
 /** Guarda a resposta aqui e no workspace (o próximo plano do dia já leva em conta o que você errou). */
 export async function saveAnswer(key, right) {
   const { [ANSWERS_KEY]: current } = await chrome.storage.local.get(ANSWERS_KEY);
   const next = recordAnswer(current, key, right);
   await chrome.storage.local.set({ [ANSWERS_KEY]: next });
+  // Com o link, a resposta vai na próxima sincronização (app/sync.js).
+  if (await getLink()) return next;
   chrome.runtime
     .sendNativeMessage(HOST, { id: 1, type: 'write', files: [{ path: answersFile(DEVICE), text: `${JSON.stringify(next, null, 2)}\n` }] })
     .catch(() => {});

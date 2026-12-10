@@ -109,7 +109,8 @@ class Repository(context: Context) {
         if (store.dirtyCount() > 0) autoSync()
     }
 
-    fun checkConnection(): String = engine().check()
+    /** Confere o token e o repositório: o nome completo e a branch principal dele. */
+    fun checkConnection(): Pair<String, String> = engine().check()
 
     /** Troca de repositório ou de pasta: a cópia local é de outro lugar e sai. */
     fun resetLocal() {

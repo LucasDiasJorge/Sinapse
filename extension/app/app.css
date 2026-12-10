@@ -9710,3 +9710,24 @@ a.cs-card:hover {
 .kn-area.is-behind .kn-area-tag {
   color: var(--warn);
 }
+
+/* Conectar ao repositório de dados (link + token): a primeira tela e as configurações. */
+.connect-page {
+  --page-max: 640px;
+}
+.connect-form input {
+  width: 100%;
+}
+.connect-form .callout {
+  margin: 0 0 10px;
+}
+.connect-host {
+  margin-top: 14px;
+}
+.connect-host summary {
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.connect-host[open] summary {
+  margin-bottom: 10px;
+}

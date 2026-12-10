@@ -16,7 +16,19 @@ O host local e os scripts acham os dados pelo `host\config.json` (que o instalad
 
 ## Instalação
 
-### Do zero, com o instalador
+### O jeito rápido: o link e um token
+
+Não precisa de Node, de Git nem de clonar o `sinapse-dados`: a extensão e o app Android falam direto com o GitHub.
+
+1. **Baixe este repositório** (no GitHub, **Code → Download ZIP**, e extraia numa pasta que vai ficar) e, em `chrome://extensions`, ligue o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e escolha a pasta `extension`.
+2. A tela **Conectar a Sinapse** abre sozinha, com o link do repositório de dados preenchido. Clique em **Criar o token no GitHub ↗**: o formulário de lá já vem com o nome e a permissão (*Contents: Read and write*); falta marcar **Only select repositories**, escolher o repositório de dados e clicar em **Generate token**.
+3. Cole o token e clique em **Conectar e trazer os estudos**.
+
+No celular é igual: o link, o token e **Conectar** (veja o [app Android](android/README.md)). O mesmo token serve nos dois, mas um por aparelho deixa revogar um sem afetar o outro. Para trocar o token ou o repositório depois: **Configurações → Workspace e Git**. Um repositório vazio também serve: o primeiro **Sincronizar** leva os seus estudos para ele.
+
+Só com o link, ficam de fora o que precisa do programa local: criar aulas com o Claude Code, clonar e revisar os projetos, a voz neural e a cor do Windows. Para isso, use o instalador abaixo.
+
+### Completo, com o instalador
 
 Clone os dois repositórios lado a lado (`git clone …/sinapse` e `git clone …/sinapse-dados`) e dê dois cliques em **`Instalar Sinapse.cmd`** (na pasta `sinapse`) ou, no PowerShell: `powershell -ExecutionPolicy Bypass -File install.ps1`. Ele faz tudo, em 7 passos, e pode rodar de novo quando quiser (o que já está pronto só é conferido):
 
@@ -446,6 +458,8 @@ Os comandos usam só o Node (sem instalar pacotes). A validação recusa ligaç�
 
 ### 🗂 Dados no workspace e Git
 
+Há dois jeitos de sincronizar: pelo **link do repositório e um token**, direto pela API do GitHub (`extension/lib/github-workspace.js`), ou pelo **host local**, com o Git e um clone nesta máquina. Com o link, ele é quem vale. As regras de mesclagem são as mesmas; as diferenças do link: cada sincronização é um commit por cima da versão do GitHub (se outro aparelho enviar um no meio, ela puxa e mescla de novo), os livros são baixados quando você os abre, e o token fica só no navegador (fora dos backups e do repositório).
+
 Com o host local instalado, os dados da Sinapse moram no workspace (o repositório `sinapse-dados`, com os dados na raiz; num workspace com outras coisas, numa pasta como `docs/estudoteca`), em arquivos que o Git versiona bem: um JSON por estudo, por projeto, por anotação e por texto capturado, além do roadmap e do catálogo de livros.
 
 **🔄 Sincronizar** (na barra lateral e em **Configurações → Workspace e Git**) faz, em ordem:
@@ -467,7 +481,7 @@ Com o host local instalado, os dados da Sinapse moram no workspace (o repositór
 | Roadmap editado à mão no VS Code | Entra no commit da próxima sincronização, e **Roadmap → ⋯ → Recarregar do workspace** mostra a mudança na hora |
 | Sem remoto ou sem rede | O commit fica local; o push dá erro com a mensagem do Git, e a próxima sincronização envia |
 
-O que vai para o Git: estudos, notas, destaques, flashcards, projetos, anotações por voz, categorias, progresso e, se a opção estiver ligada, os textos capturados (artigos, transcrições e texto dos PDFs). O que não vai: PDFs, vídeos e áudios guardados na extensão (use o backup .zip), o token do GitHub e as opções do host.
+O que vai para o Git: estudos, notas, destaques, flashcards, projetos, anotações por voz, categorias, progresso e, se a opção estiver ligada, os textos capturados (artigos, transcrições e texto dos PDFs). O que não vai: PDFs, vídeos e áudios guardados na extensão (use o backup .zip), o token e o link do GitHub e as opções do host.
 
 Em **Configurações → Workspace e Git** dá para mudar a pasta de dados, a pasta dos livros, a pasta dos repositórios (onde os projetos são clonados), a mensagem do commit, travar a sincronização numa branch e desligar os textos capturados. As opções ficam nesta máquina, em `host/config.json`. O caminho do workspace só muda rodando o `install.ps1` de novo (`-Workspace`, `-DataDir`, `-BooksDir`); `host\uninstall.ps1` remove o registro.
 

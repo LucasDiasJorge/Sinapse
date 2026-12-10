@@ -1,9 +1,12 @@
-// Dados no workspace: fala com o host local (tools/estudoteca/host) para ler e gravar a pasta de dados, rodar o Git
-// e abrir os livros. A base da extensão (chrome.storage) continua sendo a cópia de trabalho; sincronizar é:
+// Dados no workspace: fala com o GitHub (com o link do repositório: lib/github-workspace.js) ou com o host local (host/)
+// para ler e gravar a pasta de dados, sincronizar o Git e abrir os livros. A base da extensão (chrome.storage) continua sendo a cópia de trabalho; sincronizar é:
 // git pull → mesclar a pasta na base → gravar a base na pasta → commit → push.
 import * as db from '../lib/db.js';
 import * as store from './store.js';
 import { assembleRoadmap } from '../lib/roadmap.js';
+import { answersFile } from '../lib/daily.js';
+import { openRemote } from '../lib/github-workspace.js';
+import { getAnswers } from '../lib/plan-store.js';
 import { LIBRARY_DIR, filesToLibrary, libraryToFiles, mergeTombstones, reconcile } from '../lib/workspace.js';
 
 const HOST = 'com.lucasjorge.estudoteca';
@@ -74,13 +77,16 @@ export function call(type, payload = {}) {
 }
 
 /** Comando que instala o host aceitando esta extensão (o ID muda com a pasta de onde ela foi carregada). */
-export const installCommand = () => `powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\host\\install.ps1 -ExtensionId ${chrome.runtime.id}`;
+export const installCommand = () => `powershell -ExecutionPolicy Bypass -File host\\install.ps1 -ExtensionId ${chrome.runtime.id}`;
 
-async function listAll() {
+/** Quem atende a leitura e a gravação dos dados: o GitHub, se esta máquina tem o link do repositório; senão, o host. */
+const openWorkspace = async () => (await openRemote()) ?? { call };
+
+async function listAll(io) {
   const files = [];
   let offset = 0;
   while (offset != null) {
-    const page = await call('list', { offset });
+    const page = await io.call('list', { offset });
     files.push(...page.files);
     offset = page.next;
   }
@@ -88,11 +94,11 @@ async function listAll() {
 }
 
 /** Lê os arquivos pedidos: { caminho: texto }. Arquivos grandes chegam em pedaços. */
-async function readFiles(paths) {
+async function readFiles(io, paths) {
   const out = {};
   let queue = [...paths];
   while (queue.length) {
-    const response = await call('read', { paths: queue.slice(0, 500) });
+    const response = await io.call('read', { paths: queue.slice(0, 500) });
     const settled = new Set(response.missing);
     for (const file of response.files) {
       out[file.path] = file.text;
@@ -101,7 +107,7 @@ async function readFiles(paths) {
     if (response.partial) {
       let { path, text, next } = response.partial;
       while (next != null) {
-        const more = (await call('read', { paths: [path], offset: next })).partial;
+        const more = (await io.call('read', { paths: [path], offset: next })).partial;
         text += more.text;
         next = more.next;
       }
@@ -114,10 +120,10 @@ async function readFiles(paths) {
   return out;
 }
 
-async function writeFiles(files, remove) {
+async function writeFiles(io, files, remove) {
   const totals = { written: 0, removed: 0 };
   const flush = async (batch, removing = []) => {
-    const result = await call('write', { files: batch, remove: removing });
+    const result = await io.call('write', { files: batch, remove: removing });
     totals.written += result.written;
     totals.removed += result.removed;
   };
@@ -153,7 +159,7 @@ export async function syncState() {
 // ---------- sincronização ----------
 
 /** Mescla na base o que mudou na pasta desde a última sincronização, respeitando as exclusões dos dois lados. */
-async function importFolder(listing, state, result) {
+async function importFolder(io, listing, state, result) {
   const library = new Map(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
   const changed = [...library].filter(([path, hash]) => state.hashes[path] !== hash).map(([path]) => path);
   if (!changed.length) return;
@@ -163,9 +169,13 @@ async function importFolder(listing, state, result) {
     const item = path.replace(`${LIBRARY_DIR}/contents/`, `${LIBRARY_DIR}/items/`);
     if (item !== path && library.has(item)) wanted.add(item);
   }
-  const incoming = filesToLibrary(await readFiles([...wanted]));
+  const incoming = filesToLibrary(await readFiles(io, [...wanted]));
   const graves = await db.getTombstones();
   const [localItems, localProjects, localNotes] = await Promise.all([db.listItems(), db.listProjects(), db.listNotes()]);
+  // Máquina nova, ainda sem nada: fica com as configurações do repositório, em vez de mandar as de fábrica para ele.
+  if (!state.last && !localItems.length && !localProjects.length && !localNotes.length && incoming.meta?.settings) {
+    await db.saveMeta({ ...(await db.getMeta()), settings: incoming.meta.settings });
+  }
   const updatedAt = (list) => new Map(list.map((entry) => [entry.id, entry.updatedAt]));
   const items = reconcile(incoming.items.map(db.normalizeItem), incoming.tombstones.items, updatedAt(localItems), graves.items);
   const projects = reconcile(incoming.projects.map(db.normalizeProject), incoming.tombstones.projects, updatedAt(localProjects), graves.projects);
@@ -207,7 +217,7 @@ async function importFolder(listing, state, result) {
 }
 
 /** Grava na pasta o que difere da base: só vão os arquivos que mudaram aqui ou que alguém alterou lá. */
-async function exportFolder(listing, state, includeTexts, result) {
+async function exportFolder(io, listing, state, includeTexts, result) {
   const data = await db.exportData({ includeContent: includeTexts });
   const files = libraryToFiles({ ...data, contents: data.contents ?? {} }, await db.getTombstones());
   const onDisk = new Map(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
@@ -219,39 +229,55 @@ async function exportFolder(listing, state, includeTexts, result) {
     if (!untouched) pending[path] = text;
   }
   const remove = [...onDisk.keys()].filter((path) => !(path in files));
-  Object.assign(result, await writeFiles(pending, remove));
+  // Pelo GitHub, as respostas das perguntas do dia vão junto (com o host, elas são gravadas na hora).
+  const answers = io.remote ? await getAnswers() : null;
+  if (answers) pending[answersFile(io.device)] = `${JSON.stringify(answers, null, 2)}\n`;
+  Object.assign(result, await writeFiles(io, pending, remove));
   return sent;
 }
 
-async function run({ pull, push }, report) {
+async function runOnce(io, { pull, push }, report) {
   const result = { pull, push, received: 0, deleted: 0, written: 0, removed: 0, committed: false, pushed: false, files: 0, hash: '', unreadable: [] };
-  const { config } = await call('ping');
-  if (pull) {
+  const { config } = await io.call('ping');
+  // Pelo GitHub não há cópia local do repositório: até o "só enviar" parte da versão de lá.
+  if (pull || io.remote) {
     report('Puxando do Git…');
-    const pulled = await call('pull');
+    const pulled = await io.call('pull');
     result.pulled = pulled.pulled;
     result.resolved = pulled.resolved;
   }
   report('Lendo a pasta de dados…');
   const state = await syncState();
-  let listing = await listAll();
-  await importFolder(listing, state, result);
-  await cacheRoadmap(listing);
-  await cacheLessons(listing);
+  let listing = await listAll(io);
+  await importFolder(io, listing, state, result);
+  await cacheRoadmap(io, listing);
+  await cacheLessons(io, listing);
   let sent = state.sent;
   if (push) {
     report('Gravando a biblioteca na pasta…');
-    sent = await exportFolder(listing, state, config.includeTexts, result);
-    const commit = await call('commit', {});
+    sent = await exportFolder(io, listing, state, config.includeTexts, result);
+    const commit = await io.call('commit', {});
     Object.assign(result, { committed: commit.committed, files: commit.files, hash: commit.hash || '' });
     report('Enviando para o Git…');
-    result.pushed = (await call('push')).pushed;
-    listing = await listAll();
+    result.pushed = (await io.call('push')).pushed;
+    listing = await listAll(io);
   }
   const hashes = Object.fromEntries(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
   await chrome.storage.local.set({ [STATE_KEY]: { hashes, sent, last: { at: Date.now(), result } } });
   await store.reload();
   return result;
+}
+
+/** Uma sincronização. Pelo GitHub, se outro aparelho enviou um commit no meio, puxa e mescla de novo (até 3 vezes). */
+async function run(options, report) {
+  for (let attempt = 1; ; attempt++) {
+    const io = await openWorkspace();
+    try {
+      return await runOnce(io, options, report);
+    } catch (error) {
+      if (!io.remote || error.code !== 'REJECTED' || attempt === 3) throw error;
+    }
+  }
 }
 
 let running = null;
@@ -281,18 +307,38 @@ export function describeSync(result) {
 
 // ---------- roadmap e livros ----------
 
-async function cacheRoadmap(listing) {
-  const paths = listing.filter((file) => file.path === 'books.json' || file.path.startsWith('roadmaps/')).map((file) => file.path);
-  const files = await readFiles(paths);
-  const { [ROADMAP_KEY]: previous } = await chrome.storage.local.get(ROADMAP_KEY);
-  if (previous && JSON.stringify(previous.files) === JSON.stringify(files)) return;
-  await chrome.storage.local.set({ [ROADMAP_KEY]: { files, loadedAt: Date.now() } });
+/**
+ * Guarda em key os arquivos da lista, lendo só os que mudaram desde a última vez (o hash de cada um fica ao lado do
+ * texto). → true se algum mudou.
+ */
+async function refreshCache(io, key, listing) {
+  const { [key]: previous } = await chrome.storage.local.get(key);
+  const known = (file) => previous?.hashes?.[file.path] === file.hash && typeof previous.files?.[file.path] === 'string';
+  const stale = listing.filter((file) => !known(file)).map((file) => file.path);
+  const texts = { ...previous?.files, ...(stale.length ? await readFiles(io, stale) : {}) };
+  const files = {};
+  const hashes = {};
+  for (const { path, hash } of listing) {
+    if (typeof texts[path] !== 'string') continue;
+    files[path] = texts[path];
+    hashes[path] = hash;
+  }
+  const changed = !previous || JSON.stringify(previous.files) !== JSON.stringify(files);
+  if (changed || stale.length) await chrome.storage.local.set({ [key]: { files, hashes, loadedAt: changed ? Date.now() : previous.loadedAt } });
+  return changed;
+}
+
+async function cacheRoadmap(io, listing) {
+  if (!(await refreshCache(io, ROADMAP_KEY, listing.filter((file) => file.path === 'books.json' || file.path.startsWith('roadmaps/'))))) return;
   // A tela do roadmap, se estiver aberta, se redesenha com o conteúdo novo.
   window.dispatchEvent(new Event('estudoteca:roadmap'));
 }
 
 /** Relê o roadmap e o catálogo de livros da pasta do workspace (sem Git). */
-export const refreshRoadmap = async () => cacheRoadmap(await listAll());
+export async function refreshRoadmap() {
+  const io = await openWorkspace();
+  await cacheRoadmap(io, await listAll(io));
+}
 
 /** Roadmap e catálogo da última leitura do workspace, ou null se ainda não houve nenhuma. */
 export async function loadRoadmap() {
@@ -313,19 +359,18 @@ export async function loadRoadmap() {
 
 // ---------- aulas ----------
 
-async function cacheLessons(listing) {
-  const paths = listing.filter((file) => /^aulas\/[^/]+\/[^/]+\.json$/.test(file.path)).map((file) => file.path);
-  const files = paths.length ? await readFiles(paths) : {};
-  const { [LESSONS_KEY]: previous } = await chrome.storage.local.get(LESSONS_KEY);
-  if (previous && JSON.stringify(previous.files) === JSON.stringify(files)) return false;
-  await chrome.storage.local.set({ [LESSONS_KEY]: { files, loadedAt: Date.now() } });
+async function cacheLessons(io, listing) {
+  if (!(await refreshCache(io, LESSONS_KEY, listing.filter((file) => /^aulas\/[^/]+\/[^/]+\.json$/.test(file.path))))) return false;
   // A aba Estudar, se estiver aberta, se redesenha com as aulas novas.
   window.dispatchEvent(new Event('estudoteca:aulas'));
   return true;
 }
 
 /** Relê as aulas da pasta do workspace (sem Git). → true se alguma mudou. */
-export const refreshLessons = async () => cacheLessons(await listAll());
+export async function refreshLessons() {
+  const io = await openWorkspace();
+  return cacheLessons(io, await listAll(io));
+}
 
 /** Os arquivos das aulas da última leitura do workspace: { files: { caminho: texto }, loadedAt } ou null. */
 export async function loadLessonFiles() {
@@ -333,8 +378,17 @@ export async function loadLessonFiles() {
   return cache || null;
 }
 
+// Pelo GitHub: os livros já baixados nesta sessão.
+const bookUrls = new Map();
+
 /** Abre o PDF do workspace numa aba, na página pedida (visualizador do Chrome). */
 export async function openBook(book, page = 1) {
+  const remote = await openRemote();
+  if (remote) {
+    if (!bookUrls.has(book.file)) bookUrls.set(book.file, URL.createObjectURL(await remote.book(book.file)));
+    await chrome.tabs.create({ url: `${bookUrls.get(book.file)}#page=${page}` });
+    return;
+  }
   const { config } = await call('ping');
   const path = `${config.booksPath}/${book.file}`.replace(/\\/g, '/');
   await chrome.tabs.create({ url: `file:///${encodeURI(path).replace(/#/g, '%23')}#page=${page}` });
@@ -350,6 +404,8 @@ export async function openBookLink(href) {
 
 /** Traz o PDF do workspace, em blocos, como um File. onProgress(recebido, total). */
 export async function fetchBook(book, onProgress = () => {}) {
+  const remote = await openRemote();
+  if (remote) return new File([await remote.book(book.file, onProgress)], book.file, { type: 'application/pdf' });
   const parts = [];
   let offset = 0;
   while (offset != null) {

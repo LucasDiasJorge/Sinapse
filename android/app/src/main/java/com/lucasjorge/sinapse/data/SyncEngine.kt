@@ -89,5 +89,5 @@ class SyncEngine(private val store: LocalStore, private val config: SyncConfig, 
         api.blob(sha).also { store.cacheContent(sha, it) }
     }
 
-    fun check(): String = api.check()
+    fun check(): Pair<String, String> = api.check()
 }

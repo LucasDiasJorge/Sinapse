@@ -25,7 +25,7 @@ import {
   unwrapText,
 } from '../../lib/roadmap.js';
 import { roadmapToMarkdown } from '../../lib/roadmap-markdown.js';
-import { installCommand, loadRoadmap, refreshRoadmap } from '../sync.js';
+import { loadRoadmap, refreshRoadmap } from '../sync.js';
 import { seedRoadmapScores } from '../roadmap-study.js';
 import { renderTopic, scoreBadge, stars, statusIcon, statusLabel, topicHash, trackChip } from './roadmap-topic.js';
 
@@ -66,8 +66,7 @@ function renderSetup(view, error, retry) {
       <section class="panel">
         <div class="callout">${error.message}</div>
         ${setup
-          ? html`<p>O roadmap vem da pasta de dados do workspace. Instale o host local uma vez (no PowerShell, na raiz do workspace) e volte aqui:</p>
-              <pre class="mono ws-command">${installCommand()}</pre>`
+          ? html`<p>O roadmap vem do seu repositório de dados. <a href="#/conectar">Conecte com o link dele e um token</a> e volte aqui.</p>`
           : html`<p>O roadmap fica em <code>roadmaps/&lt;id&gt;/</code> dentro da pasta de dados do workspace. Confira a pasta em <a href="#/config">Configurações → Workspace e Git</a>.</p>`}
         <div class="row"><button class="btn btn-primary" type="button" id="rm-retry">↻ Tentar de novo</button><a class="btn" href="#/config">Configurações</a></div>
       </section>
