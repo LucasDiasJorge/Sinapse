@@ -5,18 +5,22 @@
 //    quem já está não muda, e quem edita o arquivo à mão (com "manual": true) para de ganhar aulas sozinho;
 //  - plano/hoje.json: a aula do dia e um lote de perguntas (os "check" das aulas), escolhidas pelo que você errou, pelo
 //    que estudou há tempo e pelo que vem a seguir na trilha;
+//  - plano/perguntas.json (escrito à mão): os cenários de arquitetura, que entram no lote junto com as das aulas;
 //  - plano/historico.json: quando cada pergunta saiu num lote, para não repetir na mesma semana.
 // Cada aparelho grava as próprias respostas em plano/respostas/<aparelho>.json (só ele escreve ali: nada a mesclar).
 // O app do celular (Android) repete a parte pequena disto (aula do dia, horários) em Kotlin: data/Daily.kt.
 
 export const TRAIL_FILE = 'plano/trilha.json';
 export const TODAY_FILE = 'plano/hoje.json';
+export const QUESTIONS_FILE = 'plano/perguntas.json';
 export const HISTORY_FILE = 'plano/historico.json';
 export const answersFile = (device) => `plano/respostas/${device}.json`;
 export const PLAN_FILES = [TRAIL_FILE, TODAY_FILE];
 
 /** Perguntas por lote: o máximo que um aparelho pode pedir por dia. */
 export const POOL_SIZE = 10;
+/** Cenários de arquitetura por lote, nas posições pares (1ª, 3ª e 5ª): com 3 perguntas por dia, 2 são de arquitetura. */
+export const SCENARIOS_PER_DAY = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Fora da trilha de "dev backend": aulas de IA e de ciência de dados.
 const OFF_TRAIL_AREAS = new Set(['ia', 'ciencia-dados']);
@@ -92,6 +96,14 @@ export function allQuestions(lessons) {
   return out;
 }
 
+/** Os cenários de plano/perguntas.json, no formato das perguntas das aulas. Cada um aponta a aula que o explica. */
+export function scenarioQuestions(file, lessons) {
+  const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
+  return (file?.questions || [])
+    .filter((x) => x?.id && x.q && Array.isArray(x.options) && x.options.length >= 2 && x.options[x.answer] !== undefined && byId.has(x.lessonId))
+    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, q: x.q, options: x.options, answer: x.answer, why: x.why || '' }));
+}
+
 /** Soma as respostas de vários aparelhos: { chave: { right, wrong, last, lastRight } }. */
 export function mergeAnswers(...files) {
   const out = {};
@@ -129,8 +141,9 @@ const shuffled = (list, seed) => [...list].sort((a, b) => hash(seed + a.key) - h
  * 3. as das próximas aulas da trilha (um gosto do que vem);
  * 4. qualquer outra.
  * Nenhuma das que saíram num lote nos últimos 7 dias volta.
+ * Os cenários de arquitetura (scenarios) entram intercalados, até SCENARIOS_PER_DAY: errados antes, depois os menos respondidos.
  */
-export function pickQuestions({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), size = POOL_SIZE }) {
+export function pickQuestions({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), size = POOL_SIZE, scenarios = [] }) {
   const now = new Date(`${date}T12:00:00`).getTime();
   const asked = (key) => {
     const at = history[key] ? new Date(`${history[key]}T12:00:00`).getTime() : 0;
@@ -149,12 +162,24 @@ export function pickQuestions({ lessons, trail, progress = {}, answers = {}, his
     shuffled(questions.filter((q) => rested(q.key, 7)), date),
     shuffled(questions, date),
   ];
+  const pickedScenarios = [
+    ...shuffled(scenarios.filter((q) => answers[q.key] && !answers[q.key].lastRight && rested(q.key, 2)), date),
+    ...shuffled(scenarios.filter((q) => rested(q.key, 7)), date).sort((a, b) => answeredCount(a.key) - answeredCount(b.key)),
+  ].filter((q, index, all) => all.findIndex((x) => x.key === q.key) === index).slice(0, Math.min(SCENARIOS_PER_DAY, Math.ceil(size / 2)));
+  const lessonSize = size - pickedScenarios.length;
+  // Intercala: cenário, aula, cenário, aula… e o resto das aulas no fim.
+  const weave = (list) => {
+    const mixed = [];
+    for (let i = 0; i < Math.max(list.length, pickedScenarios.length); i++) mixed.push(...[pickedScenarios[i], list[i]].filter(Boolean));
+    return mixed;
+  };
+
   const out = [];
   const taken = new Set();
   const perLesson = new Map();
   for (const group of groups) {
     for (const question of group) {
-      if (out.length >= size) return out;
+      if (out.length >= lessonSize) return weave(out);
       if (taken.has(question.key)) continue;
       // No máximo duas da mesma aula por dia.
       if ((perLesson.get(question.lessonId) || 0) >= 2 && group !== groups.at(-1)) continue;
@@ -163,18 +188,18 @@ export function pickQuestions({ lessons, trail, progress = {}, answers = {}, his
       out.push(question);
     }
   }
-  return out;
+  return weave(out);
 }
 
 /** O plano do dia, para gravar em plano/hoje.json. */
-export function buildToday({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), now = Date.now() }) {
+export function buildToday({ lessons, trail, progress = {}, answers = {}, history = {}, scenarios = [], date = localDate(), now = Date.now() }) {
   const lesson = trailState(trail, lessons, progress).next;
   return {
     date,
     generatedAt: now,
     goal: trail?.goal || '',
     lesson: lesson ? { id: lesson.id, title: lesson.title, minutes: lesson.minutes || 0, area: lesson.area || '' } : null,
-    questions: pickQuestions({ lessons, trail, progress, answers, history, date }),
+    questions: pickQuestions({ lessons, trail, progress, answers, history, scenarios, date }),
   };
 }
 

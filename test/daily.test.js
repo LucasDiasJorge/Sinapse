@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allQuestions, buildToday, buildTrail, dueReminders, lessonOfDay, mergeAnswers, normalizeReminders, pickQuestions, questionSlots, recordAnswer, trailState } from '../extension/lib/daily.js';
+import { allQuestions, buildToday, buildTrail, dueReminders, lessonOfDay, mergeAnswers, normalizeReminders, pickQuestions, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
 
 const check = (q) => ({ q, options: ['a', 'b', 'c'], answer: 1, why: 'porque' });
 const lesson = (id, area, level, order, checks = 1) => ({
@@ -57,6 +57,20 @@ test('as perguntas: erradas primeiro, depois as das aulas vistas; nada repetido 
   const today = buildToday({ lessons: LESSONS, trail, date: '2026-12-09', now: 1 });
   assert.equal(today.lesson.id, 'fun-ini');
   assert.ok(today.questions.length > 0);
+});
+
+test('cenários de arquitetura: intercalados com as aulas, errados antes, sem repetir na semana', () => {
+  const trail = buildTrail(LESSONS, null, '');
+  const raw = ['a', 'b', 'c', 'd'].map((id) => ({ id, lessonId: 'arq-av', ...check(id) }));
+  const scenarios = scenarioQuestions({ questions: [...raw, { id: 'sem-aula', lessonId: 'nao-existe', ...check('x') }, { id: 'sem-resposta', lessonId: 'arq-av', ...check('x'), answer: 9 }] }, LESSONS);
+  assert.deepEqual(scenarios.map((q) => q.key), ['cenario:a', 'cenario:b', 'cenario:c', 'cenario:d']);
+  const answers = { 'cenario:d': { right: 0, wrong: 1, last: new Date('2026-12-05T10:00:00').getTime(), lastRight: false } };
+  const picked = pickQuestions({ lessons: LESSONS, trail, scenarios, answers, history: { 'cenario:a': '2026-12-08' }, date: '2026-12-09', size: 8 });
+  const isScenario = picked.map((q) => q.key.startsWith('cenario:'));
+  assert.deepEqual(isScenario, [true, false, true, false, true, false, false, false]);
+  assert.equal(picked[0].key, 'cenario:d');
+  assert.ok(!picked.some((q) => q.key === 'cenario:a'));
+  assert.equal(new Set(picked.map((q) => q.key)).size, 8);
 });
 
 test('respostas: cada aparelho no seu arquivo; a soma junta as contagens e fica com a última', () => {

@@ -65,7 +65,7 @@ import kotlinx.serialization.json.doubleOrNull
 
 /** As trilhas: uma por área, com as aulas agrupadas por assunto e o andamento de cada uma. */
 @Composable
-fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: () -> Unit) {
+fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onQuestions: () -> Unit, onSettings: () -> Unit) {
     val repository = LocalContext.current.repository
     val library by repository.library.collectAsStateWithLifecycle()
     var area by rememberSaveable { mutableStateOf("") }
@@ -85,6 +85,7 @@ fun LessonsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: ()
         }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (area.isEmpty()) {
+                item(key = "questions") { QuestionsCard(library, onQuestions) }
                 val trail = Daily.trail(library)
                 if (trail.total > 0) {
                     item(key = "trail") {

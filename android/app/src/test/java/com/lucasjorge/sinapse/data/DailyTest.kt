@@ -62,6 +62,56 @@ class DailyTest {
         assertTrue(entry.bool("lastRight"))
     }
 
+    private val scenarios = """{"questions":[
+        {"id":"x","topic":"Fan-out","lessonId":"a","q":"x?","options":["1","2"],"answer":0,"why":"p"},
+        {"id":"sem-aula","lessonId":"nao","q":"y?","options":["1","2"],"answer":0},
+        {"id":"resposta-fora","lessonId":"a","q":"z?","options":["1","2"],"answer":5}
+    ]}"""
+
+    private fun withAnswers(mine: String, desktop: String = "{}") = Library.from(
+        mapOf(
+            "aulas/dados/a.json" to lessonFile("a"),
+            Paths.PLAN_SCENARIOS to scenarios,
+            Paths.PLAN_ANSWERS to mine,
+            Paths.PLAN_ANSWERS_DESKTOP to desktop,
+        ),
+    )
+
+    @Test
+    fun `cenarios de arquitetura validos, achados pela chave`() {
+        val library = withAnswers("{}")
+        assertEquals(listOf("cenario:x"), Daily.scenarios(library).map { it.key })
+        assertEquals("Fan-out", Daily.question(library, "cenario:x")?.topic)
+        assertTrue(Paths.isMirrored(Paths.PLAN_SCENARIOS))
+    }
+
+    @Test
+    fun `o historico guarda cada tentativa e junta as antigas e as do PC`() {
+        val question = Daily.question(withAnswers("{}"), "cenario:x")!!
+        // a#1: respondida antes de existir o histórico.
+        var file: kotlinx.serialization.json.JsonObject = Daily.recordAnswer(null, "a#1", true, 5)
+        file = Daily.recordAttempt(file, question, 1, 10)
+        file = Daily.recordAttempt(file, question, 0, 20)
+        val desktop = """{"answers":{"a#1":{"right":0,"wrong":1,"last":30,"lastRight":false}}}"""
+        val history = Daily.history(withAnswers(StableJson.write(file), desktop))
+        assertEquals(listOf(30L, 20L, 10L, 5L), history.map { it.at })
+        assertEquals(listOf(true, false, false, false), history.map { it.fromDesktop })
+        assertEquals("2" to "1", history[2].chosen to history[2].correct)
+        assertFalse(history[2].right)
+        assertEquals("a?", history[3].q)
+        val long = (0 until 305).fold(file) { acc, i -> Daily.recordAttempt(acc, question, 0, 100L + i) }
+        assertEquals(Daily.MAX_HISTORY, long.objects("history").size)
+    }
+
+    @Test
+    fun `a proxima pergunta pula as respondidas hoje e passa aos cenarios`() {
+        assertEquals("cenario:x", Daily.nextQuestion(withAnswers("{}"), "a#1")?.key)
+        assertEquals("a#1", Daily.nextQuestion(withAnswers("{}"), "cenario:x")?.key)
+        val question = Daily.question(withAnswers("{}"), "cenario:x")!!
+        val done = Daily.recordAttempt(null, question, 0)
+        assertEquals(null, Daily.nextQuestion(withAnswers(StableJson.write(done)), "a#1"))
+    }
+
     @Test
     fun `horarios iguais aos do computador`() {
         val config = Reminders(lesson = true, lessonHour = 8, questions = 3, startHour = 9, endHour = 21)

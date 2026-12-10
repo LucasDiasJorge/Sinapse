@@ -21,6 +21,10 @@ object Paths {
     const val PLAN_TODAY = "plano/hoje.json"
     const val PLAN_ANSWERS = "plano/respostas/android.json"
 
+    // Só leitura no celular: as respostas do PC (para o histórico) e os cenários de arquitetura.
+    const val PLAN_ANSWERS_DESKTOP = "plano/respostas/desktop.json"
+    const val PLAN_SCENARIOS = "plano/perguntas.json"
+
     /** fileNameOf da extensão: minúsculas, números, "-" e "_" ficam; o resto vira ~hex. */
     fun fileNameOf(id: String): String {
         // A regex da extensão não tem a flag "u": cada unidade UTF-16 é trocada sozinha (um emoji vira ~d83d~de00).
@@ -44,7 +48,8 @@ object Paths {
             (path.startsWith(NOTES) && path.endsWith(".json")) ||
             (path.startsWith(PROJECTS) && path.endsWith(".json")) ||
             Regex("^aulas/[^/]+/[^/]+\\.json$").matches(path) ||
-            path == PLAN_TRAIL || path == PLAN_TODAY || path == PLAN_ANSWERS
+            path == PLAN_TRAIL || path == PLAN_TODAY || path == PLAN_ANSWERS ||
+            path == PLAN_ANSWERS_DESKTOP || path == PLAN_SCENARIOS
 }
 
 /**

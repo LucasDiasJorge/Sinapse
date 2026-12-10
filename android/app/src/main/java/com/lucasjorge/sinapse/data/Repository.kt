@@ -304,9 +304,9 @@ class Repository(context: Context) {
     // ---------- plano do dia ----------
 
     /** Uma resposta das perguntas rápidas: vai para plano/respostas/android.json, que o plano do dia do PC lê. */
-    fun answerQuestion(key: String, right: Boolean) {
+    fun answerQuestion(question: Question, choice: Int) {
         val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }
-        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.recordAnswer(current, key, right)))
+        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.recordAttempt(current, question, choice)))
         reload()
         autoSync()
     }
