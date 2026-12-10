@@ -1,0 +1,49 @@
+<!--
+  UMA SUGESTÃO, A TRILHA E OS NÚMEROS DO TOPO
+  Regras:
+  • Quem está cansado não quer escolher: UMA sugestão em destaque (.tired-hero), com a ação principal e "outra".
+  • O resto vem em linhas todas iguais (.tired-row): ícone, título, uma linha apagada e o tempo à direita. Sem cartões.
+  • Trilha (.cs-goal): o próximo passo à vista, a lista inteira dentro de <details>. Concluída = ✓ verde; a próxima = ➜ e fundo.
+  • Números do topo (.p-stats): no máximo 4, só contagem. Se o número sobe e desce, é KPI (.wk-kpi, exemplo 04).
+-->
+<div class="stack" style="gap:24px">
+  <div class="p-stats">
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">🚀</span><span><b>6</b><small>projetos ativos</small></span></div>
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">✅</span><span><b>14</b><small>tarefas abertas</small></span></div>
+    <div class="p-stat"><span class="p-stat-icon" aria-hidden="true">📚</span><span><b>3</b><small>temas para estudar</small></span></div>
+  </div>
+
+  <section class="cs-goal" aria-label="Trilha do objetivo">
+    <div class="cs-goal-text">
+      <span class="tired-eyebrow">🎯 Trilha do objetivo · 3 de 95</span>
+      <h2 class="cs-goal-title">Testes: mudar o código sem medo</h2>
+      <span class="small muted">Engenharia · 11 min</span>
+      <div class="progress"><span style="width:3%"></span></div>
+    </div>
+    <a class="btn btn-primary" href="#/aula/testes">Continuar</a>
+    <details class="cs-goal-list">
+      <summary>Ver a trilha inteira</summary>
+      <ol>
+        <li class="is-done"><span class="cs-goal-mark" aria-hidden="true">✓</span><a href="#/aula/cache">Cache: a resposta que já estava pronta</a><span class="small faint">feita</span></li>
+        <li class="is-next"><span class="cs-goal-mark" aria-hidden="true">➜</span><a href="#/aula/testes">Testes: mudar o código sem medo</a><span class="small faint">11 min</span></li>
+        <li><span class="cs-goal-mark" aria-hidden="true">○</span><a href="#/aula/playwright">Playwright: testes que não quebram à toa</a><span class="small faint">9 min</span></li>
+      </ol>
+    </details>
+  </section>
+
+  <div class="tired">
+    <section class="tired-hero">
+      <span class="tired-hero-icon" aria-hidden="true">📖</span>
+      <div class="tired-hero-text">
+        <div class="tired-eyebrow">Que tal esta, de 5 minutos?</div>
+        <h2 class="tired-hero-title">Idempotência em uma página</h2>
+        <p class="small muted">Um artigo curto, que você já começou.</p>
+      </div>
+      <div class="tired-hero-actions"><button class="btn btn-primary" type="button">Ler agora</button><button class="btn btn-ghost" type="button">Outra</button></div>
+    </section>
+    <div class="tired-list">
+      <button class="tired-row" type="button"><span class="tired-row-icon" aria-hidden="true">🎥</span><span class="tired-row-text"><span>Kafka em 10 minutos</span><span class="tired-row-sub">Vídeo · Arquitetura</span></span><span class="tired-row-min">10 min</span></button>
+      <button class="tired-row is-seen" type="button"><span class="tired-row-icon" aria-hidden="true">📄</span><span class="tired-row-text"><span>O que é um índice</span><span class="tired-row-sub">Artigo · visto hoje</span></span><span class="tired-row-min">6 min</span></button>
+    </div>
+  </div>
+</div>
