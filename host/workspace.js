@@ -121,8 +121,8 @@ export function createWorkspace(config, { saveConfig = () => {} } = {}) {
   const readText = (relative) => unix(fs.readFileSync(inside(dataRoot, relative), 'utf8').replace(/^\uFEFF/, ''));
   const libraryPath = (relative) => {
     const clean = posix(relative);
-    // Além da biblioteca, as respostas das perguntas do dia deste aparelho (plano/respostas/<aparelho>.json).
-    const answers = /^plano\/respostas\/[\w-]+\.json$/.test(clean);
+    // Além da biblioteca, o que é deste aparelho no plano: as respostas das perguntas do dia e a atividade dos projetos.
+    const answers = /^plano\/(?:respostas|projetos)\/[\w-]+\.json$/.test(clean);
     if (!answers && (!clean.startsWith(LIBRARY) || !clean.endsWith('.json'))) throw new HostError(`A extensão só grava JSON em ${underData(config, 'library')}: ${relative}`, 'INVALID');
     return inside(dataRoot, clean);
   };

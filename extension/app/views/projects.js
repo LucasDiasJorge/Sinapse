@@ -19,10 +19,14 @@ import { ANALYSIS_VERSION } from '../../lib/repo-analysis.js';
 import { reviewMarkdown } from '../../lib/code-review.js';
 import { GitHubAuthError } from '../../lib/github.js';
 import { call } from '../sync.js';
+import { lastCommitOf, onActivityChange, refreshPushed, savePull } from '../project-activity.js';
+import { pullSummary } from '../../lib/project-activity.js';
 import { mountRatingPanel } from '../rating-panel.js';
 import { openOrganizer } from '../organize.js';
 import {
+  OK_STATUSES,
   UPDATE_STATUSES,
+  clonedPaths,
   describeUpdate,
   fullPath,
   isCloning,
@@ -373,8 +377,6 @@ const SCOPES = {
   },
 };
 
-/** O último commit no GitHub, lido na análise (de qualquer versão); 0 quando não há. */
-const lastCommitOf = (p) => Number(p.repo?.analysis?.stats?.lastCommitAt) || 0;
 const openTasks = (p) => p.tasks.filter((t) => !t.done).length;
 
 /** As ordens da lista (as mesmas do celular); os importantes (★) ficam sempre no topo. */
@@ -451,7 +453,7 @@ export function renderList(view) {
           </label>
           <span class="p-count" id="p-count" role="status"></span>
           <button class="btn btn-sm p-read" type="button" id="p-read-all" title="Lê o código de todos os projetos da lista no GitHub e mede cada um (organização, funções, erros, segurança…)">🔎 Ler todos</button>
-          <button class="btn btn-sm p-update" type="button" id="p-update-all" title="git fetch e avanço da main/master só por fast-forward, em todos os projetos clonados da lista">Atualizar clonados</button>
+          <button class="btn btn-sm p-update" type="button" id="p-update-all" title="git pull (só fast-forward) em todos os projetos clonados da lista, e a data do último commit de cada um">⤓ Atualizar todos</button>
         </div>
         <div class="pills p-filters" id="p-scope" role="group" aria-label="Filtros"></div>
         <div class="p-local" id="p-local-line"></div>
@@ -531,6 +533,8 @@ export function renderList(view) {
     drawToolbar();
   };
   drawGrid();
+  const offActivity = onActivityChange(drawGrid);
+  refreshPushed({ maxAge: 10 * 60 * 1000 }).catch(() => null);
   let scanned = !!reposState().scan;
   scanRepos({ fresh: true });
 
@@ -577,22 +581,27 @@ export function renderList(view) {
   };
 
   const updateAll = async (button) => {
-    const paths = uniqueStrings(all().filter(matches).map((p) => localRepo(p)?.local?.path).filter((where) => where && where !== '.'));
+    const at = Date.now();
+    const listed = all().filter(matches);
+    const paths = clonedPaths(listed);
     if (!paths.length) {
       toast('Nenhum projeto clonado nesta lista.');
       return;
     }
     const ok = await confirmDialog(
       `Atualizar ${paths.length} clone(s)? Em cada um: git fetch e avanço da main/master só por fast-forward. Branch com commits locais, rebase em andamento ou alteração que seria sobrescrita fica como está.`,
-      { title: 'Atualizar clonados', okLabel: 'Atualizar' },
+      { title: 'Atualizar todos', okLabel: 'Atualizar' },
     );
     if (!ok) return;
     const job = { cancelled: false };
     const working = toast(`Atualizando 0 de ${paths.length}…`, { timeout: 0, action: { label: 'Parar', onClick: () => (job.cancelled = true) } });
     button.disabled = true;
     try {
-      const { counts, done, total } = await updateMany(paths, (count, of) => (working.querySelector('.grow').textContent = `Atualizando ${count} de ${of}…`), job);
+      await refreshPushed().catch(() => null);
+      const { counts, results, done, total } = await updateMany(paths, (count, of) => (working.querySelector('.grow').textContent = `Atualizando ${count} de ${of}…`), job);
       const summary = UPDATE_STATUSES.filter((status) => counts[status]).map((status) => `${status}: ${counts[status]}`).join(' · ');
+      // A lista inteira atendida também responde ao pedido do celular.
+      if (done === total && listed.length === all().length) await savePull({ at, state: 'done', ...pullSummary(results, UPDATE_STATUSES, OK_STATUSES) });
       const warnings = (counts.Falha || 0) + (counts.Divergente || 0) + (counts.Ignorado || 0) + (counts['À frente'] || 0);
       toast(`${done < total ? `Parado em ${done} de ${total}` : `${total} clone(s) conferido(s)`}. ${summary}`, {
         type: counts.Falha || counts.Divergente ? 'error' : 'ok',
@@ -690,6 +699,7 @@ export function renderList(view) {
     search.cancel();
     unsubscribe();
     offRepos();
+    offActivity();
     unmountRating();
   };
 }

@@ -180,6 +180,24 @@ export async function listRepos(token) {
   return repos.map(repoSummary);
 }
 
+/**
+ * O último push de cada repositório do usuário: { "dono/nome": quando }. Só nomes e datas, 100 por página: serve para
+ * conferir todos os projetos de uma vez.
+ */
+export async function listPushed(token) {
+  const out = {};
+  let after = null;
+  for (let page = 0; page < 20; page++) {
+    const data = await graphql(token, PUSHED_QUERY, { after });
+    const { nodes, pageInfo } = data.viewer.repositories;
+    for (const node of nodes) if (node?.pushedAt) out[node.nameWithOwner] = Date.parse(node.pushedAt) || 0;
+    if (!pageInfo.hasNextPage) break;
+    after = pageInfo.endCursor;
+  }
+  return out;
+}
+const PUSHED_QUERY = `query($after: String) { viewer { repositories(first: 100, after: $after, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: { field: PUSHED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { nameWithOwner pushedAt } } } }`;
+
 export const repoSummary = (r) => ({
   fullName: r.full_name,
   name: r.name,

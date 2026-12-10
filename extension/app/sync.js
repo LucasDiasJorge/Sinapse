@@ -6,6 +6,8 @@ import * as store from './store.js';
 import { assembleRoadmap } from '../lib/roadmap.js';
 import { answersFile } from '../lib/daily.js';
 import { openRemote } from '../lib/github-workspace.js';
+import { ACTIVITY_FILE, activityFile } from '../lib/project-activity.js';
+import { ACTIVITY_CACHE, activityToSend } from './project-activity.js';
 import { getAnswers } from '../lib/plan-store.js';
 import { LIBRARY_DIR, filesToLibrary, filesToRead, filesToRemove, knownFiles, libraryToFiles, mergeTombstones, reconcile } from '../lib/workspace.js';
 
@@ -231,6 +233,8 @@ async function exportFolder(io, listing, state, includeTexts, result) {
   // Pelo GitHub, as respostas das perguntas do dia vão junto (com o host, elas são gravadas na hora).
   const answers = io.remote ? await getAnswers() : null;
   if (answers) pending[answersFile(io.device)] = `${JSON.stringify(answers, null, 2)}\n`;
+  const activity = await activityToSend();
+  if (activity) pending[activityFile(io.device || 'desktop')] = `${JSON.stringify(activity, null, 2)}\n`;
   Object.assign(result, await writeFiles(io, pending, remove));
   return sent;
 }
@@ -251,6 +255,7 @@ async function runOnce(io, { pull, push }, report) {
   await importFolder(io, listing, state, result);
   await cacheRoadmap(io, listing);
   await cacheLessons(io, listing);
+  await refreshCache(io, ACTIVITY_CACHE, listing.filter((file) => ACTIVITY_FILE.test(file.path)));
   let sent = state.sent;
   if (push) {
     report('Gravando a biblioteca na pasta…');
