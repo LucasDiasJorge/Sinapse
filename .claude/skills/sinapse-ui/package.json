@@ -1,0 +1,19 @@
+{
+  "name": "sinapse-ui",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Kit de UI da Sinapse: CSS, fontes e runtime em TypeScript, sem dependências em execução.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.scripts.json && node scripts/build-showcase.ts",
+    "check": "node scripts/check-ui.ts showcase.html templates/app-shell.html templates/lesson.html"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}
