@@ -225,6 +225,7 @@ test('sincronizar de ponta a ponta não apaga do repositório o que esta máquin
   });
   globalThis.window = { dispatchEvent() {} };
   const { sync } = await import('../extension/app/sync.js');
+  const { pendingPhonePull, savePull } = await import('../extension/app/project-activity.js');
   const before = gh.texts();
   for (let round = 1; round <= 3; round++) {
     const result = await sync();
@@ -243,6 +244,20 @@ test('sincronizar de ponta a ponta não apaga do repositório o que esta máquin
   delete data['note:nte_x'];
   await sync();
   assert.equal(data['note:nte_x'].text, 'Fica');
+
+  // O "atualizar todos" do celular chega, e o resultado vai no arquivo deste PC, sem tocar no do celular.
+  const asked = Date.now();
+  await gh.commit({ 'plano/projetos/android.json': JSON.stringify({ pull: { at: asked } }) });
+  await sync({ push: false });
+  assert.equal(await pendingPhonePull(), asked);
+  await savePull({ at: asked, state: 'done', message: 'Em dia: 2' });
+  // A sequência: só os dias com commit, e só os do dono do token.
+  data['github:contributions'] = { login: 'lucas', years: { 2026: { days: { '2026-12-09': 3, '2026-12-08': 0 } } } };
+  assert.equal(await pendingPhonePull(), 0);
+  await sync();
+  assert.equal(JSON.parse(gh.texts()['plano/projetos/desktop-1.json']).pull.message, 'Em dia: 2');
+  assert.equal(JSON.parse(gh.texts()['plano/projetos/android.json']).pull.at, asked);
+  assert.deepEqual(JSON.parse(gh.texts()['plano/projetos/desktop-1.json']).contributions, { '2026-12-09': 3 });
 
   // Excluído aqui: a lápide fica e o texto sai.
   const { deleteItems } = await import('../extension/lib/db.js');

@@ -39,6 +39,16 @@ test('a biblioteca vira um arquivo por estudo, projeto, anotação e texto, e vo
   assert.deepEqual(back.unreadable, ['library/items/quebrado.json', 'library/items/sem-id.json']);
 });
 
+test('um texto grande demais vai para a pasta sem as imagens embutidas, e a base não muda', () => {
+  const image = `data:image/png;base64,${'iVBORw0KGgo+/A=='.repeat(5_000_000)}`;
+  const html = (src) => `<p>Antes</p><img src="${src}" alt="Figura 1"><p>Depois</p>`;
+  const small = html('data:image/png;base64,iVBORw0KGgo=');
+  const contents = { itm_a: { article: { html: html(image), text: 'Texto' } }, itm_b: { article: { html: small } } };
+  const files = libraryToFiles({ meta: {}, items: [item('itm_a', 1), item('itm_b', 1)], contents });
+  assert.deepEqual(filesToLibrary(files).contents, { itm_a: { article: { html: html(''), text: 'Texto' } }, itm_b: { article: { html: small } } });
+  assert.ok(contents.itm_a.article.html.includes(image));
+});
+
 test('o mesmo dado gera sempre o mesmo arquivo, com nome seguro no Windows', () => {
   assert.equal(stableJson({ b: [{ z: 1, a: 2 }], a: null }), stableJson({ a: null, b: [{ a: 2, z: 1 }] }));
   assert.equal(fileNameOf('rm-dev-senior-sql'), 'rm-dev-senior-sql');

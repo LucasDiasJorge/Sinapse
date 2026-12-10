@@ -6,12 +6,16 @@ import * as store from './store.js';
 import { call, isSyncing, onHostEvent, sync } from './sync.js';
 import { toast } from './ui.js';
 import { analyzeProjectRepo, repoOfProject, saveReview } from './repos.js';
-import { cloneRepo, localRepo, rememberedFolder, scanRepos, updateRepo, describeUpdate } from './local-repos.js';
+import { cloneRepo, clonedPaths, localRepo, OK_STATUSES, rememberedFolder, reposState, scanRepos, UPDATE_STATUSES, updateMany, updateRepo, describeUpdate } from './local-repos.js';
+import { pendingPhonePull, refreshPushed, refreshStreakDays, savePull } from './project-activity.js';
+import { pullSummary } from '../lib/project-activity.js';
 import { buildClaudeCodePrompt } from '../lib/code-review.js';
 import { ANALYSIS_VERSION } from '../lib/repo-analysis.js';
 import { newRequest, pendingKinds, REQUEST_KINDS, staleKinds } from '../lib/project-requests.js';
 
 const POLL_MS = 4 * 60 * 1000;
+// De quanto em quanto tempo conferir no GitHub o último push dos projetos.
+const PUSHED_MAX_AGE = 60 * 60 * 1000;
 const running = new Map(); // `${projectId}:${kind}` → Promise
 const stages = new Map(); // projectId → etapa do Claude Code
 const listeners = new Set();
@@ -113,6 +117,30 @@ export function runProjectRequest(projectId, kind, { from = 'desktop', quiet = f
   return task;
 }
 
+/** O "atualizar todos" pedido no celular: git pull em todos os clones deste PC. → true se havia um pedido. */
+async function runPhonePull() {
+  const at = await pendingPhonePull();
+  if (!at) return false;
+  if (!(await scanRepos({ fresh: true }))) {
+    await savePull({ at, state: 'error', message: reposState().error?.message || 'o PC não achou os clones' });
+    return true;
+  }
+  await refreshPushed().catch(() => null);
+  const paths = clonedPaths(store.allProjects());
+  const working = toast(`⤓ Atualizando 0 de ${paths.length} (pedido do celular)…`, { timeout: 0 });
+  try {
+    const { results } = await updateMany(paths, (count, of) => (working.querySelector('.grow').textContent = `⤓ Atualizando ${count} de ${of} (pedido do celular)…`));
+    const summary = pullSummary(results, UPDATE_STATUSES, OK_STATUSES);
+    await savePull({ at, state: 'done', ...summary });
+    toast(`⤓ Projetos atualizados (pedido do celular). ${summary.message}`, { type: 'ok', timeout: 9000 });
+  } catch (error) {
+    await savePull({ at, state: 'error', message: String(error.message || error).slice(0, 500) });
+  } finally {
+    working.remove();
+  }
+  return true;
+}
+
 let polling = false;
 
 /** Puxa o workspace em silêncio, roda os pedidos que chegaram (do celular) e envia os resultados. */
@@ -125,7 +153,7 @@ export async function processRequests() {
     } catch {
       return; // sem host ou sem rede: tenta de novo na próxima volta
     }
-    let ran = 0;
+    let ran = (await runPhonePull()) ? 1 : 0;
     for (const project of store.allProjects()) {
       for (const kind of staleKinds(project)) await setRequest(project.id, kind, { state: 'error', message: 'interrompido (a Sinapse fechou no meio)', doneAt: Date.now() });
       for (const kind of pendingKinds(project)) {
@@ -134,6 +162,8 @@ export async function processRequests() {
         ran += 1;
       }
     }
+    await refreshPushed({ maxAge: PUSHED_MAX_AGE }).catch(() => null);
+    await refreshStreakDays(store.settings()).catch(() => null);
     if (ran && !isSyncing()) await sync({ pull: true, push: true }).catch(() => null);
   } finally {
     polling = false;

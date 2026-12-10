@@ -250,7 +250,8 @@ export function createRepos(config) {
 
   return {
     async repoScan() {
-      return { workspace: base, reposDir: config.reposDir, folders: folders(), repos: [...scan().values()] };
+      // data: o clone do repositório de dados, que é atualizado pelo Sincronizar.
+      return { workspace: base, reposDir: config.reposDir, folders: folders(), repos: [...scan().values()], data: isUnder(config.workspace) ? relative(config.workspace) : '' };
     },
 
     /** Branch, arquivos alterados e commits a enviar ou a receber (pelo último fetch). Não acessa a rede. */

@@ -11,6 +11,7 @@ const NEW_FOLDER = '__nova__';
 const EVENT = 'estudoteca:repos';
 // Do que pede atenção ao que está em dia, como no resumo da skill.
 export const UPDATE_STATUSES = ['Falha', 'Divergente', 'Ignorado', 'À frente', 'Atualizado', 'Em dia'];
+export const OK_STATUSES = ['Atualizado', 'Em dia'];
 const TONES = { Falha: 'bad', Divergente: 'bad', Ignorado: 'warn', 'À frente': 'warn', Atualizado: 'ok', 'Em dia': 'ok' };
 
 const state = {
@@ -62,6 +63,9 @@ export function localRepo(project) {
   if (!fullName || !state.scan) return null;
   return { fullName, local: state.scan.byId.get(fullName.toLowerCase()) || null };
 }
+
+/** Os clones deste computador dos projetos dados, sem o do repositório de dados (é o Sincronizar que o atualiza). */
+export const clonedPaths = (projects) => [...new Set(projects.map((project) => localRepo(project)?.local?.path).filter((where) => where && where !== '.' && where !== state.scan.data))];
 
 /** O caminho para mostrar: relativo à pasta dos repositórios quando o clone está nela. */
 export function shortPath(where) {
@@ -183,21 +187,26 @@ export function updateRepo(where, { quiet = false } = {}) {
   });
 }
 
-/** Atualiza vários clones, alguns por vez. onProgress(feitos, total); job.cancelled para no próximo. Resolve com a contagem por status. */
+/** Atualiza vários clones, alguns por vez. onProgress(feitos, total); job.cancelled para no próximo. Resolve com a contagem por status e os resultados. */
 export async function updateMany(paths, onProgress = () => {}, job = { cancelled: false }) {
   const queue = [...new Set(paths)].filter((where) => where !== '.');
   const total = queue.length;
   const counts = {};
+  const results = [];
   let done = 0;
   const worker = async () => {
     while (queue.length && !job.cancelled) {
-      const result = await updateRepo(queue.shift(), { quiet: true });
-      if (result) counts[result.status] = (counts[result.status] || 0) + 1;
+      const where = queue.shift();
+      const result = await updateRepo(where, { quiet: true });
+      if (result) {
+        counts[result.status] = (counts[result.status] || 0) + 1;
+        results.push({ path: where, ...result });
+      }
       onProgress(++done, total);
     }
   };
   await Promise.all(Array.from({ length: Math.min(perfProfile().parallelUpdates, total) }, worker));
-  return { counts, done, total };
+  return { counts, results, done, total };
 }
 
 export async function openInCode(where) {

@@ -8,6 +8,7 @@ import { ANALYSIS_VERSION } from '../lib/repo-analysis.js';
 import * as store from './store.js';
 import { openDialog } from './ui.js';
 import { repoOfProject } from './repos.js';
+import { lastCommitOf as lastCommit } from './project-activity.js';
 
 // Acima disto, o pedido corta o detalhe de cada projeto para caber no limite do prompt.
 export const SOFT_LIMIT = 15;
@@ -15,8 +16,6 @@ export const SOFT_LIMIT = 15;
 const analysisOf = (p) => (p.repo?.analysis?.version === ANALYSIS_VERSION ? p.repo.analysis : null);
 const codeScore = (p) => analysisOf(p)?.score ?? null;
 const mainLanguage = (p) => p.repo?.analysis?.languages?.[0]?.name || '';
-// O último commit do repositório (da análise), ou 0 sem repositório analisado.
-const lastCommit = (p) => Number(p.repo?.analysis?.stats?.lastCommitAt) || 0;
 const DAY = 86_400_000;
 const PERIODS = [
   { id: '', label: 'Qualquer data', days: 0 },

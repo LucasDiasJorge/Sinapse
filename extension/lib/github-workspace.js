@@ -150,7 +150,7 @@ export async function blobSha(text) {
 const normalize = (text) => String(text).replace(/^﻿/, '').replace(/\r\n/g, '\n');
 const isData = (path) => !path.startsWith('books/') && !path.split('/').some((part) => part.startsWith('.'));
 // A mesma guarda do host: a extensão só grava a biblioteca e as respostas das perguntas do dia.
-const isWritable = (path) => /^(?:library\/(?:[\w~-]+\/)*[\w~-]+|plano\/respostas\/[\w-]+)\.json$/.test(path);
+const isWritable = (path) => /^(?:library\/(?:[\w~-]+\/)*[\w~-]+|plano\/(?:respostas|projetos)\/[\w-]+)\.json$/.test(path);
 
 /** Roda as tarefas (funções) com no máximo PARALLEL de cada vez. */
 async function inParallel(tasks) {

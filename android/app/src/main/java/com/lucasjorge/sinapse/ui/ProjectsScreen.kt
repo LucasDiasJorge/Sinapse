@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -71,6 +72,7 @@ import com.lucasjorge.sinapse.data.PROJECT_STATUSES
 import com.lucasjorge.sinapse.data.Practice
 import com.lucasjorge.sinapse.data.ProjectRequests
 import com.lucasjorge.sinapse.data.Project
+import com.lucasjorge.sinapse.data.PullStatus
 import com.lucasjorge.sinapse.data.long
 import com.lucasjorge.sinapse.data.normalizeText
 import com.lucasjorge.sinapse.data.projectStatusOf
@@ -136,6 +138,8 @@ private fun StudyBadge() {
 fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: () -> Unit) {
     val repository = LocalContext.current.repository
     val library by repository.library.collectAsStateWithLifecycle()
+    val updating by repository.projectsUpdate.collectAsStateWithLifecycle()
+    val sync by repository.sync.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("all") }
     var sort by rememberSaveable { mutableStateOf("commit") }
@@ -183,6 +187,7 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
         outer = outer,
         onSettings = onSettings,
         actions = {
+            IconButton(onClick = { repository.updateAllProjects() }) { Icon(Icons.Outlined.Refresh, "Atualizar todos os projetos") }
             IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Ordenar") }
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 PROJECT_SORTS.forEach { (id, label) ->
@@ -234,6 +239,7 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
+            item { PullLine(library.pull, updating, waitsNetwork = sync.pending > 0 && !sync.running) }
             if (library.projects.isEmpty()) {
                 item {
                     EmptyState(
@@ -248,6 +254,32 @@ fun ProjectsScreen(outer: PaddingValues, onOpen: (String) -> Unit, onSettings: (
                 ProjectCard(p, library, study = p.id in studyIds, onStar = { repository.toggleProjectImportant(p.id) }, onClick = { onOpen(p.id) })
             }
         }
+    }
+}
+
+/** O "atualizar todos": o que está acontecendo ou o último resultado. Com avisos, o toque mostra quais. */
+@Composable
+private fun PullLine(pull: PullStatus?, updating: String, waitsNetwork: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val t = Sinapse.tokens
+    val text = when {
+        pull == null -> ""
+        pull.waiting && waitsNetwork -> "⤓ O git pull vai no Wi-Fi ou pelo botão da nuvem."
+        pull.waiting -> "⤓ git pull pedido ${relativeAge(pull.at)}: o PC faz com a Sinapse aberta."
+        pull.failed -> "⤓ O git pull no PC falhou ${relativeAge(pull.at)}: ${pull.message}"
+        else -> "⤓ git pull no PC ${relativeAge(pull.at)}. ${pull.message}"
+    }
+    if (text.isEmpty() && updating.isEmpty()) return
+    val warnings = pull?.warnings.orEmpty().takeIf { pull?.waiting == false }.orEmpty()
+    Column(
+        Modifier.fillMaxWidth().then(if (warnings.isEmpty()) Modifier else Modifier.clickable { open = !open }).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val style = MaterialTheme.typography.labelMedium
+        if (updating.isNotEmpty()) Text(updating, style = style, color = t.textDim)
+        if (text.isNotEmpty()) Text(text, style = style, color = if (pull?.failed == true) t.danger else t.textDim)
+        if (warnings.isNotEmpty()) Text(if (open) "Esconder os avisos" else "Ver ${warnings.size} aviso(s)", style = style, color = t.accentInk)
+        if (open) warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = t.textDim) }
     }
 }
 
@@ -477,7 +509,7 @@ fun ProjectScreen(id: String, onBack: () -> Unit, onOpenItem: (String) -> Unit, 
                                     val parts = listOfNotNull(
                                         s.long("stars").takeIf { it > 0 }?.let { "★ $it" },
                                         s.long("commits90d").let { "$it commit(s) em 90 dias" },
-                                        s.long("lastCommitAt").takeIf { it > 0 }?.let { "último commit ${relativeAge(it)}" },
+                                        p.lastCommitAt.takeIf { it > 0 }?.let { "último commit ${relativeAge(it)}" },
                                     )
                                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
