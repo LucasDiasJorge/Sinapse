@@ -82,28 +82,28 @@
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
 .card { position: relative; display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-card); overflow: hidden; transition: border-color 0.15s; }
 .card:hover { border-color: var(--border-strong); }
-.card.is-done .card-thumb { filter: saturate(0.5); }
 .card.is-discarded { opacity: 0.6; }
 .card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
-.card-select { position: absolute; top: 8px; left: 8px; z-index: 2; background: var(--bg-elev); border-radius: 6px; padding: 3px 5px; }
-.card-media { display: block; background: var(--chip); }
-/* Sem imagem, só o ícone, apagado: o espaço fica, a distração não. */
-.card-thumb { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; background: var(--chip); color: var(--text-faint); font-size: 28px; }
-.card-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 4px; flex: 1; min-width: 0; }
+.card-select { position: absolute; top: 8px; right: 8px; z-index: 2; background: var(--bg-elev); border-radius: 6px; padding: 3px 5px; }
+/* Sem miniatura: o cartão é texto, e a faixa de 3 px à esquerda tem a cor da área (style="--cat:#…" no próprio cartão). */
+.card::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1; width: 3px; background: var(--cat, var(--border-strong)); opacity: 0.85; pointer-events: none; }
+.card-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 12px 17px; flex: 1; min-width: 0; }
 .card-top { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .card-title { color: var(--text); font-weight: 700; font-size: 14.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-title:hover { color: var(--accent-ink); text-decoration: none; }
 .card-meta, .card-reasons { color: var(--text-faint); font-size: 12px; }
 .card-reasons { color: var(--accent-ink); }
 /* Ações discretas até passar o mouse (ou focar pelo teclado): menos ruído numa grade com dezenas de cartões. */
-.card-actions { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 6px 6px; opacity: 0.45; transition: opacity 0.15s; }
+.card-actions { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 6px 6px; opacity: 0; transition: opacity 0.15s; }
 .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
 @media (hover: none) { .card-actions { opacity: 1; } }
+/* Na grade, as ações flutuam no canto de baixo: não ocupam uma fileira vazia no cartão. */
+.cards:not(.cards-list) .card-actions { position: absolute; right: 6px; bottom: 6px; z-index: 2; padding: 2px; border-radius: 8px; background: var(--bg-elev); box-shadow: var(--shadow-card); }
+/* No modo de seleção, a caixinha fica no canto de cima: o título abre espaço para ela. */
+.card:has(> .card-select) .card-title { padding-right: 30px; }
 .cards-list { grid-template-columns: 1fr; gap: 6px; }
 .cards-list .card { flex-direction: row; align-items: center; }
-.cards-list .card-media { width: 120px; flex: none; }
-.cards-list .card-thumb { aspect-ratio: 16 / 9; }
-.cards-list .card-body { padding: 8px 12px; }
+.cards-list .card-body { padding: 8px 12px 8px 15px; }
 .cards-list .card-title { -webkit-line-clamp: 1; }
 .cards-list .card-select { position: static; margin-left: 8px; }
 
