@@ -76,6 +76,15 @@ test('confere o que voltou: descarta as inválidas e as repetidas, e embaralha s
   assert.deepEqual(acceptQuestions('nada', { lessons: LESSONS, existing: [], date: 'x', count: 3 }), []);
 });
 
+test('o exemplo em código: sem cercas; grande demais, fica só a pergunta', () => {
+  const good = { topic: 'Filas', lessonId: 'fila', q: 'Um pedido entra duas vezes no processamento noturno. Qual defesa usar?', options: ['x', 'certa', 'z'], answer: 1, why: 'p' };
+  const accept = (extra) => acceptQuestions([{ ...good, ...extra }], { lessons: LESSONS, existing: [], date: '2026-12-10', count: 1 })[0];
+  const out = accept({ code: '```sql\r\nSELECT 1;\r\n  SELECT 2;\r\n```', fix: 'linha\n'.repeat(40) });
+  assert.equal(out.code, 'SELECT 1;\n  SELECT 2;');
+  assert.ok(!('fix' in out));
+  assert.ok(!('code' in accept({})));
+});
+
 test('o Claude Code roda sem ferramentas; erro dele vira erro com o motivo', async () => {
   const fake = (reply, calls = []) => (exe, args) => {
     calls.push(args);

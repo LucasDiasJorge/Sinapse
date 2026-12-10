@@ -21,9 +21,9 @@ export const answersFile = (device) => `plano/respostas/${device}.json`;
 export const PLAN_FILES = [TRAIL_FILE, TODAY_FILE];
 
 /** Perguntas por lote: o máximo que um aparelho pode pedir por dia. */
-export const POOL_SIZE = 10;
-/** Cenários de arquitetura por lote, nas posições pares (1ª, 3ª e 5ª): com 3 perguntas por dia, 2 são de arquitetura. */
-export const SCENARIOS_PER_DAY = 3;
+export const POOL_SIZE = 30;
+/** A parte do lote que é de cenários de arquitetura; eles vêm alternados com as aulas: com 3 por dia, 2 são cenários. */
+const SCENARIO_SHARE = 0.4;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Fora da trilha de "dev backend": aulas de IA e de ciência de dados.
 const OFF_TRAIL_AREAS = new Set(['ia', 'ciencia-dados']);
@@ -142,12 +142,15 @@ export function allQuestions(lessons) {
   return out;
 }
 
-/** Os cenários de plano/perguntas.json, no formato das perguntas das aulas. Cada um aponta a aula que o explica. */
+/**
+ * Os cenários de plano/perguntas.json, no formato das perguntas das aulas. Cada um aponta a aula que o explica e pode
+ * trazer um exemplo: code (a situação, antes de responder) e fix (como fica com a resposta certa).
+ */
 export function scenarioQuestions(file, lessons) {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
   return (file?.questions || [])
     .filter((x) => x?.id && x.q && Array.isArray(x.options) && x.options.length >= 2 && x.options[x.answer] !== undefined && byId.has(x.lessonId))
-    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, ...(x.source === 'ia' ? { ai: true } : {}), q: x.q, options: x.options, answer: x.answer, why: x.why || '' }));
+    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, ...(x.source === 'ia' ? { ai: true } : {}), q: x.q, options: x.options, answer: x.answer, why: x.why || '', ...(x.code ? { code: x.code } : {}), ...(x.fix ? { fix: x.fix } : {}) }));
 }
 
 /** Soma as respostas de vários aparelhos: { chave: { right, wrong, last, lastRight } }. */
@@ -219,6 +222,15 @@ export function recordAnswer(file, key, right, now = Date.now()) {
   return { ...file, updatedAt: now, answers };
 }
 
+/**
+ * A próxima pergunta da lista, a partir da atual e dando a volta: nenhuma já respondida hoje nem pulada (skipped).
+ */
+export function nextQuestion(list, currentKey, { answers = {}, skipped = new Set(), now = new Date() } = {}) {
+  const today = localDate(now);
+  const start = list.findIndex((q) => q.key === currentKey) + 1;
+  return [...list.slice(start), ...list.slice(0, start)].find((q) => q.key !== currentKey && !skipped.has(q.key) && !(answers[q.key]?.last && localDate(new Date(answers[q.key].last)) === today)) || null;
+}
+
 // Embaralha igual para a mesma data: dois aparelhos com o mesmo plano veem a mesma ordem.
 function hash(text) {
   let h = 2166136261;
@@ -235,7 +247,7 @@ const shuffled = (list, seed) => [...list].sort((a, b) => hash(seed + a.key) - h
  * 4. qualquer outra.
  * Nenhuma das que saíram num lote nos últimos 7 dias volta.
  * Em cada grupo, primeiro as mais parecidas com as que você deu nota 3 (ratings); as de nota 1 não voltam por erro.
- * Os cenários de arquitetura (scenarios) entram intercalados, até SCENARIOS_PER_DAY: os criados pelas suas notas e
+ * Os cenários de arquitetura (scenarios) entram intercalados, até SCENARIO_SHARE do lote: os criados pelas suas notas e
  * ainda não perguntados, os errados e os menos respondidos.
  */
 export function pickQuestions({ lessons, trail, progress = {}, answers = {}, history = {}, date = localDate(), size = POOL_SIZE, scenarios = [], ratings = {} }) {
@@ -267,7 +279,7 @@ export function pickQuestions({ lessons, trail, progress = {}, answers = {}, his
     ...byTaste(shuffled(scenarios.filter((q) => q.ai && !asked(q.key)), date)),
     ...byTaste(shuffled(scenarios.filter(missed), date)),
     ...byTaste(shuffled(scenarios.filter((q) => rested(q.key, 7)), date).sort(lessAnswered)),
-  ].filter((q, index, all) => all.findIndex((x) => x.key === q.key) === index).slice(0, Math.min(SCENARIOS_PER_DAY, Math.ceil(size / 2)));
+  ].filter((q, index, all) => all.findIndex((x) => x.key === q.key) === index).slice(0, Math.ceil(size * SCENARIO_SHARE));
   const lessonSize = size - pickedScenarios.length;
   // Intercala: cenário, aula, cenário, aula… e o resto das aulas no fim.
   const weave = (list) => {

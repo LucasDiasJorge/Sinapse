@@ -121,13 +121,13 @@ async function main() {
   // O histórico guarda só os últimos 30 dias.
   const limit = new Date(`${date}T12:00:00`).getTime() - 30 * 24 * 60 * 60 * 1000;
   const asked = Object.fromEntries(Object.entries(history.asked || {}).filter(([, day]) => new Date(`${day}T12:00:00`).getTime() >= limit));
-  for (const question of today.questions) asked[question.key] = date;
-
   // Rodar de novo no mesmo dia não troca o lote (só a aula, se você concluiu a de antes).
   const previous = readJson(TODAY_FILE);
   if (previous?.date === date && previous.questions?.length) today.questions = previous.questions;
   else today.generatedAt = Date.now();
   if (previous?.date === date && previous.generatedAt) today.generatedAt = previous.generatedAt;
+  // Só as que saíram mesmo: o lote que uma nova rodada do mesmo dia descartou continua disponível.
+  for (const question of today.questions) asked[question.key] = date;
 
   const changed = [writeJson(TRAIL_FILE, trail), writeJson(TODAY_FILE, today), writeJson(HISTORY_FILE, { asked }), bank !== oldBank].some(Boolean);
   log(`trilha: ${trail.lessons.length} aula(s); aula do dia: ${today.lesson?.title || '(trilha concluída)'}; ${today.questions.length} pergunta(s).`);

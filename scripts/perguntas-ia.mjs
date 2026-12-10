@@ -7,7 +7,7 @@ import { findClaude } from '../host/lessons.js';
 import { textSimilarity } from '../extension/lib/daily.js';
 
 /** Perguntas criadas por dia; com FRESH_LIMIT criadas e ainda não perguntadas, não cria mais. */
-export const NEW_PER_DAY = 3;
+export const NEW_PER_DAY = 6;
 const FRESH_LIMIT = 6;
 const TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -19,7 +19,7 @@ const SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['topic', 'lessonId', 'q', 'options', 'answer', 'why'],
+        required: ['topic', 'lessonId', 'q', 'code', 'options', 'answer', 'why', 'fix'],
         properties: {
           topic: { type: 'string' },
           lessonId: { type: 'string' },
@@ -27,6 +27,8 @@ const SCHEMA = {
           options: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
           answer: { type: 'integer', minimum: 0, maximum: 2 },
           why: { type: 'string' },
+          code: { type: 'string' },
+          fix: { type: 'string' },
         },
       },
     },
@@ -60,12 +62,24 @@ Regras:
 - Enunciado de até 260 caracteres, com uma situação concreta e, se couber, números.
 - Exatamente 3 opções de tamanho parecido, cada uma com até 90 caracteres; só uma certa, e as erradas plausíveis. "answer" é o índice da certa (0 a 2).
 - "why" de até 350 caracteres: por que a certa é certa e por que as outras não servem. Não cite as opções por letra nem por posição: elas são embaralhadas depois.
+- "code": a situação em código, SQL, log ou um esquema em texto, com 3 a 8 linhas de até 44 caracteres (é lida no celular). Aparece antes da resposta: não pode entregar qual é a certa.
+- "fix": como fica com a resposta certa, no mesmo formato; em pergunta de conta, a conta feita.
+- Os dois sem Markdown e sem cercas de código, com os comentários em português.
 - "topic": o assunto em 1 a 3 palavras.
 - "lessonId": o id da aula que melhor explica a resposta, desta lista:
 ${lessons.map((l) => `${l.id}: ${l.title}`).join('\n')}
 
 Perguntas que já existem, para não repetir:
 ${questions.map((q) => `- ${q.q.slice(0, 140)}`).join('\n')}`;
+}
+
+/** Um exemplo de código que cabe na tela do celular, ou '' (a pergunta vale sem ele). */
+function snippet(raw) {
+  const text = String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/^```.*$/gm, '')
+    .replace(/^\n+|\s+$/g, '');
+  return text.length <= 600 && text.split('\n').length <= 12 ? text : '';
 }
 
 /** Confere o que voltou e devolve só as boas, com id, data e as opções embaralhadas (random: 0 a 1). */
@@ -88,7 +102,8 @@ export function acceptQuestions(list, { lessons, existing, date, count, random =
       [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
     }
     texts.push(q);
-    out.push({ id: `ia-${date}-${out.length + 1}`, source: 'ia', createdAt: date, topic: String(raw.topic || 'Arquitetura').trim().slice(0, 40), lessonId: raw.lessonId, q, options: mixed, answer: mixed.indexOf(right), why });
+    const [code, fix] = [snippet(raw.code), snippet(raw.fix)];
+    out.push({ id: `ia-${date}-${out.length + 1}`, source: 'ia', createdAt: date, topic: String(raw.topic || 'Arquitetura').trim().slice(0, 40), lessonId: raw.lessonId, q, options: mixed, answer: mixed.indexOf(right), why, ...(code ? { code } : {}), ...(fix ? { fix } : {}) });
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allQuestions, buildToday, buildTrail, byDependency, dueReminders, lessonOfDay, mergeAnswers, normalizeReminders, pickQuestions, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
+import { allQuestions, buildToday, buildTrail, byDependency, dueReminders, lessonOfDay, mergeAnswers, nextQuestion, normalizeReminders, pickQuestions, POOL_SIZE, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
 
 const check = (q) => ({ q, options: ['a', 'b', 'c'], answer: 1, why: 'porque' });
 const lesson = (id, area, level, order, checks = 1) => ({
@@ -105,6 +105,36 @@ test('cenários de arquitetura: intercalados com as aulas, errados antes, sem re
   assert.equal(new Set(picked.map((q) => q.key)).size, 8);
 });
 
+test('o exemplo do cenário (código antes, como fica depois) chega ao lote do dia; sem exemplo, os campos não existem', () => {
+  const scenarios = scenarioQuestions({ questions: [{ id: 'a', lessonId: 'arq-av', ...check('a'), code: 'UPDATE t', fix: 'INSERT t' }, { id: 'b', lessonId: 'arq-av', ...check('b') }] }, LESSONS);
+  assert.deepEqual([scenarios[0].code, scenarios[0].fix], ['UPDATE t', 'INSERT t']);
+  assert.ok(!('code' in scenarios[1]) && !('fix' in scenarios[1]));
+  const picked = pickQuestions({ lessons: LESSONS, trail: buildTrail(LESSONS, null, ''), scenarios, date: '2026-12-09', size: 8 });
+  assert.equal(picked.find((q) => q.key === 'cenario:a').code, 'UPDATE t');
+});
+
+test('pular: a próxima do lote, dando a volta, sem as respondidas hoje nem as puladas', () => {
+  const list = ['a', 'b', 'c', 'd'].map((key) => ({ key }));
+  const now = new Date('2026-12-09T12:00:00');
+  const at = (iso) => ({ last: new Date(iso).getTime() });
+  const next = (from, skipped = [], answers = {}) => nextQuestion(list, from, { answers, skipped: new Set(skipped), now })?.key;
+  assert.equal(next('a'), 'b');
+  assert.equal(next('d'), 'a');
+  assert.equal(next('a', ['a', 'b']), 'c');
+  assert.equal(next('a', [], { b: at('2026-12-09T08:00:00'), c: at('2026-12-08T08:00:00') }), 'c');
+  assert.equal(next('fora-do-lote'), 'a');
+  assert.equal(next('a', ['b', 'c', 'd']), undefined);
+});
+
+test('o lote cheio tem POOL_SIZE perguntas, sem repetir, com no máximo 40% de cenários', () => {
+  const lessons = Array.from({ length: 20 }, (_, i) => lesson(`l${i}`, 'dados', 'iniciante', i, 2));
+  const scenarios = scenarioQuestions({ questions: Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, lessonId: 'l0', ...check(`s${i}`) })) }, lessons);
+  const picked = pickQuestions({ lessons, trail: buildTrail(lessons, null, ''), scenarios, date: '2026-12-09' });
+  assert.equal(picked.length, POOL_SIZE);
+  assert.equal(new Set(picked.map((q) => q.key)).size, POOL_SIZE);
+  assert.equal(picked.filter((q) => q.key.startsWith('cenario:')).length, POOL_SIZE * 0.4);
+});
+
 test('respostas: cada aparelho no seu arquivo; a soma junta as contagens e fica com a última', () => {
   let phone = recordAnswer(null, 'a#1', false, 10);
   phone = recordAnswer(phone, 'a#1', true, 20);
@@ -125,6 +155,6 @@ test('horários: a aula na hora escolhida, as perguntas espalhadas e uma por vez
   assert.equal(dueReminders(config, { date: '2026-12-09', lesson: true, asked: 3 }, at(18)).question, -1);
   // Outro dia começa do zero.
   assert.equal(dueReminders(config, { date: '2026-12-08', lesson: true, asked: 3 }, at(12)).question, 0);
-  assert.equal(normalizeReminders({ questions: 50, startHour: 20, endHour: 10 }).questions, 10);
+  assert.equal(normalizeReminders({ questions: 50, startHour: 20, endHour: 10 }).questions, POOL_SIZE);
   assert.equal(normalizeReminders({ startHour: 20, endHour: 10 }).endHour, 21);
 });

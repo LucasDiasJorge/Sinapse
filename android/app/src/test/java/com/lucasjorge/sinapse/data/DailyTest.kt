@@ -83,6 +83,29 @@ class DailyTest {
     }
 
     @Test
+    fun `um lote curto e completado com as que o celular ja tem, sem repetir`() {
+        val today = """{"date":"2026-12-09","questions":[{"key":"b#1","lessonId":"b","q":"b?","options":["a","b"],"answer":0}]}"""
+        val day = java.time.LocalDate.of(2026, 12, 9)
+        val questions = Daily.questions(library(today = today), day)
+        assertEquals("b#1", questions.first().key)
+        assertEquals(setOf("a#1", "b#1", "c#1"), questions.map { it.key }.toSet())
+        assertEquals(3, questions.size)
+        // A começada vem antes das outras, e a tela mostra só quantas você pediu.
+        val started = library("""{"c":{"step":1,"seen":1,"updatedAt":1}}""", today)
+        assertEquals(listOf("b#1", "c#1"), Daily.questionsToday(started, 2, day).map { it.key })
+    }
+
+    @Test
+    fun `perguntas por dia de 1 em 1 ate 10 e depois de 5 em 5`() {
+        assertEquals(10, Reminders.stepQuestions(9, true))
+        assertEquals(15, Reminders.stepQuestions(10, true))
+        assertEquals(30, Reminders.stepQuestions(30, true))
+        assertEquals(10, Reminders.stepQuestions(15, false))
+        assertEquals(9, Reminders.stepQuestions(10, false))
+        assertEquals(0, Reminders.stepQuestions(0, false))
+    }
+
+    @Test
     fun `respostas somam e guardam a ultima`() {
         var file = Daily.recordAnswer(null, "a#1", false, 10)
         file = Daily.recordAnswer(file, "a#1", true, 20)
@@ -154,6 +177,36 @@ class DailyTest {
         val question = Daily.question(withAnswers("{}"), "cenario:x")!!
         val done = Daily.recordAttempt(null, question, 0)
         assertEquals(null, Daily.nextQuestion(withAnswers(StableJson.write(done)), "a#1"))
+    }
+
+    @Test
+    fun `pular nao conta como erro, a pergunta sai da vez so hoje e continua achavel`() {
+        val file = Daily.skip(Daily.recordAnswer(null, "a#1", true, 5), "cenario:x")
+        val library = withAnswers(StableJson.write(file))
+        assertEquals(setOf("cenario:x"), Daily.skippedToday(library))
+        assertEquals(null, Daily.nextQuestion(library, "a#1"))
+        assertEquals("x?", Daily.question(library, "cenario:x")?.q)
+        assertEquals(listOf("a#1"), Daily.history(library).map { it.key })
+        assertTrue(Daily.skippedToday(library, java.time.LocalDate.now().plusDays(1)).isEmpty())
+        // Responder guarda as puladas; as velhas saem na próxima.
+        val answered = Daily.recordAttempt(file, Daily.question(library, "cenario:x")!!, 0)
+        assertEquals(1, answered.obj("skips")!!.size)
+        val week = 8L * 24 * 60 * 60 * 1000
+        assertEquals(setOf("a#1"), Daily.skip(file, "a#1", System.currentTimeMillis() + week).obj("skips")!!.keys)
+    }
+
+    @Test
+    fun `o exemplo em codigo vem do banco mesmo quando o lote do dia nao o traz`() {
+        val library = Library.from(
+            mapOf(
+                "aulas/dados/a.json" to lessonFile("a"),
+                Paths.PLAN_SCENARIOS to """{"questions":[{"id":"x","lessonId":"a","q":"x?","options":["1","2"],"answer":0,"code":"UPDATE","fix":"INSERT"}]}""",
+                Paths.PLAN_TODAY to """{"date":"2026-12-09","questions":[{"key":"cenario:x","lessonId":"a","q":"x?","options":["1","2"],"answer":0}]}""",
+            ),
+        )
+        val question = Daily.question(library, "cenario:x")!!
+        assertEquals("UPDATE" to "INSERT", question.code to question.fix)
+        assertEquals("", Daily.question(library, "a#1")!!.code)
     }
 
     @Test

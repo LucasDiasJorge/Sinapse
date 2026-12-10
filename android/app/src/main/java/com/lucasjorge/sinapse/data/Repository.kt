@@ -312,6 +312,13 @@ class Repository(context: Context) {
         autoSync()
     }
 
+    /** Pulou a pergunta. Não envia na hora: vai com a próxima resposta ou sincronização. */
+    fun skipQuestion(question: Question) {
+        val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }
+        store.edit(Paths.PLAN_ANSWERS, StableJson.write(Daily.skip(current, question.key)))
+        reload()
+    }
+
     /** A nota (1 a 3) de uma pergunta: o plano do dia do PC escolhe e cria as próximas por ela. */
     fun rateQuestion(question: Question, value: Int) {
         val current = store.read(Paths.PLAN_ANSWERS)?.let { StableJson.parseObject(it) }

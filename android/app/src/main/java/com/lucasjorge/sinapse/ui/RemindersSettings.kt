@@ -76,12 +76,22 @@ fun RemindersSection() {
         Stepper(
             "❓ Perguntas por dia",
             if (config.questions == 0) "nenhuma" else "${config.questions}",
-            onMinus = { save(config.copy(questions = (config.questions - 1).coerceAtLeast(0))) },
-            onPlus = { save(config.copy(questions = (config.questions + 1).coerceAtMost(Reminders.MAX_QUESTIONS))) },
+            onMinus = { save(config.copy(questions = Reminders.stepQuestions(config.questions, up = false))) },
+            onPlus = { save(config.copy(questions = Reminders.stepQuestions(config.questions, up = true))) },
         )
         if (config.questions > 0) {
             Stepper("Das", "%02dh".format(config.startHour), onMinus = { save(config.copy(startHour = (config.startHour - 1).coerceAtLeast(0))) }, onPlus = { save(config.copy(startHour = (config.startHour + 1).coerceAtMost(config.endHour - 1))) })
             Stepper("Até", "%02dh".format(config.endHour), onMinus = { save(config.copy(endHour = (config.endHour - 1).coerceAtLeast(config.startHour + 1))) }, onPlus = { save(config.copy(endHour = (config.endHour + 1).coerceAtMost(24))) })
+            val hours = config.endHour - config.startHour
+            // O trabalho periódico do Android roda de 15 em 15 min e solta uma pergunta por vez.
+            val fit = hours * 4
+            Text(
+                if (config.questions > fit) "Nesse horário cabem umas $fit: o celular avisa no máximo a cada 15 min."
+                else if (config.questions == 1) "Uma no meio desse horário."
+                else "Uma a cada ${interval(hours * 60 / config.questions)}, mais ou menos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(shape = ControlShape, onClick = { test("lesson") }, modifier = Modifier.weight(1f)) { Text("Testar a aula") }
@@ -89,6 +99,8 @@ fun RemindersSection() {
         }
     }
 }
+
+private fun interval(minutes: Int) = if (minutes < 60) "$minutes min" else if (minutes % 60 == 0) "${minutes / 60} h" else "${minutes / 60} h ${minutes % 60} min"
 
 @Composable
 private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {

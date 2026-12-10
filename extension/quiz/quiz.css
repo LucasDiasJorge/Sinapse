@@ -8,7 +8,7 @@ body {
   flex-direction: column;
   gap: 12px;
   min-height: 100%;
-  padding: 18px 20px 14px;
+  padding: 18px 20px 0;
 }
 .qz-kicker {
   color: var(--accent-ink);
@@ -76,5 +76,39 @@ body {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-  margin-top: auto;
+  /* Sempre à vista: a pergunta com código passa da altura da janela. */
+  position: sticky;
+  bottom: 0;
+  margin: auto -20px 0;
+  padding: 12px 20px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+/* O código da situação (antes) e o da resposta (depois); nas perguntas das aulas, o resumo. */
+.qz-code,
+.qz-context {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+}
+.qz-code figcaption,
+.qz-context b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+.qz-code.is-fix {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+.qz-code pre {
+  margin: 0;
+  overflow-x: auto;
+  font: 12.5px/1.5 var(--mono, ui-monospace, Consolas, monospace);
+  letter-spacing: normal;
+  word-spacing: normal;
 }

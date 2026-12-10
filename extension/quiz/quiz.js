@@ -3,17 +3,26 @@
 import * as db from '../lib/db.js';
 import { $, applyAppearance, html } from '../lib/dom.js';
 import { watchAccent } from '../lib/accent.js';
-import { allQuestions } from '../lib/daily.js';
-import { loadPlan, saveAnswer } from '../lib/plan-store.js';
+import { allQuestions, nextQuestion } from '../lib/daily.js';
+import { getAnswers, loadPlan, saveAnswer } from '../lib/plan-store.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const root = $('#quiz');
 let question = null;
 let answered = false;
+let plan = null;
+// As puladas nesta janela: não contam como erro e continuam na lista de hoje.
+const skipped = new Set();
 
-async function findQuestion(key) {
-  const plan = await loadPlan();
+function findQuestion(key) {
   return plan.today?.questions?.find((q) => q.key === key) || allQuestions(plan.lessons).find((q) => q.key === key) || null;
+}
+
+/** O contexto: o código da situação ou, nas perguntas das aulas, o resumo da aula. */
+function contextHtml() {
+  if (question.code) return html`<figure class="qz-code"><figcaption>A situação</figcaption><pre>${question.code}</pre></figure>`;
+  const summary = plan.lessons.find((lesson) => lesson.id === question.lessonId)?.summary;
+  return summary ? html`<aside class="qz-context"><b>Da aula</b>${summary}</aside>` : '';
 }
 
 function draw(choice = -1) {
@@ -21,23 +30,44 @@ function draw(choice = -1) {
   root.innerHTML = String(html`
     <span class="qz-kicker">❓ Pergunta rápida · ${question.lessonTitle}</span>
     <h1 class="qz-q">${question.q}</h1>
+    ${contextHtml()}
     <div class="qz-options">
       ${question.options.map((option, index) => {
         const tone = !answered ? '' : index === question.answer ? ' is-right' : index === choice ? ' is-wrong' : '';
         return html`<button class="qz-option${tone}" type="button" data-choice="${String(index)}" ${answered ? 'disabled' : ''}><span class="qz-letter">${LETTERS[index]}</span><span>${option}</span></button>`;
       })}
     </div>
-    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${question.why}</div>` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} também respondem.</p>`}
+    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${question.why}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption><pre>${question.fix}</pre></figure>` : ''}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
     <footer class="qz-foot">
       <button class="btn btn-ghost" type="button" data-act="lesson">📚 Abrir a aula</button>
-      <button class="btn${answered ? ' btn-primary' : ''}" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>
+      <button class="btn" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>
+      <button class="btn${answered ? ' btn-primary' : ''}" type="button" data-act="next">${answered ? 'Próxima' : 'Pular'}</button>
     </footer>`);
+}
+
+/** A próxima de hoje; sem responder, a atual fica como pulada. */
+async function goNext() {
+  if (!question) return;
+  if (!answered) skipped.add(question.key);
+  chrome.notifications.clear(`quiz:${question.key}`).catch(() => {});
+  const next = nextQuestion(plan.today?.questions || [], question.key, { answers: (await getAnswers())?.answers, skipped });
+  if (!next) {
+    question = null;
+    root.innerHTML = String(html`<h1 class="qz-q">Acabaram as perguntas de hoje.</h1><p class="muted">${skipped.size ? 'As que você pulou não contam como erro.' : 'Amanhã tem mais.'}</p><footer class="qz-foot"><button class="btn btn-primary" type="button" data-act="close">Fechar</button></footer>`);
+    return;
+  }
+  question = next;
+  answered = false;
+  history.replaceState(null, '', `#${new URLSearchParams({ key: next.key })}`);
+  draw();
+  scrollTo(0, 0);
 }
 
 async function answer(choice) {
   if (answered || !question || !(choice >= 0 && choice < question.options.length)) return;
   answered = true;
   draw(choice);
+  $('.qz-options', root)?.scrollIntoView({ block: 'start' });
   await saveAnswer(question.key, choice === question.answer);
 }
 
@@ -50,10 +80,12 @@ root.addEventListener('click', async (event) => {
     window.close();
   }
   if (act === 'close') window.close();
+  if (act === 'next') await goNext();
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') window.close();
+  if (event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.metaKey && !answered) goNext();
   const index = Number(event.key) - 1;
   if (Number.isInteger(index) && index >= 0) answer(index);
 });
@@ -63,7 +95,8 @@ document.addEventListener('keydown', (event) => {
   applyAppearance(meta.settings, { backdrop: true });
   watchAccent();
   const key = new URLSearchParams(location.hash.slice(1)).get('key') || '';
-  question = await findQuestion(key);
+  plan = await loadPlan();
+  question = findQuestion(key);
   if (!question) {
     root.innerHTML = String(html`<p>Não achei esta pergunta. Abra a aba <b>Estudar</b> uma vez para a Sinapse ler as aulas do workspace.</p><footer class="qz-foot"><button class="btn" type="button" data-act="close">Fechar</button></footer>`);
     return;
