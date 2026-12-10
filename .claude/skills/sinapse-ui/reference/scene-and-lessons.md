@@ -38,6 +38,17 @@ const cena = {
 ```
 Dica de composição: conte uma história — **um sistema concreto** (loja, entrega, nota fiscal), cada passo muda **uma** coisa visível.
 
+## Figuras além dos nós
+Quando a ideia é **ordem no tempo** ou **número**, caixas e setas não mostram: use uma figura, sozinha ou com nós no resto do palco.
+Elementos com o mesmo `id` (ou rótulo) deslizam de um passo para o outro. Tons: os dos nós, mais `ink`. Tipos: `Timeline`, `Chart`, `CellRow`, `Zone`.
+
+- **Linha do tempo**: `timeline: { span: [0, 10], axis, ticks: [{ at, label }], lanes: [{ id, label, sub }], items: [...] }` (3 ou 4 faixas; mesmo `span` entre passos). Itens:
+  `{ type: 'bar', lane, from, to, label, tone, style: 'dashed'|'fail'|'faint' }` · `{ type: 'msg', from: faixa, to: faixa, at, end, label }` (perdida: `style: 'fail'`) · `{ type: 'dot', lane, at, label, below }` · `{ type: 'mark', at, label }`.
+- **Gráfico**: `chart: { type: 'bars', bars: [{ label, value, tone, note }] }` ou `{ type: 'line', series: [{ id, label, tone, points: [[x, y]], dots }] }`. Comuns: `title` (diga “(ilustrativo)”), `x`, `y`, `unit`, `min`, `max`, `refs` (linha horizontal: meta), `marks` (linha vertical: p99).
+- **Células**: `cells: { log: { x, y, cw, ch, index, label, items: [{ t, sub, tone, dim, hot, empty }], pointers: [{ id, at, label, side: 'above' }] } }` — log, partições; o ponteiro que muda de `at` anda.
+- **Áreas**: `zones: { id: { x, y, w, h, label, tone, style: 'dashed' } }` — retângulo atrás dos nós (camada, rede, contexto).
+- `box: { x, y, w, h }` em `timeline`/`chart` ocupa só parte do palco.
+
 ## Montar uma aula inteira
 ```js
 import { mountLesson } from './sinapse/lesson.js';
