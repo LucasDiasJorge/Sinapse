@@ -482,6 +482,14 @@ html.is-app, html.is-app body { height: 100%; overflow: hidden; }
 }
 .layout.is-collapsed.is-peek .sidebar { transform: none; }
 
+/* "Mais": as telas de uso eventual num grupo que abre e fecha; a barra mostra só o que se usa todo dia.
+   <details class="nav-more"><summary class="nav-button">…</summary><div class="nav-more-list"> links </div></details> */
+.nav-more > summary { list-style: none; }
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 0; border: solid var(--text-faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 0.15s; }
+.nav-more[open] > summary::after { margin-top: 3px; transform: rotate(225deg); }
+.nav-more-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.nav-more-list a { padding-left: 22px; }
 /* a tela: um container (as páginas respondem à largura DELA, não da janela) */
 .view { --view-h: calc(100vh - var(--tb-h, 0px)); grid-column: 2; grid-row: 2; container: view / inline-size; overflow-y: auto; min-width: 0; height: var(--view-h); outline: none; }
 /* Largura das páginas: cresce com a área disponível, sem virar linhas de texto longas. */
