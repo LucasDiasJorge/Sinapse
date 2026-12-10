@@ -203,6 +203,30 @@
 .tired-row-min { flex: none; color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 @container view (max-width: 640px) { .tired-hero { flex-wrap: wrap; } .tired-hero-actions { width: 100%; } }
 
+/* ---------- perguntar aos dados e comparar (O que eu sei) ---------- */
+/* A resposta são trechos da própria pessoa, com o termo marcado (<mark>); cada resultado é um link inteiro. */
+.kn-ask { margin-bottom: 14px; }
+.kn-ask input[type='search'] { padding: 10px 14px; font-size: 16px; }
+.kn-group { margin-bottom: 18px; }
+.kn-group-title { margin: 0 0 8px; font-size: 14px; }
+.kn-hit { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); color: var(--text); }
+.kn-hit:hover { border-color: var(--accent); text-decoration: none; }
+.kn-passage { color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+.kn-advice { padding: 10px 12px; border-left: 3px solid var(--warn); border-radius: var(--radius); background: var(--bg-elev); }
+/* Duas barras por linha: o que você fez (destaque) e o que a meta pede (cinza). */
+.kn-areas { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.kn-area { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr 110px 70px 140px; align-items: center; gap: 10px; font-size: 13px; }
+.kn-bars { display: flex; flex-direction: column; gap: 3px; }
+.kn-bar { height: 7px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.kn-bar i { display: block; height: 100%; border-radius: 4px; }
+.kn-bar.is-you i, .kn-key.is-you { background: var(--accent); }
+.kn-bar.is-goal i, .kn-key.is-goal { background: color-mix(in srgb, var(--text) 35%, transparent); }
+.kn-key { display: inline-block; width: 10px; height: 7px; border-radius: 3px; }
+.kn-area-num, .kn-area-goal { text-align: right; font-variant-numeric: tabular-nums; }
+.kn-area-tag { color: var(--text-faint); font-size: 12px; white-space: nowrap; }
+.kn-area.is-behind .kn-area-tag { color: var(--warn); }
+@container view (max-width: 640px) { .kn-area { grid-template-columns: minmax(90px, 1fr) 1.4fr 96px; } .kn-area :is(.kn-area-goal, .kn-area-tag), .kn-area-head > :nth-child(n + 4) { display: none; } }
+
 /* ---------- tabela ---------- */
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
