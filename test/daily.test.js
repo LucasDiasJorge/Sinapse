@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allQuestions, buildToday, buildTrail, byDependency, dueReminders, lessonOfDay, mergeAnswers, nextQuestion, normalizeReminders, pickQuestions, POOL_SIZE, questionSlots, recordAnswer, scenarioQuestions, trailState } from '../extension/lib/daily.js';
+import { allQuestions, buildToday, buildTrail, byDependency, doneToday, dueReminders, lessonOfDay, mergeAnswers, nextQuestion, normalizeReminders, pickQuestions, POOL_SIZE, questionSlots, recordAnswer, recordSkip, scenarioQuestions, trailState } from '../extension/lib/daily.js';
 
 const check = (q) => ({ q, options: ['a', 'b', 'c'], answer: 1, why: 'porque' });
 const lesson = (id, area, level, order, checks = 1) => ({
@@ -113,17 +113,24 @@ test('o exemplo do cenário (código antes, como fica depois) chega ao lote do d
   assert.equal(picked.find((q) => q.key === 'cenario:a').code, 'UPDATE t');
 });
 
-test('pular: a próxima do lote, dando a volta, sem as respondidas hoje nem as puladas', () => {
+test('pular: a próxima do lote, dando a volta, sem as respondidas nem as puladas hoje em qualquer aparelho', () => {
   const list = ['a', 'b', 'c', 'd'].map((key) => ({ key }));
-  const now = new Date('2026-12-09T12:00:00');
-  const at = (iso) => ({ last: new Date(iso).getTime() });
-  const next = (from, skipped = [], answers = {}) => nextQuestion(list, from, { answers, skipped: new Set(skipped), now })?.key;
+  const next = (from, ...done) => nextQuestion(list, from, new Set(done))?.key;
   assert.equal(next('a'), 'b');
   assert.equal(next('d'), 'a');
-  assert.equal(next('a', ['a', 'b']), 'c');
-  assert.equal(next('a', [], { b: at('2026-12-09T08:00:00'), c: at('2026-12-08T08:00:00') }), 'c');
+  assert.equal(next('a', 'a', 'b'), 'c');
   assert.equal(next('fora-do-lote'), 'a');
-  assert.equal(next('a', ['b', 'c', 'd']), undefined);
+  assert.equal(next('a', 'b', 'c', 'd'), undefined);
+
+  const now = new Date('2026-12-09T12:00:00').getTime();
+  const yesterday = now - 24 * 60 * 60 * 1000;
+  const phone = recordSkip(recordAnswer(null, 'a', true, now), 'b', now);
+  let desktop = recordSkip(recordAnswer(null, 'c', false, yesterday), 'd', yesterday);
+  assert.deepEqual([...doneToday([phone, desktop, null], now)].sort(), ['a', 'b']);
+  // Responder guarda as puladas, pular guarda as respostas, e as puladas velhas saem.
+  desktop = recordAnswer(desktop, 'd', true, now);
+  assert.deepEqual([desktop.answers.c.wrong, desktop.skips.d], [1, yesterday]);
+  assert.deepEqual(recordSkip(desktop, 'a', now + 8 * 24 * 60 * 60 * 1000).skips, { a: now + 8 * 24 * 60 * 60 * 1000 });
 });
 
 test('o lote cheio tem POOL_SIZE perguntas, sem repetir, com no máximo 40% de cenários', () => {

@@ -61,7 +61,8 @@ data class Plan(
     val lessonId: String = "",
     val questions: List<Question> = emptyList(),
     val answers: JsonObject? = null,
-    val desktopAnswers: JsonObject? = null,
+    /** As respostas de cada PC. */
+    val desktopAnswers: List<JsonObject> = emptyList(),
     val scenarios: JsonObject? = null,
     val stages: List<Stage> = emptyList(),
 ) {
@@ -70,7 +71,7 @@ data class Plan(
         stages.withIndex().firstOrNull { lessonId in it.value.lessons }?.let { "Etapa ${it.index + 1} · ${it.value.title}" }
 
     companion object {
-        fun from(trail: JsonObject?, today: JsonObject?, answers: JsonObject?, desktopAnswers: JsonObject? = null, scenarios: JsonObject? = null) = Plan(
+        fun from(trail: JsonObject?, today: JsonObject?, answers: JsonObject?, desktopAnswers: List<JsonObject> = emptyList(), scenarios: JsonObject? = null) = Plan(
             goal = trail?.str("goal").orEmpty().ifEmpty { today?.str("goal").orEmpty() },
             trail = trail?.strings("lessons").orEmpty(),
             date = today?.str("date").orEmpty(),
@@ -202,7 +203,7 @@ object Daily {
     /** A última resposta de cada pergunta, no celular ou no PC: chave → (quando, acertou). */
     fun lastAnswers(library: Library): Map<String, Pair<Long, Boolean>> {
         val out = HashMap<String, Pair<Long, Boolean>>()
-        for (file in listOf(library.plan.answers, library.plan.desktopAnswers)) {
+        for (file in library.plan.desktopAnswers + library.plan.answers) {
             file?.obj("answers")?.forEach { (key, value) ->
                 val entry = value as? JsonObject ?: return@forEach
                 if (entry.long("last") > (out[key]?.first ?: 0)) out[key] = entry.long("last") to entry.bool("lastRight")
@@ -220,7 +221,7 @@ object Daily {
     /** Puladas hoje: não contam como erro e continuam na lista, mas não voltam sozinhas nem viram notificação. */
     fun skippedToday(library: Library, today: LocalDate = LocalDate.now()): Set<String> {
         val start = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return library.plan.answers?.obj("skips").orEmpty().keys.filterTo(HashSet()) { (library.plan.answers?.obj("skips")?.long(it) ?: 0) >= start }
+        return (library.plan.desktopAnswers + library.plan.answers).mapNotNull { it?.obj("skips") }.flatMapTo(HashSet()) { skips -> skips.keys.filter { skips.long(it) >= start } }
     }
 
     /** A próxima pergunta: do lote do dia e, no fim dele, um cenário; nenhuma das que você já respondeu ou pulou hoje. */
@@ -248,7 +249,7 @@ object Daily {
             val question = question(library, key)
             AnsweredQuestion(key, question?.lessonTitle.orEmpty(), question?.q ?: "Pergunta que saiu das aulas", "", question?.let { it.options.getOrNull(it.answer) }.orEmpty(), entry.bool("lastRight"), entry.long("last"), desktop, rating(library, key))
         }
-        return (attempts + totals(library.plan.answers, false) + totals(library.plan.desktopAnswers, true)).sortedByDescending { it.at }
+        return (attempts + totals(library.plan.answers, false) + library.plan.desktopAnswers.flatMap { totals(it, true) }).sortedByDescending { it.at }
     }
 
     /** A nota da pergunta: 1 (menos assim), 2 (tanto faz) ou 3 (mais assim). O PC usa as notas para escolher e criar as próximas. */
