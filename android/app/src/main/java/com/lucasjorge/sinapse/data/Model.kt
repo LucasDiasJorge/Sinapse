@@ -493,7 +493,7 @@ data class Library(
             }
             val categories = meta?.objects("categories")?.map(Category::from)?.takeIf { it.isNotEmpty() } ?: listOf(Category.FALLBACK)
             val course = meta?.obj("course")?.mapNotNull { (id, value) -> LessonProgress.from(value as? JsonObject)?.let { id to it } }?.toMap().orEmpty()
-            val plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles[Paths.PLAN_ANSWERS_DESKTOP], planFiles[Paths.PLAN_SCENARIOS])
+            val plan = Plan.from(planFiles[Paths.PLAN_TRAIL], planFiles[Paths.PLAN_TODAY], planFiles[Paths.PLAN_ANSWERS], planFiles.filterKeys { it != Paths.PLAN_ANSWERS && Paths.PLAN_ANSWERS_FILE.matches(it) }.values.toList(), planFiles[Paths.PLAN_SCENARIOS])
             // As aulas na ordem da trilha; as de fora dela, pela área e pela ordem na área.
             val position = plan.trail.withIndex().associate { it.value to it.index }
             return Library(

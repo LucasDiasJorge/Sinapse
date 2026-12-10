@@ -7,7 +7,7 @@ import { assembleRoadmap } from '../lib/roadmap.js';
 import { answersFile } from '../lib/daily.js';
 import { openRemote } from '../lib/github-workspace.js';
 import { getAnswers } from '../lib/plan-store.js';
-import { LIBRARY_DIR, filesToLibrary, libraryToFiles, mergeTombstones, reconcile } from '../lib/workspace.js';
+import { LIBRARY_DIR, filesToLibrary, filesToRead, filesToRemove, knownFiles, libraryToFiles, mergeTombstones, reconcile } from '../lib/workspace.js';
 
 const HOST = 'com.lucasjorge.estudoteca';
 // Só desta máquina: hash de cada arquivo da biblioteca na última sincronização e o resultado dela.
@@ -161,17 +161,11 @@ export async function syncState() {
 /** Mescla na base o que mudou na pasta desde a última sincronização, respeitando as exclusões dos dois lados. */
 async function importFolder(io, listing, state, result) {
   const library = new Map(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
-  const changed = [...library].filter(([path, hash]) => state.hashes[path] !== hash).map(([path]) => path);
-  if (!changed.length) return;
-  // O texto de um item só entra junto com o item: se só o texto mudou, o arquivo do item é lido também.
-  const wanted = new Set(changed);
-  for (const path of changed) {
-    const item = path.replace(`${LIBRARY_DIR}/contents/`, `${LIBRARY_DIR}/items/`);
-    if (item !== path && library.has(item)) wanted.add(item);
-  }
-  const incoming = filesToLibrary(await readFiles(io, [...wanted]));
   const graves = await db.getTombstones();
   const [localItems, localProjects, localNotes] = await Promise.all([db.listItems(), db.listProjects(), db.listNotes()]);
+  const wanted = filesToRead(library, state.hashes, knownFiles({ items: localItems, projects: localProjects, notes: localNotes }, graves));
+  if (!wanted.size) return;
+  const incoming = filesToLibrary(await readFiles(io, [...wanted]));
   // Máquina nova, ainda sem nada: fica com as configurações do repositório, em vez de mandar as de fábrica para ele.
   if (!state.last && !localItems.length && !localProjects.length && !localNotes.length && incoming.meta?.settings) {
     await db.saveMeta({ ...(await db.getMeta()), settings: incoming.meta.settings });
@@ -219,7 +213,8 @@ async function importFolder(io, listing, state, result) {
 /** Grava na pasta o que difere da base: só vão os arquivos que mudaram aqui ou que alguém alterou lá. */
 async function exportFolder(io, listing, state, includeTexts, result) {
   const data = await db.exportData({ includeContent: includeTexts });
-  const files = libraryToFiles({ ...data, contents: data.contents ?? {} }, await db.getTombstones());
+  const tombstones = await db.getTombstones();
+  const files = libraryToFiles({ ...data, contents: data.contents ?? {} }, tombstones);
   const onDisk = new Map(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
   const sent = {};
   const pending = {};
@@ -228,7 +223,7 @@ async function exportFolder(io, listing, state, includeTexts, result) {
     const untouched = onDisk.has(path) && onDisk.get(path) === state.hashes[path] && state.sent[path] === sent[path];
     if (!untouched) pending[path] = text;
   }
-  const remove = [...onDisk.keys()].filter((path) => !(path in files));
+  const remove = filesToRemove([...onDisk.keys()], files, { tombstones, sent: state.sent, includeTexts });
   // Pelo GitHub, as respostas das perguntas do dia vão junto (com o host, elas são gravadas na hora).
   const answers = io.remote ? await getAnswers() : null;
   if (answers) pending[answersFile(io.device)] = `${JSON.stringify(answers, null, 2)}\n`;
@@ -262,7 +257,8 @@ async function runOnce(io, { pull, push }, report) {
     result.pushed = (await io.call('push')).pushed;
     listing = await listAll(io);
   }
-  const hashes = Object.fromEntries(listing.filter((file) => inLibrary(file.path)).map((file) => [file.path, file.hash]));
+  // Os ilegíveis ficam sem hash: são lidos (e avisados) de novo na próxima vez.
+  const hashes = Object.fromEntries(listing.filter((file) => inLibrary(file.path) && !result.unreadable.includes(file.path)).map((file) => [file.path, file.hash]));
   await chrome.storage.local.set({ [STATE_KEY]: { hashes, sent, last: { at: Date.now(), result } } });
   await store.reload();
   return result;

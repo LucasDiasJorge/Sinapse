@@ -4,15 +4,13 @@ import * as db from '../lib/db.js';
 import { $, applyAppearance, html } from '../lib/dom.js';
 import { watchAccent } from '../lib/accent.js';
 import { allQuestions, nextQuestion } from '../lib/daily.js';
-import { getAnswers, loadPlan, saveAnswer } from '../lib/plan-store.js';
+import { getDoneToday, loadPlan, saveAnswer, saveSkip } from '../lib/plan-store.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const root = $('#quiz');
 let question = null;
 let answered = false;
 let plan = null;
-// As puladas nesta janela: não contam como erro e continuam na lista de hoje.
-const skipped = new Set();
 
 function findQuestion(key) {
   return plan.today?.questions?.find((q) => q.key === key) || allQuestions(plan.lessons).find((q) => q.key === key) || null;
@@ -48,12 +46,12 @@ function draw(choice = -1) {
 /** A próxima de hoje; sem responder, a atual fica como pulada. */
 async function goNext() {
   if (!question) return;
-  if (!answered) skipped.add(question.key);
+  if (!answered) await saveSkip(question.key);
   chrome.notifications.clear(`quiz:${question.key}`).catch(() => {});
-  const next = nextQuestion(plan.today?.questions || [], question.key, { answers: (await getAnswers())?.answers, skipped });
+  const next = nextQuestion(plan.today?.questions || [], question.key, await getDoneToday());
   if (!next) {
     question = null;
-    root.innerHTML = String(html`<h1 class="qz-q">Acabaram as perguntas de hoje.</h1><p class="muted">${skipped.size ? 'As que você pulou não contam como erro.' : 'Amanhã tem mais.'}</p><footer class="qz-foot"><button class="btn btn-primary" type="button" data-act="close">Fechar</button></footer>`);
+    root.innerHTML = String(html`<h1 class="qz-q">Acabaram as perguntas de hoje.</h1><p class="muted">Amanhã tem mais. As que você pulou não contam como erro.</p><footer class="qz-foot"><button class="btn btn-primary" type="button" data-act="close">Fechar</button></footer>`);
     return;
   }
   question = next;

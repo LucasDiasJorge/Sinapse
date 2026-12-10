@@ -196,6 +196,24 @@ class DailyTest {
     }
 
     @Test
+    fun `conta o que foi feito em qualquer PC, com ou sem o host`() {
+        assertTrue(Paths.isMirrored("plano/respostas/desktop-a1b2c3.json"))
+        assertFalse(Paths.isMirrored("plano/respostas/outra/x.json"))
+        val now = System.currentTimeMillis()
+        val library = Library.from(
+            mapOf(
+                "aulas/dados/a.json" to lessonFile("a"),
+                Paths.PLAN_SCENARIOS to scenarios,
+                Paths.PLAN_ANSWERS_DESKTOP to """{"answers":{"a#1":{"right":0,"wrong":1,"last":30,"lastRight":false}}}""",
+                "plano/respostas/desktop-a1b2c3.json" to """{"answers":{"a#1":{"right":1,"wrong":0,"last":$now,"lastRight":true}},"skips":{"cenario:x":$now}}""",
+            ),
+        )
+        assertEquals(mapOf("a#1" to true), Daily.answeredToday(library))
+        assertEquals(setOf("cenario:x"), Daily.skippedToday(library))
+        assertEquals(listOf(now, 30L), Daily.history(library).map { it.at })
+    }
+
+    @Test
     fun `o exemplo em codigo vem do banco mesmo quando o lote do dia nao o traz`() {
         val library = Library.from(
             mapOf(

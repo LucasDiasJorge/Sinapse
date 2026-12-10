@@ -369,7 +369,7 @@ test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fon
     const block = (title, next) => section.slice(section.indexOf(`**${title}**`), section.indexOf(`**${next}**`));
     assert.match(section, /^- \*\*Importância:\*\* ★+ (Essencial|Importante|Diferencial) · nota (\d|10)\/10$/m, id);
     assert.match(section, /^- \*\*Por que essa nota:\*\* .{10,100}$/m, id);
-    assert.match(section, /^- \*\*Estudo escrito por IA:\*\* \[.+\]\(\.\.\/estudoteca\/roadmaps\/dev-senior\/topics\/[\w-]+\.estudo\.md\): artigo de \d+ min, resumo de 5 minutos e \d+ flashcards$/m, id);
+    assert.match(section, /^- \*\*Estudo escrito por IA:\*\* \[.+\]\(dev-senior\/topics\/[\w-]+\.estudo\.md\): artigo de \d+ min, resumo de 5 minutos e \d+ flashcards$/m, id);
     assert.ok(block('Artigos', 'Cursos').match(new RegExp(String.raw`^\d+\. ${reference}`, 'gm'))?.length >= 2, `${id}: artigos`);
     const courses = block('Cursos', 'Fontes primárias').match(new RegExp(`^- ${reference}`, 'gm')) ?? [];
     assert.ok(courses.some((line) => line.endsWith('(inglês)')) && courses.some((line) => line.endsWith('(português)')), `${id}: cursos`);
@@ -381,5 +381,9 @@ test('o Markdown tem, para cada conhecimento, importância, artigos, cursos, fon
   }
   const file = path.join(dataDir, 'roadmaps', 'roadmap-dev-senior.md');
   // Com core.autocrlf, o Git pode entregar o arquivo com CRLF: a comparação ignora o fim de linha.
-  assert.equal(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), markdown, 'rode "npm run roadmap:md" para atualizar o arquivo');
+  // Só a primeira linha diferente: o Markdown inteiro tem 700 KB.
+  const current = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+  const line = markdown.split('\n').findIndex((text, index) => text !== current[index]);
+  const clip = (text) => String(text).slice(0, 200);
+  assert.ok(line < 0 && current.length === markdown.split('\n').length, `rode "npm run roadmap:md" para atualizar o arquivo. Linha ${line + 1}: ${clip(current[line])} ≠ ${clip(markdown.split('\n')[line])}`);
 });

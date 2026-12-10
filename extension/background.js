@@ -11,7 +11,7 @@ import { allDays, contributionsLogin, loadContributions } from './lib/contributi
 import { commitAnswer } from './lib/contributions.js';
 import { parseVoice } from './lib/tts.js';
 import { dueReminders, lessonOfDay, pickQuestions } from './lib/daily.js';
-import { getReminders, getReminderState, loadPlan, refreshPlanFiles, setReminderState } from './lib/plan-store.js';
+import { getDoneToday, getReminders, getReminderState, loadPlan, refreshPlanFiles, setReminderState } from './lib/plan-store.js';
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
 // A dúvida do "❓ Não entendi" esperando a tela principal (app/doubt.js).
@@ -636,7 +636,8 @@ async function checkReminders({ force = '' } = {}) {
   if (due.question >= 0) {
     const pool = plan.today?.questions?.length ? plan.today.questions : pickQuestions({ lessons: plan.lessons, trail: plan.trail, progress: plan.progress });
     const question = pool[due.question % Math.max(1, pool.length)];
-    if (question) notifyStudy(`quiz:${question.key}`, '❓ Pergunta rápida', question.q, question.lessonTitle, 'Responder');
+    // Já respondida ou pulada hoje, aqui ou no celular: não pergunta de novo.
+    if (question && (force || !(await getDoneToday()).has(question.key))) notifyStudy(`quiz:${question.key}`, '❓ Pergunta rápida', question.q, question.lessonTitle, 'Responder');
     if (!force) state.asked = due.question + 1;
   }
   if (!force) await setReminderState(state);

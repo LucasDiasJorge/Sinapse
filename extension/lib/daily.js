@@ -18,7 +18,9 @@ export const TODAY_FILE = 'plano/hoje.json';
 export const QUESTIONS_FILE = 'plano/perguntas.json';
 export const HISTORY_FILE = 'plano/historico.json';
 export const answersFile = (device) => `plano/respostas/${device}.json`;
-export const PLAN_FILES = [TRAIL_FILE, TODAY_FILE];
+/** As respostas do celular, para o computador não repetir o que já foi feito lá. */
+export const PHONE_ANSWERS_FILE = answersFile('android');
+export const PLAN_FILES = [TRAIL_FILE, TODAY_FILE, PHONE_ANSWERS_FILE];
 
 /** Perguntas por lote: o máximo que um aparelho pode pedir por dia. */
 export const POOL_SIZE = 30;
@@ -222,13 +224,27 @@ export function recordAnswer(file, key, right, now = Date.now()) {
   return { ...file, updatedAt: now, answers };
 }
 
-/**
- * A próxima pergunta da lista, a partir da atual e dando a volta: nenhuma já respondida hoje nem pulada (skipped).
- */
-export function nextQuestion(list, currentKey, { answers = {}, skipped = new Set(), now = new Date() } = {}) {
+/** Pula uma pergunta, no arquivo deste aparelho (devolve um novo): { skips: { chave: quando } }, só os da última semana. */
+export function recordSkip(file, key, now = Date.now()) {
+  const recent = Object.entries(file?.skips || {}).filter(([, at]) => at > now - 7 * 24 * 60 * 60 * 1000);
+  return { ...file, updatedAt: now, skips: { ...Object.fromEntries(recent), [key]: now } };
+}
+
+/** As perguntas já respondidas ou puladas hoje, em qualquer aparelho. */
+export function doneToday(files, now = Date.now()) {
   const today = localDate(now);
+  const out = new Set();
+  for (const file of files) {
+    for (const [key, entry] of Object.entries(file?.answers || {})) if (entry?.last && localDate(entry.last) === today) out.add(key);
+    for (const [key, at] of Object.entries(file?.skips || {})) if (at && localDate(at) === today) out.add(key);
+  }
+  return out;
+}
+
+/** A próxima pergunta da lista, a partir da atual e dando a volta, fora as de done (doneToday). */
+export function nextQuestion(list, currentKey, done = new Set()) {
   const start = list.findIndex((q) => q.key === currentKey) + 1;
-  return [...list.slice(start), ...list.slice(0, start)].find((q) => q.key !== currentKey && !skipped.has(q.key) && !(answers[q.key]?.last && localDate(new Date(answers[q.key].last)) === today)) || null;
+  return [...list.slice(start), ...list.slice(0, start)].find((q) => q.key !== currentKey && !done.has(q.key)) || null;
 }
 
 // Embaralha igual para a mesma data: dois aparelhos com o mesmo plano veem a mesma ordem.

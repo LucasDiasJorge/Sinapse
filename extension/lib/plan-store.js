@@ -5,7 +5,7 @@
 import * as db from './db.js';
 import { parseLessonFile } from './course.js';
 import { getLink, openRemote } from './github-workspace.js';
-import { answersFile, normalizeReminders, PLAN_FILES, recordAnswer, TODAY_FILE, TRAIL_FILE } from './daily.js';
+import { answersFile, doneToday, normalizeReminders, PHONE_ANSWERS_FILE, PLAN_FILES, recordAnswer, recordSkip, TODAY_FILE, TRAIL_FILE } from './daily.js';
 
 const HOST = 'com.lucasjorge.estudoteca';
 const PLAN_KEY = 'plan-files';
@@ -82,10 +82,21 @@ export async function getAnswers() {
   return answers || null;
 }
 
-/** Guarda a resposta aqui e no workspace (o próximo plano do dia já leva em conta o que você errou). */
-export async function saveAnswer(key, right) {
-  const { [ANSWERS_KEY]: current } = await chrome.storage.local.get(ANSWERS_KEY);
-  const next = recordAnswer(current, key, right);
+/** As perguntas respondidas ou puladas hoje, aqui ou no celular (dele, até onde a última leitura do workspace sabe). */
+export async function getDoneToday() {
+  const { [PLAN_KEY]: plan } = await chrome.storage.local.get(PLAN_KEY);
+  return doneToday([await getAnswers(), parse(plan?.files?.[PHONE_ANSWERS_FILE])]);
+}
+
+/** Guarda a resposta (o próximo plano do dia já leva em conta o que você errou). */
+export const saveAnswer = (key, right) => updateAnswers((current) => recordAnswer(current, key, right));
+
+/** Guarda que a pergunta foi pulada hoje. */
+export const saveSkip = (key) => updateAnswers((current) => recordSkip(current, key));
+
+/** Muda as respostas deste aparelho aqui e no workspace. */
+async function updateAnswers(change) {
+  const next = change(await getAnswers());
   await chrome.storage.local.set({ [ANSWERS_KEY]: next });
   // Com o link, a resposta vai na próxima sincronização (app/sync.js).
   if (await getLink()) return next;

@@ -208,3 +208,46 @@ test('conectar: cada problema tem a sua mensagem, e nada fica guardado', async (
   assert.deepEqual(data, {});
   assert.equal(await openRemote(), null);
 });
+
+test('sincronizar de ponta a ponta não apaga do repositório o que esta máquina não consegue ler', async () => {
+  const gh = await fakeGitHub({
+    'library/items/itm_a.json': '{"id":"itm_a","title":"Estudo A","type":"topic","createdAt":5,"updatedAt":5}',
+    'library/contents/itm_a.json': '{"content":{"article":{"text":"sem o id"}}}',
+    'library/items/itm_ruim.json': '<<<<<<< conflito',
+    'library/contents/itm_ruim.json': '{"id":"itm_ruim","content":{"article":{"text":"do estudo ilegível"}}}',
+    'library/notes/nte_x.json': '{"id":"nte_x","text":"Fica","createdAt":1,"updatedAt":1}',
+  });
+  const data = { 'github:workspace': { owner: 'lucas', repo: 'dados', branch: 'main', token: TOKEN, device: 'desktop-1' } };
+  fakeStorage(data);
+  Object.assign(chrome.storage.local, {
+    get: async (keys) => (keys === null ? { ...data } : Object.fromEntries([keys].flat().filter((key) => key in data).map((key) => [key, data[key]]))),
+    remove: async (keys) => [keys].flat().forEach((key) => delete data[key]),
+  });
+  globalThis.window = { dispatchEvent() {} };
+  const { sync } = await import('../extension/app/sync.js');
+  const before = gh.texts();
+  for (let round = 1; round <= 3; round++) {
+    const result = await sync();
+    assert.equal(result.removed, 0, `rodada ${round}`);
+    assert.deepEqual(result.unreadable.sort(), ['library/contents/itm_a.json', 'library/items/itm_ruim.json'], `rodada ${round}`);
+    for (const path of Object.keys(before)) assert.ok(path in gh.texts(), `rodada ${round}: ${path}`);
+  }
+  assert.equal(data['item:itm_a'].title, 'Estudo A');
+
+  // Consertado no repositório: entra.
+  await gh.commit({ 'library/contents/itm_a.json': '{"id":"itm_a","content":{"article":{"text":"agora sim"}}}' });
+  await sync();
+  assert.equal(data['content:itm_a'].article.text, 'agora sim');
+
+  // Perdido na base daqui, sem ter sido excluído: volta do repositório, em vez de sumir de lá.
+  delete data['note:nte_x'];
+  await sync();
+  assert.equal(data['note:nte_x'].text, 'Fica');
+
+  // Excluído aqui: a lápide fica e o texto sai.
+  const { deleteItems } = await import('../extension/lib/db.js');
+  await deleteItems(['itm_a']);
+  await sync();
+  assert.equal(JSON.parse(gh.texts()['library/items/itm_a.json']).deleted, true);
+  assert.ok(!('library/contents/itm_a.json' in gh.texts()));
+});

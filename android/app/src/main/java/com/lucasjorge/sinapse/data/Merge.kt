@@ -21,8 +21,9 @@ object Paths {
     const val PLAN_TODAY = "plano/hoje.json"
     const val PLAN_ANSWERS = "plano/respostas/android.json"
 
-    // Só leitura no celular: as respostas do PC (para o histórico) e os cenários de arquitetura.
+    // Só leitura no celular: as respostas dos PCs (desktop.json e, sem o host, desktop-xxxxxx.json) e os cenários.
     const val PLAN_ANSWERS_DESKTOP = "plano/respostas/desktop.json"
+    val PLAN_ANSWERS_FILE = Regex("^plano/respostas/[^/]+\\.json$")
     const val PLAN_SCENARIOS = "plano/perguntas.json"
 
     /** fileNameOf da extensão: minúsculas, números, "-" e "_" ficam; o resto vira ~hex. */
@@ -48,8 +49,8 @@ object Paths {
             (path.startsWith(NOTES) && path.endsWith(".json")) ||
             (path.startsWith(PROJECTS) && path.endsWith(".json")) ||
             Regex("^aulas/[^/]+/[^/]+\\.json$").matches(path) ||
-            path == PLAN_TRAIL || path == PLAN_TODAY || path == PLAN_ANSWERS ||
-            path == PLAN_ANSWERS_DESKTOP || path == PLAN_SCENARIOS
+            path == PLAN_TRAIL || path == PLAN_TODAY || path == PLAN_SCENARIOS ||
+            PLAN_ANSWERS_FILE.matches(path)
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileNameOf, filesToLibrary, libraryToFiles, mergeTombstones, reconcile, stableJson } from '../extension/lib/workspace.js';
+import { fileNameOf, filesToLibrary, filesToRead, filesToRemove, knownFiles, libraryToFiles, mergeTombstones, reconcile, stableJson } from '../extension/lib/workspace.js';
 
 const item = (id, updatedAt, extra = {}) => ({ id, title: `Estudo ${id}`, updatedAt, ...extra });
 
@@ -55,4 +55,33 @@ test('exclusão e edição em máquinas diferentes: vale a mais recente', () => 
   // "sai" foi apagado lá depois da última edição daqui; "editado-depois" foi editado aqui depois da exclusão de lá.
   assert.deepEqual(result.remove, ['sai']);
   assert.deepEqual(mergeTombstones({ items: { a: 1, b: 9 }, projects: {} }, { items: { a: 5, c: 2 }, projects: { p: 3 }, notes: { n: 4 } }), { items: { a: 5, b: 9, c: 2 }, projects: { p: 3 }, notes: { n: 4 } });
+});
+
+test('a sincronização não apaga da pasta o que não reconhece: só textos de estudo excluído ou tirados aqui', () => {
+  const tombstones = { items: { itm_fora: 9 }, projects: {}, notes: {} };
+  const files = libraryToFiles({ meta: {}, items: [item('itm_a', 1), item('itm_b', 1), item('itm_c', 1)], contents: { itm_a: {} } }, tombstones);
+  const disk = [
+    ...Object.keys(files),
+    'library/items/itm_ilegivel.json',
+    'library/contents/itm_ilegivel.json',
+    'library/projects/prj_de_outra.json',
+    'library/novidade/x.json',
+    'library/contents/itm_b.json',
+    'library/contents/itm_c.json',
+    'library/contents/itm_fora.json',
+  ];
+  // itm_b: o texto já saiu daqui e foi tirado; itm_c: nunca foi lido (sem o id, por exemplo).
+  const sent = { 'library/contents/itm_b.json': 1 };
+  assert.deepEqual(filesToRemove(disk, files, { tombstones, sent }), ['library/contents/itm_b.json', 'library/contents/itm_fora.json']);
+  assert.deepEqual(filesToRemove(disk, libraryToFiles({ meta: {}, items: [item('itm_a', 1)] }), { includeTexts: false }).filter((path) => !path.startsWith('library/contents/')), []);
+});
+
+test('lê o que mudou e o que a base não conhece; o texto vem junto com o estudo', () => {
+  const library = new Map(['meta', 'items/itm_a', 'contents/itm_a', 'items/itm_b', 'contents/itm_b', 'items/itm_perdido', 'contents/itm_perdido', 'items/itm_morto'].map((name) => [`library/${name}.json`, 'h']));
+  const known = knownFiles({ items: [item('itm_a', 1), item('itm_b', 1)] }, { items: { itm_morto: 3 } });
+  const hashes = Object.fromEntries(library);
+  assert.deepEqual([...filesToRead(library, hashes, known)].sort(), ['library/contents/itm_perdido.json', 'library/items/itm_perdido.json']);
+  assert.deepEqual([...filesToRead(library, { ...hashes, 'library/contents/itm_b.json': 'velho' }, known)].sort().slice(0, 1), ['library/contents/itm_b.json']);
+  assert.ok(filesToRead(library, { ...hashes, 'library/contents/itm_b.json': 'velho' }, known).has('library/items/itm_b.json'));
+  assert.equal(filesToRead(library, {}, known).size, library.size);
 });

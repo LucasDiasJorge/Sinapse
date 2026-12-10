@@ -26,7 +26,8 @@ const vendor = fileURLToPath(new URL('../extension/lib/vendor/pdfjs/', import.me
 const pdfjs = await import(pathToFileURL(path.join(vendor, 'pdf.min.mjs')).href);
 pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(vendor, 'pdf.worker.min.mjs')).href;
 
-const clean = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+// Alguns PDFs enchem os títulos do sumário com caracteres nulos.
+const clean = (text) => String(text || '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
 const CHAPTER = /^(?:chapter|cap[ií]tulo)\s+(\d+)\s*[.:|-]?\s*(.*)$/i;
 const NUMBERED = /^(\d+)\s*[.|]?\s+(\S.*)$/;
 
