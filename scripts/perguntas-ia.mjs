@@ -64,7 +64,9 @@ Regras:
 - "why" de até 350 caracteres: por que a certa é certa e por que as outras não servem. Não cite as opções por letra nem por posição: elas são embaralhadas depois.
 - "code": a situação em código, SQL, log ou um esquema em texto, com 3 a 8 linhas de até 44 caracteres (é lida no celular). Aparece antes da resposta: não pode entregar qual é a certa.
 - "fix": como fica com a resposta certa, no mesmo formato; em pergunta de conta, a conta feita.
-- Os dois sem Markdown e sem cercas de código, com os comentários em português.
+- Um caminho entre peças vira desenho no celular se ficar num trecho só dele (linha em branco antes e depois), uma linha por caminho: "celular ──2 GB──► API ──► banco". Um que se divide: "pedido ─┬─► estoque" e, na linha de baixo, "       └─► cartão".
+- No enunciado, nas opções e em "why", os nomes de código vão entre crases, como \`yield\` e \`Count()\`. Código com mais de uma instrução vai em "code", nunca no enunciado.
+- "code" e "fix" sem Markdown e sem cercas de código, com os comentários em português.
 - "topic": o assunto em 1 a 3 palavras.
 - "lessonId": o id da aula que melhor explica a resposta, desta lista:
 ${lessons.map((l) => `${l.id}: ${l.title}`).join('\n')}

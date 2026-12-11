@@ -637,7 +637,7 @@ async function checkReminders({ force = '' } = {}) {
     const pool = plan.today?.questions?.length ? plan.today.questions : pickQuestions({ lessons: plan.lessons, trail: plan.trail, progress: plan.progress });
     const question = pool[due.question % Math.max(1, pool.length)];
     // Já respondida ou pulada hoje, aqui ou no celular: não pergunta de novo.
-    if (question && (force || !(await getDoneToday()).has(question.key))) notifyStudy(`quiz:${question.key}`, '❓ Pergunta rápida', question.q, question.lessonTitle, 'Responder');
+    if (question && (force || !(await getDoneToday()).has(question.key))) notifyStudy(`quiz:${question.key}`, '❓ Pergunta rápida', question.q.replaceAll('`', ''), question.lessonTitle, 'Responder');
     if (!force) state.asked = due.question + 1;
   }
   if (!force) await setReminderState(state);

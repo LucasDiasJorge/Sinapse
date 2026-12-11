@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.lucasjorge.sinapse.data.Daily
 import com.lucasjorge.sinapse.data.Question
+import com.lucasjorge.sinapse.data.QuestionText
 import com.lucasjorge.sinapse.data.dueReminders
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -136,13 +137,13 @@ object Notifier {
 
     private fun showQuestion(context: Context, question: Question) {
         val id = idOf(question)
-        val options = question.options.mapIndexed { i, option -> "${LETTERS[i]}) $option" }.joinToString("\n")
+        val options = question.options.mapIndexed { i, option -> "${LETTERS[i]}) ${QuestionText.plain(option)}" }.joinToString("\n")
         val builder = NotificationCompat.Builder(context, CHANNEL_QUIZ)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (question.isScenario) "🏛 Arquitetura · ${question.topic}" else "❓ Pergunta rápida")
-            .setContentText(question.q)
+            .setContentText(QuestionText.plain(question.q))
             .setSubText(question.lessonTitle)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("${question.q}\n\n$options"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${QuestionText.plain(question.q)}\n\n$options"))
             .setContentIntent(openQuestion(context, question))
             .setAutoCancel(true)
         question.options.take(3).forEachIndexed { i, _ ->
@@ -158,9 +159,10 @@ object Notifier {
     /** A correção, no lugar da pergunta. */
     fun showAnswer(context: Context, question: Question, choice: Int) {
         val right = choice == question.answer
-        val correct = question.options.getOrNull(question.answer).orEmpty()
+        val correct = QuestionText.plain(question.options.getOrNull(question.answer).orEmpty())
+        val why = QuestionText.plain(question.why)
         val title = if (right) "✓ Isso!" else "✗ A certa é a ${LETTERS[question.answer]}"
-        val body = (if (right) question.why else "${LETTERS[question.answer]}) $correct\n\n${question.why}") + "\n\nQuer mais perguntas assim?"
+        val body = (if (right) why else "${LETTERS[question.answer]}) $correct\n\n$why") + "\n\nQuer mais perguntas assim?"
         val id = idOf(question)
         post(
             context,

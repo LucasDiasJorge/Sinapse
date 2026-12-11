@@ -23,19 +23,22 @@ function contextHtml() {
   return summary ? html`<aside class="qz-context"><b>Da aula</b>${summary}</aside>` : '';
 }
 
+/** O texto com o `código` destacado. */
+const rich = (text) => String(text || '').split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? html`<code>${part}</code>` : part));
+
 function draw(choice = -1) {
   const right = choice === question.answer;
   root.innerHTML = String(html`
     <span class="qz-kicker">❓ Pergunta rápida · ${question.lessonTitle}</span>
-    <h1 class="qz-q">${question.q}</h1>
+    <h1 class="qz-q">${rich(question.q)}</h1>
     ${contextHtml()}
     <div class="qz-options">
       ${question.options.map((option, index) => {
         const tone = !answered ? '' : index === question.answer ? ' is-right' : index === choice ? ' is-wrong' : '';
-        return html`<button class="qz-option${tone}" type="button" data-choice="${String(index)}" ${answered ? 'disabled' : ''}><span class="qz-letter">${LETTERS[index]}</span><span>${option}</span></button>`;
+        return html`<button class="qz-option${tone}" type="button" data-choice="${String(index)}" ${answered ? 'disabled' : ''}><span class="qz-letter">${LETTERS[index]}</span><span>${rich(option)}</span></button>`;
       })}
     </div>
-    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${question.why}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption><pre>${question.fix}</pre></figure>` : ''}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
+    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${rich(question.why)}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption><pre>${question.fix}</pre></figure>` : ''}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
     <footer class="qz-foot">
       <button class="btn btn-ghost" type="button" data-act="lesson">📚 Abrir a aula</button>
       <button class="btn" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>
