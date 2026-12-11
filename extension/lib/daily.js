@@ -132,13 +132,23 @@ export function lessonOfDay(plan, trail, lessons, progress = {}) {
 export const questionKey = (lessonId, step) => `${lessonId}#${step}`;
 
 /** Todas as perguntas das aulas: o "check" de cada passo que tem um. */
+/** A dificuldade de uma pergunta, de 1 a 5 (DIFFICULTY_LABELS[n - 1]). */
+export const DIFFICULTY_LABELS = ['Muito fácil', 'Fácil', 'Média', 'Difícil', 'Muito difícil'];
+const DIFFICULTY_BY_LEVEL = { iniciante: 2, intermediario: 3, avancado: 4 };
+
+/** A que a pergunta traz ou, sem ela, a do nível da aula. */
+export function difficultyOf(raw, lesson) {
+  const own = raw?.difficulty;
+  return Number.isInteger(own) && own >= 1 && own <= 5 ? own : DIFFICULTY_BY_LEVEL[lesson?.level] || 3;
+}
+
 export function allQuestions(lessons) {
   const out = [];
   for (const lesson of lessons) {
     (lesson.steps || []).forEach((step, index) => {
       const check = step?.check;
       if (!check?.q || !Array.isArray(check.options) || check.options.length < 2) return;
-      out.push({ key: questionKey(lesson.id, index), lessonId: lesson.id, lessonTitle: lesson.title, step: index, q: check.q, options: check.options, answer: check.answer, why: check.why || '' });
+      out.push({ key: questionKey(lesson.id, index), lessonId: lesson.id, lessonTitle: lesson.title, step: index, q: check.q, options: check.options, answer: check.answer, why: check.why || '', difficulty: difficultyOf(check, lesson) });
     });
   }
   return out;
@@ -152,7 +162,7 @@ export function scenarioQuestions(file, lessons) {
   const byId = new Map(lessons.map((lesson) => [lesson.id, lesson]));
   return (file?.questions || [])
     .filter((x) => x?.id && x.q && Array.isArray(x.options) && x.options.length >= 2 && x.options[x.answer] !== undefined && byId.has(x.lessonId))
-    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, ...(x.source === 'ia' ? { ai: true } : {}), q: x.q, options: x.options, answer: x.answer, why: x.why || '', ...(x.code ? { code: x.code } : {}), ...(x.fix ? { fix: x.fix } : {}) }));
+    .map((x) => ({ key: `cenario:${x.id}`, lessonId: x.lessonId, lessonTitle: byId.get(x.lessonId).title, topic: x.topic || 'Arquitetura', step: 0, ...(x.source === 'ia' ? { ai: true } : {}), q: x.q, options: x.options, answer: x.answer, why: x.why || '', difficulty: difficultyOf(x, byId.get(x.lessonId)), ...(x.code ? { code: x.code } : {}), ...(x.fix ? { fix: x.fix } : {}) }));
 }
 
 /** Soma as respostas de vários aparelhos: { chave: { right, wrong, last, lastRight } }. */

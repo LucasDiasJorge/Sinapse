@@ -19,16 +19,19 @@ const SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['topic', 'lessonId', 'q', 'code', 'options', 'answer', 'why', 'fix'],
+        required: ['topic', 'lessonId', 'context', 'q', 'code', 'options', 'answer', 'why', 'keep', 'fix', 'difficulty'],
         properties: {
           topic: { type: 'string' },
           lessonId: { type: 'string' },
+          context: { type: 'string' },
           q: { type: 'string' },
           options: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
           answer: { type: 'integer', minimum: 0, maximum: 2 },
           why: { type: 'string' },
+          keep: { type: 'string' },
           code: { type: 'string' },
           fix: { type: 'string' },
+          difficulty: { type: 'integer', minimum: 1, maximum: 5 },
         },
       },
     },
@@ -58,15 +61,20 @@ export function buildPrompt({ count, ratings, questions, lessons }) {
 Esta pessoa deu nota 3 (a máxima) às perguntas abaixo. Crie perguntas novas do mesmo estilo: o mesmo tipo de raciocínio, formato de enunciado e dificuldade, em situações diferentes. Não reescreva as mesmas.
 ${JSON.stringify(liked.map(sample), null, 1)}
 ${disliked.length ? `\nEstas receberam nota 1. Evite o estilo e o assunto delas:\n${JSON.stringify(disliked.map((q) => q.q), null, 1)}\n` : ''}
+Cada pergunta é uma miniaula: quem nunca viu o assunto tem de conseguir entender, raciocinar e aprender só com ela, sem abrir aula nenhuma.
+
 Regras:
-- Enunciado de até 260 caracteres, com uma situação concreta e, se couber, números.
+- "context": de 200 a 400 caracteres, lidos antes da pergunta. Explique o conceito de que ela precisa: o que é, como funciona e o que quer dizer cada termo ou sigla, com um exemplo ou uma comparação do dia a dia. Não pode entregar qual é a certa.
+- Enunciado de até 260 caracteres, com uma situação concreta (quem, o quê, quantos) e, se couber, números. Nada vago, nem "segundo o livro" ou "como na aula": tudo o que ele cita tem de estar explicado nele ou em "context".
+- "keep": a regra para guardar, numa frase de até 140 caracteres que sirva para outros casos.
 - Exatamente 3 opções de tamanho parecido, cada uma com até 90 caracteres; só uma certa, e as erradas plausíveis. "answer" é o índice da certa (0 a 2).
 - "why" de até 350 caracteres: por que a certa é certa e por que as outras não servem. Não cite as opções por letra nem por posição: elas são embaralhadas depois.
 - "code": a situação em código, SQL, log ou um esquema em texto, com 3 a 8 linhas de até 44 caracteres (é lida no celular). Aparece antes da resposta: não pode entregar qual é a certa.
 - "fix": como fica com a resposta certa, no mesmo formato; em pergunta de conta, a conta feita.
 - Um caminho entre peças vira desenho no celular se ficar num trecho só dele (linha em branco antes e depois), uma linha por caminho: "celular ──2 GB──► API ──► banco". Um que se divide: "pedido ─┬─► estoque" e, na linha de baixo, "       └─► cartão".
-- No enunciado, nas opções e em "why", os nomes de código vão entre crases, como \`yield\` e \`Count()\`. Código com mais de uma instrução vai em "code", nunca no enunciado.
+- No enunciado, nas opções, em "context" e em "why", os nomes de código vão entre crases, como \`yield\` e \`Count()\`. Código com mais de uma instrução vai em "code", nunca no enunciado. Em "context", **negrito** no termo que está sendo explicado; itálico, nunca.
 - "code" e "fix" sem Markdown e sem cercas de código, com os comentários em português.
+- "difficulty": de 1 (um conceito básico resolve) a 5 (exige juntar vários conceitos ou uma armadilha que pega gente experiente); 3 é o que um dev pleno costuma acertar. Dê a nota com rigor.
 - "topic": o assunto em 1 a 3 palavras.
 - "lessonId": o id da aula que melhor explica a resposta, desta lista:
 ${lessons.map((l) => `${l.id}: ${l.title}`).join('\n')}
@@ -84,6 +92,19 @@ function snippet(raw) {
   return text.length <= 600 && text.split('\n').length <= 12 ? text : '';
 }
 
+/** A situação: a explicação e o exemplo, em Markdown (a cerca vazia avisa o celular de que há texto). */
+function situation(context, code) {
+  if (!context) return code;
+  const parts = [];
+  for (const text of code.split(/\n(?:[ \t]*\n)+/).filter((part) => part.trim())) {
+    const flow = /[►◄]/.test(text);
+    if (!flow && parts.length && !parts.at(-1).flow) parts.at(-1).text += `\n\n${text}`;
+    else parts.push({ flow, text });
+  }
+  const fences = parts.map(({ flow, text }) => `\`\`\`${flow ? 'fluxo' : ''}\n${text}\n\`\`\``);
+  return [context, ...(fences.length ? fences : ['```\n\n```'])].join('\n\n');
+}
+
 /** Confere o que voltou e devolve só as boas, com id, data e as opções embaralhadas (random: 0 a 1). */
 export function acceptQuestions(list, { lessons, existing, date, count, random = Math.random }) {
   const ids = new Set(lessons.map((l) => l.id));
@@ -93,9 +114,11 @@ export function acceptQuestions(list, { lessons, existing, date, count, random =
     if (out.length >= count) break;
     const q = String(raw?.q || '').trim();
     const why = String(raw?.why || '').trim();
+    const context = String(raw?.context || '').replaceAll('```', '').trim();
+    const keep = String(raw?.keep || '').replaceAll('**', '').trim();
     const options = Array.isArray(raw?.options) ? raw.options.map((o) => String(o).trim()) : [];
     const right = options[raw?.answer];
-    if (!q || q.length > 400 || !why || why.length > 600 || !ids.has(raw.lessonId)) continue;
+    if (!q || q.length > 400 || !why || why.length > 600 || context.length > 800 || keep.length > 300 || !ids.has(raw.lessonId)) continue;
     if (options.length !== 3 || new Set(options).size !== 3 || !right || options.some((o) => !o || o.length > 140)) continue;
     if (texts.some((text) => textSimilarity(text, q) > 0.6)) continue;
     const mixed = [...options];
@@ -104,8 +127,9 @@ export function acceptQuestions(list, { lessons, existing, date, count, random =
       [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
     }
     texts.push(q);
-    const [code, fix] = [snippet(raw.code), snippet(raw.fix)];
-    out.push({ id: `ia-${date}-${out.length + 1}`, source: 'ia', createdAt: date, topic: String(raw.topic || 'Arquitetura').trim().slice(0, 40), lessonId: raw.lessonId, q, options: mixed, answer: mixed.indexOf(right), why, ...(code ? { code } : {}), ...(fix ? { fix } : {}) });
+    const [code, fix] = [situation(context, snippet(raw.code)), snippet(raw.fix)];
+    const difficulty = Number.isInteger(raw.difficulty) && raw.difficulty >= 1 && raw.difficulty <= 5 ? { difficulty: raw.difficulty } : {};
+    out.push({ id: `ia-${date}-${out.length + 1}`, source: 'ia', createdAt: date, topic: String(raw.topic || 'Arquitetura').trim().slice(0, 40), lessonId: raw.lessonId, ...difficulty, q, options: mixed, answer: mixed.indexOf(right), why: keep ? `${why}\n\n**Para guardar:** ${keep}` : why, ...(code ? { code } : {}), ...(fix ? { fix } : {}) });
   }
   return out;
 }

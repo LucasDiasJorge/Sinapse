@@ -28,12 +28,19 @@ data class Question(
     val code: String = "",
     /** Como fica com a resposta certa, mostrado depois. */
     val fix: String = "",
+    /** De 1 (muito fácil) a 5 (muito difícil); 0: um lote montado antes de existir a dificuldade. */
+    val difficulty: Int = 0,
 ) {
     val isScenario get() = key.startsWith(SCENARIO_PREFIX)
     val valid get() = key.isNotEmpty() && options.size >= 2 && answer in options.indices
 
     companion object {
         const val SCENARIO_PREFIX = "cenario:"
+        val DIFFICULTIES = listOf("Muito fácil", "Fácil", "Média", "Difícil", "Muito difícil")
+
+        /** A que a pergunta traz ou, sem ela, a do nível da aula (difficultyOf, em extension/lib/daily.js). */
+        fun difficultyOf(json: JsonObject, lesson: Lesson): Int =
+            json.long("difficulty").toInt().takeIf { it in 1..5 } ?: when (lesson.json.str("level")) { "iniciante" -> 2; "avancado" -> 4; else -> 3 }
 
         fun from(json: JsonObject) = Question(
             key = json.str("key"),
@@ -47,6 +54,7 @@ data class Question(
             topic = json.str("topic"),
             code = json.str("code"),
             fix = json.str("fix"),
+            difficulty = json.long("difficulty").toInt().takeIf { it in 1..5 } ?: 0,
         )
     }
 }
@@ -166,7 +174,7 @@ object Daily {
                 val check = step.obj("check") ?: return@mapIndexedNotNull null
                 val options = check.strings("options")
                 if (check.str("q").isEmpty() || options.size < 2) null
-                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why")).takeIf { it.valid }
+                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson)).takeIf { it.valid }
             }
         }
 
@@ -178,7 +186,7 @@ object Daily {
                 if (!key.startsWith("${lesson.id}#")) return@firstNotNullOfOrNull null
                 val index = key.substringAfterLast('#').toIntOrNull() ?: return@firstNotNullOfOrNull null
                 val check = lesson.steps.getOrNull(index)?.obj("check") ?: return@firstNotNullOfOrNull null
-                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why")).takeIf { it.valid }
+                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson)).takeIf { it.valid }
             }
 
     /** Os cenários de arquitetura (plano/perguntas.json); cada um aponta a aula que o explica. */
@@ -197,8 +205,15 @@ object Daily {
                 topic = json.str("topic", "Arquitetura"),
                 code = json.str("code"),
                 fix = json.str("fix"),
+                difficulty = Question.difficultyOf(json, lesson),
             ).takeIf { it.valid && json.str("id").isNotEmpty() }
         }
+
+    /** O ranking: da mais fácil para a mais difícil (ou ao contrário); no empate, a ordem do banco. level 0: todas. */
+    fun ranked(questions: List<Question>, level: Int = 0, hardFirst: Boolean = false): List<Question> {
+        val list = if (level == 0) questions else questions.filter { it.difficulty == level }
+        return if (hardFirst) list.sortedByDescending { it.difficulty } else list.sortedBy { it.difficulty }
+    }
 
     /** A última resposta de cada pergunta, no celular ou no PC: chave → (quando, acertou). */
     fun lastAnswers(library: Library): Map<String, Pair<Long, Boolean>> {

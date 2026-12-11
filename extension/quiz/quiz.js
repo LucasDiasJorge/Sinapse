@@ -3,8 +3,9 @@
 import * as db from '../lib/db.js';
 import { $, applyAppearance, html } from '../lib/dom.js';
 import { watchAccent } from '../lib/accent.js';
-import { allQuestions, nextQuestion } from '../lib/daily.js';
+import { allQuestions, DIFFICULTY_LABELS, nextQuestion } from '../lib/daily.js';
 import { getDoneToday, loadPlan, saveAnswer, saveSkip } from '../lib/plan-store.js';
+import { exampleBlocks, textBlocks, textSpans } from '../lib/question-text.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const root = $('#quiz');
@@ -16,21 +17,37 @@ function findQuestion(key) {
   return plan.today?.questions?.find((q) => q.key === key) || allQuestions(plan.lessons).find((q) => q.key === key) || null;
 }
 
-/** O contexto: o código da situação ou, nas perguntas das aulas, o resumo da aula. */
+/** O contexto: a explicação e o código da situação ou, nas perguntas das aulas, o resumo da aula. */
 function contextHtml() {
-  if (question.code) return html`<figure class="qz-code"><figcaption>A situação</figcaption><pre>${question.code}</pre></figure>`;
+  if (question.code) return html`<figure class="qz-code"><figcaption>A situação</figcaption>${blocks(exampleBlocks(question.code))}</figure>`;
   const summary = plan.lessons.find((lesson) => lesson.id === question.lessonId)?.summary;
   return summary ? html`<aside class="qz-context"><b>Da aula</b>${summary}</aside>` : '';
 }
 
-/** O texto com o `código` destacado. */
-const rich = (text) => String(text || '').split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? html`<code>${part}</code>` : part));
+/** ●●●○○ Média. Um lote montado antes de existir a dificuldade não a traz. */
+function difficultyHtml() {
+  const level = question.difficulty;
+  const label = DIFFICULTY_LABELS[level - 1];
+  return label ? html`<span class="qz-level" role="img" aria-label="Dificuldade: ${label}">${'●'.repeat(level)}${'○'.repeat(5 - level)} ${label}</span>` : '';
+}
+
+/** O texto com o `código` e o **negrito** destacados. */
+const rich = (text) => textSpans(text).map(({ kind, text: part }) => (kind === 'code' ? html`<code>${part}</code>` : kind === 'bold' ? html`<strong>${part}</strong>` : part));
+
+const blocks = (list) => list.map(({ code, text }) => (code ? html`<pre>${text}</pre>` : html`<p>${rich(text)}</p>`));
+
+/** O enunciado: só o último parágrafo, a pergunta, é título; os de antes são a explicação. */
+function questionHtml() {
+  const list = textBlocks(question.q);
+  const title = list.at(-1)?.code === false ? list.pop().text : '';
+  return html`${list.length ? html`<div class="qz-lead">${blocks(list)}</div>` : ''}<h1 class="qz-q">${rich(title)}</h1>`;
+}
 
 function draw(choice = -1) {
   const right = choice === question.answer;
   root.innerHTML = String(html`
-    <span class="qz-kicker">❓ Pergunta rápida · ${question.lessonTitle}</span>
-    <h1 class="qz-q">${rich(question.q)}</h1>
+    <div class="qz-top"><span class="qz-kicker">❓ Pergunta rápida · ${question.lessonTitle}</span>${difficultyHtml()}</div>
+    ${questionHtml()}
     ${contextHtml()}
     <div class="qz-options">
       ${question.options.map((option, index) => {
@@ -38,7 +55,7 @@ function draw(choice = -1) {
         return html`<button class="qz-option${tone}" type="button" data-choice="${String(index)}" ${answered ? 'disabled' : ''}><span class="qz-letter">${LETTERS[index]}</span><span>${rich(option)}</span></button>`;
       })}
     </div>
-    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${rich(question.why)}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption><pre>${question.fix}</pre></figure>` : ''}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
+    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${blocks(textBlocks(question.why))}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption>${blocks(exampleBlocks(question.fix))}</figure>` : ''}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
     <footer class="qz-foot">
       <button class="btn btn-ghost" type="button" data-act="lesson">📚 Abrir a aula</button>
       <button class="btn" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>
