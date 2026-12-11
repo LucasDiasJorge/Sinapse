@@ -104,7 +104,7 @@ private fun BlockView(block: Block) {
     }
 }
 
-/** Código colorido. As linhas não quebram: as largas rolam para o lado. */
+/** Código colorido. Linhas largas quebram na largura da tela: nada fica escondido. */
 @Composable
 private fun CodeText(code: String) {
     val t = Sinapse.tokens
@@ -127,8 +127,7 @@ private fun CodeText(code: String) {
         Text(
             colored,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
-            softWrap = false,
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         )
     }
 }
