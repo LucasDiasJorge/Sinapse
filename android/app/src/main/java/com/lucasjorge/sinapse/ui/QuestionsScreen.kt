@@ -1,7 +1,6 @@
 package com.lucasjorge.sinapse.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -38,18 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lucasjorge.sinapse.Notifier
 import com.lucasjorge.sinapse.data.AnsweredQuestion
 import com.lucasjorge.sinapse.data.Daily
 import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.Question
+import com.lucasjorge.sinapse.data.QuestionText
 import com.lucasjorge.sinapse.data.obj
 import com.lucasjorge.sinapse.data.str
 import com.lucasjorge.sinapse.data.strings
@@ -59,12 +57,7 @@ import kotlinx.serialization.json.JsonObject
 private val LETTERS = listOf("A", "B", "C", "D", "E")
 private fun letter(index: Int) = LETTERS.getOrElse(index) { "${index + 1}" }
 
-// Só as tags que as aulas usam: "List<string>" numa pergunta de C# é texto.
-private val HTML = Regex("</?(b|i|u|em|strong|code|span|br|p|pre|sub|sup)(\\s[^>]*)?/?>|&(lt|gt|amp|quot|nbsp|#\\d+);")
-
-private fun plain(text: String): String =
-    if (!HTML.containsMatchIn(text)) text
-    else androidx.core.text.HtmlCompat.fromHtml(text, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
+private fun plain(text: String) = QuestionText.plain(text)
 
 /** Uma pergunta com as opções (aberta pela notificação ou pela lista); escolher uma mostra a correção e o porquê. */
 @Composable
@@ -84,14 +77,14 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(kicker(question), style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.accentInk)
-                Text(plain(question.q), style = MaterialTheme.typography.titleLarge)
+                QuestionBody(question.q, MaterialTheme.typography.titleLarge)
                 val lesson = library.lesson(question.lessonId)
-                if (question.code.isNotEmpty()) CodeCard("A situação", question.code)
+                if (question.code.isNotEmpty()) ExampleCard("A situação", question.code)
                 else if (lesson != null && lesson.summary.isNotEmpty()) ContextCard(lesson.summary)
                 question.options.forEachIndexed { index, option ->
                     OptionRow(
                         letter = letter(index),
-                        text = plain(option),
+                        text = questionSpans(option),
                         state = when {
                             !answered -> OptionState.OPEN
                             index == question.answer -> OptionState.RIGHT
@@ -114,8 +107,8 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                         style = MaterialTheme.typography.titleMedium,
                         color = if (right) Sinapse.tokens.ok else Sinapse.tokens.danger,
                     )
-                    Text(plain(question.why), style = MaterialTheme.typography.bodyLarge)
-                    if (question.fix.isNotEmpty()) CodeCard("Como fica", question.fix, right = true)
+                    QuestionBody(question.why, MaterialTheme.typography.bodyLarge)
+                    if (question.fix.isNotEmpty()) ExampleCard("Como fica", question.fix, right = true)
                 }
                 // Nas perguntas das aulas, o passo que a explica: uma dica antes, aberto depois de responder.
                 if (!question.isScenario) lesson?.steps?.getOrNull(question.step)?.let { LessonExcerpt(it, key, answered) }
@@ -146,37 +139,13 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
     }
 }
 
-/** Um exemplo em código. As linhas não quebram: as largas rolam para o lado. */
-@Composable
-private fun CodeCard(title: String, code: String, right: Boolean = false) {
-    val t = Sinapse.tokens
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = glassFill(strong = true),
-        border = if (right) BorderStroke(1.dp, t.ok.copy(alpha = 0.6f)) else glassBorder(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = if (right) t.ok else t.textDim, modifier = Modifier.padding(horizontal = 14.dp))
-            SelectionContainer {
-                Text(
-                    code,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
-                    softWrap = false,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-                )
-            }
-        }
-    }
-}
-
 /** O resumo da aula, para lembrar do que a pergunta trata. */
 @Composable
 private fun ContextCard(summary: String) {
     Surface(shape = RoundedCornerShape(12.dp), color = glassFill(strong = true), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Da aula", style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.textDim)
-            Text(plain(summary), style = MaterialTheme.typography.bodyMedium)
+            Text(questionSpans(summary), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -220,7 +189,7 @@ private fun kicker(question: Question) = if (question.isScenario) "🏛 Arquitet
 private enum class OptionState { OPEN, RIGHT, WRONG, OTHER }
 
 @Composable
-private fun OptionRow(letter: String, text: String, state: OptionState, onClick: () -> Unit) {
+private fun OptionRow(letter: String, text: AnnotatedString, state: OptionState, onClick: () -> Unit) {
     val t = Sinapse.tokens
     val tone = when (state) { OptionState.RIGHT -> t.ok; OptionState.WRONG -> t.danger; else -> null }
     val dim = state == OptionState.OTHER
