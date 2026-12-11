@@ -245,4 +245,23 @@ class DailyTest {
         assertEquals(mine.let { StableJson.write(StableJson.parseObject(it)!!) }, Merge.file(Paths.PLAN_ANSWERS, mine, """{"answers":{}}"""))
         assertTrue(Paths.isMirrored(Paths.PLAN_TODAY))
     }
+
+    @Test
+    fun `a dificuldade vem da pergunta ou do nivel da aula e o ranking vai da facil para a dificil`() {
+        val library = Library.from(
+            mapOf(
+                "aulas/dados/a.json" to lessonFile("a").replace("\"minutes\"", "\"level\":\"avancado\",\"minutes\""),
+                Paths.PLAN_SCENARIOS to """{"questions":[
+                  {"id":"x","lessonId":"a","q":"x?","options":["1","2"],"answer":0,"difficulty":5},
+                  {"id":"y","lessonId":"a","q":"y?","options":["1","2"],"answer":0,"difficulty":1},
+                  {"id":"z","lessonId":"a","q":"z?","options":["1","2"],"answer":0,"difficulty":9}]}""",
+            ),
+        )
+        val scenarios = Daily.scenarios(library)
+        assertEquals(listOf(5, 1, 4), scenarios.map { it.difficulty })
+        assertEquals(4, Daily.question(library, "a#1")?.difficulty)
+        assertEquals(listOf("y?", "z?", "x?"), Daily.ranked(scenarios).map { it.q })
+        assertEquals(listOf("x?", "z?", "y?"), Daily.ranked(scenarios, hardFirst = true).map { it.q })
+        assertEquals(listOf("y?"), Daily.ranked(scenarios, level = 1).map { it.q })
+    }
 }

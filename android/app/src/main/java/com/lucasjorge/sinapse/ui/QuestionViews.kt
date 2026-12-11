@@ -60,9 +60,10 @@ private fun annotated(spans: List<Span>): AnnotatedString {
 
 /** O enunciado ou o porquê: o texto e, em cartões, os blocos de código e os fluxos. */
 @Composable
-fun QuestionBody(text: String, style: TextStyle) {
-    remember(text) { QuestionText.blocks(text) }.forEach { block ->
-        if (block is Block.Paragraph) Text(annotated(block.spans), style = style)
+fun QuestionBody(text: String, style: TextStyle, lead: TextStyle = style) {
+    val blocks = remember(text) { QuestionText.blocks(text) }
+    blocks.forEachIndexed { index, block ->
+        if (block is Block.Paragraph) Text(annotated(block.spans), style = if (index == blocks.lastIndex) style else lead)
         else CardFrame("") { BlockView(block) }
     }
 }

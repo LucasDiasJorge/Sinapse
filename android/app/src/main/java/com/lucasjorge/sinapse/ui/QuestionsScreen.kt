@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
@@ -77,7 +79,8 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(kicker(question), style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.accentInk)
-                QuestionBody(question.q, MaterialTheme.typography.titleLarge)
+                DifficultyText(question.difficulty)
+                QuestionBody(question.q, MaterialTheme.typography.titleLarge, lead = MaterialTheme.typography.bodyLarge)
                 val lesson = library.lesson(question.lessonId)
                 if (question.code.isNotEmpty()) ExampleCard("A situação", question.code)
                 else if (lesson != null && lesson.summary.isNotEmpty()) ContextCard(lesson.summary)
@@ -186,6 +189,18 @@ private fun RatingRow(rating: Int, onRate: (Int) -> Unit) {
 
 private fun kicker(question: Question) = if (question.isScenario) "🏛 Arquitetura · ${question.topic}" else question.lessonTitle
 
+/** ●●●○○ Média; o leitor de tela ouve só o nome. */
+@Composable
+private fun DifficultyText(level: Int) {
+    val label = Question.DIFFICULTIES.getOrNull(level - 1) ?: return
+    Text(
+        "●".repeat(level) + "○".repeat(5 - level) + " " + label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "Dificuldade: $label" },
+    )
+}
+
 private enum class OptionState { OPEN, RIGHT, WRONG, OTHER }
 
 @Composable
@@ -221,6 +236,8 @@ fun QuestionsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val library by repository.library.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf("today") }
     var onlyWrong by rememberSaveable { mutableStateOf(false) }
+    var level by rememberSaveable { mutableIntStateOf(0) }
+    var hardFirst by rememberSaveable { mutableStateOf(false) }
     val history = remember(library) { Daily.history(library) }
 
     Screen(title = "Perguntas", onBack = onBack) { padding ->
@@ -249,7 +266,16 @@ fun QuestionsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                             else "${scenarios.count { it.key in last }} de ${scenarios.size} respondidos",
                         )
                     }
-                    items(scenarios, key = { it.key }) { QuestionRow(it, last[it.key]?.second, onClick = { onOpen(it.key) }) }
+                    if (scenarios.isNotEmpty()) item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item { FilterChip(selected = hardFirst, onClick = { hardFirst = !hardFirst }, label = { Text(if (hardFirst) "↓ Difíceis primeiro" else "↑ Fáceis primeiro") }) }
+                            items(listOf(0) + (1..5)) { n ->
+                                val count = if (n == 0) scenarios.size else scenarios.count { it.difficulty == n }
+                                FilterChip(selected = level == n, onClick = { level = n }, label = { Text((if (n == 0) "Todas" else Question.DIFFICULTIES[n - 1]) + " · $count") })
+                            }
+                        }
+                    }
+                    items(Daily.ranked(scenarios, level, hardFirst), key = { it.key }) { QuestionRow(it, last[it.key]?.second, onClick = { onOpen(it.key) }) }
                 }
                 else -> {
                     if (history.isEmpty()) {
@@ -294,6 +320,7 @@ private fun QuestionRow(question: Question, right: Boolean?, skipped: Boolean = 
             Column(Modifier.weight(1f)) {
                 Text(if (skipped && right == null) "Pulada · ${kicker(question)}" else kicker(question), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(plain(question.q), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                DifficultyText(question.difficulty)
             }
         }
     }

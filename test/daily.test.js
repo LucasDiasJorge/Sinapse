@@ -113,6 +113,17 @@ test('o exemplo do cenário (código antes, como fica depois) chega ao lote do d
   assert.equal(picked.find((q) => q.key === 'cenario:a').code, 'UPDATE t');
 });
 
+test('dificuldade: a da pergunta ou, sem ela (ou inválida), a do nível da aula; chega ao lote do dia', () => {
+  const raw = (id, difficulty) => ({ id, lessonId: 'arq-av', ...check(id), difficulty });
+  const scenarios = scenarioQuestions({ questions: [raw('a', 1), raw('b'), raw('c', 9)] }, LESSONS);
+  assert.deepEqual(scenarios.map((q) => q.difficulty), [1, 4, 4]);
+  const own = { ...lesson('x', 'dados', 'iniciante', 1, 2) };
+  own.steps[1].check.difficulty = 5;
+  assert.deepEqual(allQuestions([own]).map((q) => q.difficulty), [5, 2]);
+  const picked = pickQuestions({ lessons: LESSONS, trail: buildTrail(LESSONS, null, ''), scenarios, date: '2026-12-09', size: 8 });
+  assert.equal(picked.find((q) => q.key === 'cenario:a').difficulty, 1);
+});
+
 test('pular: a próxima do lote, dando a volta, sem as respondidas nem as puladas hoje em qualquer aparelho', () => {
   const list = ['a', 'b', 'c', 'd'].map((key) => ({ key }));
   const next = (from, ...done) => nextQuestion(list, from, new Set(done))?.key;

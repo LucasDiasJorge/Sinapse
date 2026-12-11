@@ -85,6 +85,15 @@ test('o exemplo em código: sem cercas; grande demais, fica só a pergunta', () 
   assert.ok(!('code' in accept({})));
 });
 
+test('o contexto vem antes do exemplo, com os fluxos à parte, e a regra depois do porquê', () => {
+  const good = { ...raw('', 'fila', 'Um pedido entra duas vezes no processamento noturno. Qual defesa usar?'), context: 'Uma **fila** guarda mensagens.', keep: 'Repita sem medo.' };
+  const accept = (extra) => acceptQuestions([{ ...good, ...extra }], { lessons: LESSONS, existing: [], date: '2026-12-10', count: 1 })[0];
+  assert.equal(accept({ code: 'A ──► B\n\nx();\n\ny();' }).code, 'Uma **fila** guarda mensagens.\n\n```fluxo\nA ──► B\n```\n\n```\nx();\n\ny();\n```');
+  assert.equal(accept({}).code, 'Uma **fila** guarda mensagens.\n\n```\n\n```');
+  assert.equal(accept({}).why, 'porque\n\n**Para guardar:** Repita sem medo.');
+  assert.equal(accept({ context: 'x'.repeat(900) }), undefined);
+});
+
 test('o Claude Code roda sem ferramentas; erro dele vira erro com o motivo', async () => {
   const fake = (reply, calls = []) => (exe, args) => {
     calls.push(args);
@@ -99,4 +108,11 @@ test('o Claude Code roda sem ferramentas; erro dele vira erro com o motivo', asy
   assert.deepEqual(await askClaude('p', { exe: 'claude', run: fake({ structured_output: { questions: [{ q: 1 }] } }, calls) }), [{ q: 1 }]);
   assert.equal(calls[0][calls[0].indexOf('--tools') + 1], '');
   await assert.rejects(askClaude('p', { exe: 'claude', run: fake({ is_error: true, result: 'limite de uso' }) }), /limite de uso/);
+});
+
+test('a dificuldade de 1 a 5 é guardada; outra coisa, não', () => {
+  const list = [{ ...raw('', 'fila', 'Um disco cheio derruba o banco?'), difficulty: 4 }, { ...raw('', 'cache', 'Quanto custa a memória extra?'), difficulty: 'alta' }];
+  const [a, b] = acceptQuestions(list, { lessons: LESSONS, existing: [], date: '2026-12-11', count: 6 });
+  assert.equal(a.difficulty, 4);
+  assert.ok(!('difficulty' in b));
 });

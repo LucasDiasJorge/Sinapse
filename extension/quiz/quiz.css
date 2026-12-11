@@ -14,6 +14,17 @@ body {
   color: var(--accent-ink);
   font-size: 12px;
 }
+.qz-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.qz-level {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
 .qz-q {
   margin: 0;
   font-size: 17px;
@@ -105,10 +116,19 @@ body {
 .qz-code.is-fix {
   border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
 }
+.qz-code p,
+.qz-feedback p,
+.qz-lead p {
+  margin: 0;
+  line-height: 1.5;
+}
 .qz-code pre {
   margin: 0;
   overflow-x: auto;
   font: 12.5px/1.5 var(--mono, ui-monospace, Consolas, monospace);
   letter-spacing: normal;
   word-spacing: normal;
+}
+.qz :is(.qz-code, .qz-feedback, .qz-lead) > :is(p, pre) + :is(p, pre) {
+  margin-top: 10px;
 }
