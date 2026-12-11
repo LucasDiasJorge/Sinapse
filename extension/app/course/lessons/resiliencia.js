@@ -24,6 +24,10 @@ export default {
     { text: 'Disjuntor: parar de bater em quem está caído', step: 5 },
     { text: 'O que é seguro repetir', step: 7 },
   ],
+  projects: [
+    { title: 'Serviço que falha bem', what: 'Uma tela que depende de três serviços instáveis e continua útil quando qualquer um deles cai.', steps: ['Faça três serviços que falham às vezes', 'Ponha limite de tempo e um plano B em cada um', 'Derrube um por vez e olhe a tela'], done: 'Nenhuma queda deixa a tela em branco.', hours: 4, terms: ['timeout', 'fallback', 'degrada', 'cai'] },
+    { title: 'Disjuntor com luzinha', what: 'Um circuit breaker escrito por você, com um painel que mostra quando ele abre, testa e fecha.', steps: ['Conte as falhas seguidas e abra o circuito', 'Deixe passar um teste depois de um tempo', 'Mostre o estado num painel'], done: 'O painel abre, testa e fecha sozinho quando o serviço cai e volta.', hours: 4, terms: ['circuit', 'disjuntor', 'retry', 'tentativa', 'backoff'] },
+  ],
   steps: [
     {
       short: 'Normal',

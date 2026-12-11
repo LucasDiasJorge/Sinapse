@@ -74,7 +74,8 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
   "createdBy": "claude-code",
   "metrics": [ { "key": "p95", "label": "Resposta (p95)", "unit": "ms", "better": "low" } ],
   "goals": [ { "text": "O que é uma transação compensatória", "step": 3 } ],
-  "steps": [ /* passos, abaixo */ ]
+  "steps": [ /* passos, abaixo */ ],
+  "projects": [ /* 2 ou 3 ideias de projeto, abaixo */ ]
 }
 ```
 
@@ -84,6 +85,22 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
   (`<dados>/aulas/*/*.json`; o nome do arquivo é o id, sem abrir as aulas) e cite só a dependência direta. Na dúvida,
   `[]`. É o que põe a aula nova no lugar certo da trilha.
 - `goals`: 3 a 5; `step` é o índice (a partir de 0) do passo que explica o objetivo.
+
+- `projects`: 2 ou 3 ideias do que construir para usar o que a aula ensina. Aparecem no fim da aula e depois das
+  perguntas dela. Cada uma:
+  ```json
+  {
+    "title": "Fila que sobrevive à queda",                     // até ~35 letras; não repete o de outra aula
+    "what": "Um worker de e-mails que você derruba no meio, e nenhum se perde nem chega duas vezes.",  // 1 ou 2 frases concretas
+    "steps": ["Publique mil tarefas", "Derrube o worker no meio", "Conte as que faltam e as que repetiram"],  // 3, no imperativo
+    "done": "Mil tarefas, mil e-mails, com o worker caindo três vezes.",  // "Pronto quando:", algo que dá para conferir
+    "hours": 4,                                                // até 4: uma tarde; até 10: um fim de semana
+    "base": "Request-queue",                                   // só se continuar um projeto da pessoa: o name exato de <dados>/library/projects/*.json
+    "terms": ["fila", "worker", "confirmação", "duplicada"]    // palavras que, numa pergunta, apontam para esta ideia
+  }
+  ```
+  Boas ideias cabem numa pessoa só, dão para mostrar a alguém e usam a técnica da aula de verdade, não só o assunto.
+  Faça uma pequena (uma tarde) e, nela ou na outra, aproveite um projeto da pessoa quando combinar (procure com Grep).
 
 Cada passo:
 

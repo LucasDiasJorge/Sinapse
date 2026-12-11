@@ -20,6 +20,10 @@
   {"text":"Como a fila absorve picos","step":1},
   {"text":"Confirmação (ack): por que nenhuma tarefa se perde","step":2}
  ],
+ "projects": [
+  {"title":"Fila que sobrevive à queda","what":"Um worker de e-mails que você derruba no meio, e nenhum se perde nem chega duas vezes.","steps":["Publique mil tarefas","Derrube o worker no meio","Conte as que faltam e as que repetiram"],"done":"Mil tarefas, mil e-mails, com o worker caindo três vezes.","hours":4,"terms":["fila","worker","confirmação","perdida","duplicada"]},
+  {"title":"Conversor de fotos sem espera","what":"Um site que recebe cem fotos, responde na hora e mostra cada uma ficando pronta.","steps":["Receba as fotos e responda logo","Converta em segundo plano","Mostre o andamento na página"],"done":"A resposta sai em menos de 200 ms com cem fotos.","hours":6,"terms":["resposta","pico","segundo plano","assíncrono"]}
+ ],
  "steps": [
   {
    "short": "Tudo junto",

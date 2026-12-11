@@ -7,6 +7,9 @@
 import { html, raw } from '../../lib/dom.js';
 import { formatMinutes, normalizeText, uid } from '../../lib/util.js';
 import { lessonTakeaways, practiceTaskText, projectsForLesson } from '../../lib/practice.js';
+import { createProject } from '../../lib/db.js';
+import { ideaCard } from '../../lib/idea-card.js';
+import { ideaProject, ideaTasks, lessonIdeas } from '../../lib/ideas.js';
 import { perfProfile } from '../../lib/performance.js';
 import { typeById } from '../../lib/taxonomy.js';
 import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, isWaiting, LEVELS, lessonState, missingBefore, nextLesson, resetProgress } from '../../lib/course.js';
@@ -309,6 +312,17 @@ export function renderTrail(view, route) {
 
 // ---------- aula ----------
 
+/** "Ideias de projeto", no último passo: o que construir para usar o que a aula ensinou. */
+function ideasBox(lesson) {
+  const ideas = lessonIdeas(lesson);
+  if (!ideas.length) return '';
+  return html`<section class="ideas">
+    <h3>💡 Ideias de projeto</h3>
+    <p class="small muted">O que construir para usar o que você acabou de aprender.</p>
+    ${ideas.map((idea, index) => ideaCard(idea, { index, projects: store.allProjects() }))}
+  </section>`;
+}
+
 /**
  * "Levar para a prática", no último passo: as lições da aula viram tarefas num projeto. Os projetos ligados à aula
  * (estudo de origem ou achados do mesmo tema) vêm primeiro; os outros em aberto ficam no fim da lista.
@@ -496,7 +510,7 @@ async function renderLesson(view, route) {
   function show(index, { instant = false } = {}) {
     current = Math.min(total - 1, Math.max(0, index));
     seen = Math.max(seen, current);
-    $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? practiceBox(lesson) : ''}`);
+    $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? [ideasBox(lesson), practiceBox(lesson)] : ''}`);
     $('.cs-text').scrollTop = 0;
     $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
     $('.cs-strip .is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -507,8 +521,21 @@ async function renderLesson(view, route) {
     scheduleSave();
   }
 
+  /** Guardar a ideia como projeto, levar os passos dela para um que já existe ou abrir o projeto. */
+  async function useIdea(idea, { ideaAct, project: projectId }) {
+    if (ideaAct === 'open') return (location.hash = `#/projeto/${projectId}`);
+    const itemId = lesson.source?.itemId;
+    let id = projectId;
+    if (ideaAct === 'save') id = (await store.saveProject(createProject(ideaProject(idea, lesson, store.getItem(itemId) ? itemId : '')), 'lesson-idea')).id;
+    else await store.updateProject(id, (project) => ({ tasks: [...project.tasks, ...ideaTasks(idea, project)] }), 'lesson-idea');
+    const section = $('.ideas');
+    if (section) section.outerHTML = String(ideasBox(lesson));
+    const name = store.getProject(id)?.name || 'projeto';
+    toast(ideaAct === 'save' ? `💡 “${name}” guardada nos projetos.` : `✓ ${idea.steps.length} tarefa(s) em ${name}.`, { type: 'ok', action: { label: 'Abrir projeto', onClick: () => (location.hash = `#/projeto/${id}`) } });
+  }
+
   const onClick = async (event) => {
-    const target = event.target.closest('[data-step], [data-go], [data-option], [data-action]');
+    const target = event.target.closest('[data-step], [data-go], [data-option], [data-action], [data-idea-act]');
     if (!target) return;
     if (target.dataset.step != null) show(Number(target.dataset.step));
     else if (target.dataset.go === 'prev') show(current - 1);
@@ -543,6 +570,9 @@ async function renderLesson(view, route) {
       );
       const name = store.getProject(projectId)?.name || 'projeto';
       toast(added ? `✓ ${added} tarefa(s) em ${name}.` : `Essas tarefas já estão em ${name}.`, { type: added ? 'ok' : 'info', action: { label: 'Abrir projeto', onClick: () => (location.hash = `#/projeto/${projectId}`) } });
+    } else if (target.dataset.ideaAct) {
+      target.disabled = true;
+      await useIdea(lessonIdeas(lesson)[Number(target.dataset.idea)], target.dataset);
     } else if (target.dataset.action === 'redo') {
       const item = store.getItem(lesson.source.itemId);
       if (item) openCreateDialog(item, { redo: true });

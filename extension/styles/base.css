@@ -745,3 +745,57 @@ textarea:focus-visible {
 .menu-check:hover {
   background: var(--bg-hover);
 }
+
+/* 💡 Ideias de projeto: no fim da aula e depois de responder uma pergunta. */
+.ideas {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 6px;
+}
+.ideas :is(h3, p) {
+  margin: 0;
+}
+.ideas h3 {
+  font-size: 14px;
+}
+.idea {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--chip);
+  line-height: 1.5;
+}
+.idea-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.idea-time {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.idea summary {
+  width: fit-content;
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.idea ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding-left: 22px;
+}
+.idea-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.idea-actions .btn {
+  white-space: normal;
+  text-align: left;
+}

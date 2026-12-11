@@ -32,6 +32,10 @@ export default {
     { text: 'Replicação síncrona x assíncrona', step: 5 },
     { text: 'Failover: promover uma réplica sem perder a cabeça', step: 7 },
   ],
+  projects: [
+    { title: 'Leitura atrasada', what: 'Um banco e a cópia dele, com a cópia atrasada de propósito, para ver o comentário recém-publicado sumir.', steps: ['Suba um Postgres com uma réplica', 'Atrase a réplica em cinco segundos', 'Leia do principal logo depois de escrever'], done: 'Quem escreve sempre vê o que escreveu.', hours: 5, terms: ['réplica', 'atraso', 'leitura', 'lag'] },
+    { title: 'Troca de líder ao vivo', what: 'Derrube o banco principal durante as gravações e meça o que se perdeu e quanto tempo ficou fora.', steps: ['Grave uma linha por segundo', 'Derrube o principal e promova a réplica', 'Conte as linhas que faltam'], done: 'Você sabe quantos segundos e quantas linhas uma queda custa.', hours: 6, terms: ['failover', 'líder', 'queda', 'promov', 'síncron'] },
+  ],
   steps: [
     {
       short: 'Hoje',

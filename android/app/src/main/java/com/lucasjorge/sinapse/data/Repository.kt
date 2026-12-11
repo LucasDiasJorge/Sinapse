@@ -264,6 +264,20 @@ class Repository(context: Context) {
         }
     }
 
+    /** Várias tarefas de uma vez (os passos de uma ideia). */
+    fun addTasks(projectId: String, texts: List<String>) {
+        texts.forEach { addTask(projectId, it) }
+        pushIfPending()
+    }
+
+    /** 💡 Guarda a ideia de uma aula como um projeto novo. */
+    fun saveIdea(idea: Idea, lesson: Lesson) {
+        val project = Ideas.project(idea, lesson, lesson.sourceItemId.takeIf { library.value.item(it) != null }.orEmpty())
+        store.edit(Paths.project(project.str("id")), StableJson.write(project))
+        reload()
+        pushIfPending()
+    }
+
     fun deleteTask(projectId: String, taskId: String) = updateProject(projectId) { project ->
         project.with("tasks" to JsonArray(project.objects("tasks").filter { it.str("id") != taskId }))
     }

@@ -31,6 +31,10 @@ export default {
     { text: 'Health check: tirar do ar quem caiu sem ninguém perceber', step: 7 },
     { text: 'Por que o estado precisa sair da memória do servidor', step: 8 },
   ],
+  projects: [
+    { title: 'Site que aguenta a fila', what: 'Uma loja de mentira que passa de um para três servidores, com um teste de carga medindo cada mudança.', steps: ['Meça quantos pedidos um servidor aguenta', 'Ponha um balanceador na frente de três', 'Tire a sessão da memória dos servidores'], done: 'Derrubar um dos três não derruba a loja nem o carrinho.', hours: 6, terms: ['balanceador', 'servidor', 'escala', 'sessão', 'estado'] },
+    { title: 'Conta do crescimento', what: 'Uma planilha que diz quantos servidores e quanto por mês cada mil usuários a mais custam.', steps: ['Meça o limite de um servidor', 'Levante os preços de uma nuvem', 'Compare crescer para cima e para os lados'], done: 'Você sabe dizer em quantos usuários o plano muda.', hours: 3, terms: ['custo', 'vertical', 'horizontal', 'limite'] },
+  ],
   steps: [
     {
       short: 'No ar',
