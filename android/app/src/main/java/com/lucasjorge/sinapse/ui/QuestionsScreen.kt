@@ -63,7 +63,7 @@ private fun plain(text: String) = QuestionText.plain(text)
 
 /** Uma pergunta com as opções (aberta pela notificação ou pela lista); escolher uma mostra a correção e o porquê. */
 @Composable
-fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson: (String) -> Unit, onNext: (String) -> Unit, onAll: () -> Unit) {
+fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson: (String) -> Unit, onNext: (String) -> Unit, onAll: () -> Unit, onProject: (String) -> Unit) {
     val context = LocalContext.current
     val repository = context.repository
     val library by repository.library.collectAsStateWithLifecycle()
@@ -112,6 +112,7 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                     )
                     QuestionBody(question.why, MaterialTheme.typography.bodyLarge)
                     if (question.fix.isNotEmpty()) ExampleCard("Como fica", question.fix, right = true)
+                    if (lesson != null) QuestionIdea(question, lesson, library, onProject)
                 }
                 // Nas perguntas das aulas, o passo que a explica: uma dica antes, aberto depois de responder.
                 if (!question.isScenario) lesson?.steps?.getOrNull(question.step)?.let { LessonExcerpt(it, key, answered) }

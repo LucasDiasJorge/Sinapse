@@ -210,6 +210,7 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, openLesson: String
                     onLesson = { nav.navigate("lesson/$it") },
                     onNext = { nav.navigate(questionRoute(it)) { popUpTo(QUESTION_ROUTE) { inclusive = true } } },
                     onAll = { nav.navigate("questions") { popUpTo(QUESTION_ROUTE) { inclusive = true }; launchSingleTop = true } },
+                    onProject = { nav.navigate("project/$it") },
                 )
             }
             composable("lessons") { LessonsScreen(padding, onOpen = { nav.navigate("lesson/$it") }, onQuestions = { nav.navigate("questions") }, onSettings = { nav.navigate("settings") }) }
@@ -270,6 +271,7 @@ private fun App(shared: Shared?, onSharedHandled: () -> Unit, openLesson: String
                     onBack = { nav.popBackStack() },
                     onOpenLesson = { nav.navigate("lesson/$it") { popUpTo("lessons") } },
                     onOpenItem = { nav.navigate("item/$it") },
+                    onOpenProject = { nav.navigate("project/$it") },
                 )
             }
             composable("settings") {

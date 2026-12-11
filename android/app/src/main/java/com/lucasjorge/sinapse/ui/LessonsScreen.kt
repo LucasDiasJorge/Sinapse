@@ -332,7 +332,7 @@ internal fun lessonHtml(html: String): String =
         .replace(Regex("<span class=\"term\">(.*?)</span>"), "<b><i>$1</i></b>")
 
 @Composable
-fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit, onOpenItem: (String) -> Unit) {
+fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit, onOpenItem: (String) -> Unit, onOpenProject: (String) -> Unit) {
     val repository = LocalContext.current.repository
     val library by repository.library.collectAsStateWithLifecycle()
     val lesson = library.lesson(id)
@@ -381,6 +381,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                 if (step == steps.size - 1) {
                     val next = Daily.nextAfter(library, lesson)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    LessonIdeas(lesson, library, onOpenProject)
                     LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
                         OutlinedButton(shape = ControlShape, onClick = { onOpenItem(lesson.sourceItemId) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir o estudo: ${lesson.sourceTitle}") }

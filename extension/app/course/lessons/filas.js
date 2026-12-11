@@ -35,6 +35,10 @@ export default {
     { text: 'Idempotência: aguentar a mesma tarefa duas vezes', step: 6 },
     { text: 'Mensagens venenosas e a fila de mensagens mortas', step: 7 },
   ],
+  projects: [
+    { title: 'Ingressos sem espera', what: 'Uma venda de ingressos que responde na hora e gera os PDFs depois, com o andamento na tela.', steps: ['Faça a compra lenta, com tudo junto', 'Passe o PDF para um worker', 'Mostre quando cada ingresso fica pronto'], done: 'A compra responde em menos de 200 ms, mesmo com cem de uma vez.', hours: 5, terms: ['resposta', 'espera', 'pico', 'worker'] },
+    { title: 'Mensagem que não se perde', what: 'Derrube o worker no meio do trabalho, de propósito, e prove que nada some e nada se repete.', steps: ['Publique mil tarefas', 'Derrube o worker três vezes', 'Ignore as que já foram feitas'], done: 'Mil tarefas, mil resultados.', hours: 4, terms: ['confirma', 'ack', 'duplicad', 'idempot', 'perd'] },
+  ],
   steps: [
     {
       short: 'Tudo junto',

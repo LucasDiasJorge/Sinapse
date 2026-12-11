@@ -30,6 +30,10 @@ export default {
     { text: 'O estouro de boiada quando uma chave popular expira', step: 6 },
     { text: 'O que acontece quando a memória acaba', step: 8 },
   ],
+  projects: [
+    { title: 'Cache à mostra', what: 'Uma página lenta que mostra, a cada visita, se a resposta veio do cache ou do banco e quanto tempo levou.', steps: ['Faça uma consulta que leva um segundo', 'Guarde a resposta por 30 segundos', 'Mostre os acertos e o tempo na página'], done: 'A segunda visita é dez vezes mais rápida, e a página mostra por quê.', hours: 3, terms: ['cache', 'acerto', 'ttl', 'redis'] },
+    { title: 'Estouro de boiada', what: 'Cem pedidos chegam no segundo em que o cache vence. Faça o banco cair e, depois, receber um pedido só.', steps: ['Simule cem visitas ao mesmo tempo', 'Conte as consultas quando a chave vence', 'Deixe só um pedido buscar, e os outros esperarem'], done: 'As cem visitas geram uma consulta.', hours: 4, terms: ['boiada', 'expira', 'invalida', 'simultâne'] },
+  ],
   steps: [
     {
       short: 'Hoje',

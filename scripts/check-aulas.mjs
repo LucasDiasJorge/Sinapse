@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseLessonFile } from '../extension/lib/course.js';
+import { ideaProblems } from '../extension/lib/ideas.js';
 import { BUILTIN_LESSONS } from '../extension/app/course/index.js';
 import { layoutWarnings } from './lesson-layout.mjs';
 import { dataRoot } from './paths.mjs';
@@ -87,6 +88,8 @@ for (const file of chosen) {
       }
       if (lesson.steps.at(-1)?.chapter !== 'recap') problems.push('o último passo deve ser o resumo (chapter "recap")');
       if (!lesson.steps.some((step) => step.check)) problems.push('falta um teste rápido (check) em algum passo, de preferência no resumo');
+      problems.push(...ideaProblems(lesson));
+      if (!lesson.projects?.length) warnings.push('sem ideias de projeto (projects)');
       lesson.steps.forEach((step, i) => layoutWarnings(step.scene).forEach((w) => warnings.push(`passo ${i} (${step.short || step.title}): ${w}`)));
     }
   }

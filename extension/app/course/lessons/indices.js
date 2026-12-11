@@ -23,6 +23,10 @@ export default {
     { text: 'O preço de cada índice nas escritas', step: 6 },
     { text: 'Ler um EXPLAIN para conferir', step: 7 },
   ],
+  projects: [
+    { title: 'Busca em um milhão', what: 'Uma tabela com um milhão de pedidos e dez consultas lentas, para você deixar cada uma rápida.', steps: ['Gere um milhão de linhas', 'Leia o plano de cada consulta', 'Crie o menor número de índices que resolve'], done: 'As dez consultas levam menos de 20 ms.', hours: 4, terms: ['índice', 'consulta', 'plano', 'busca'] },
+    { title: 'O preço do índice', what: 'Um gráfico de quanto cada índice a mais deixa as gravações lentas.', steps: ['Meça dez mil gravações sem índice', 'Crie um índice por vez e meça de novo', 'Desenhe o gráfico'], done: 'Você sabe quantos por cento cada índice custa.', hours: 2, terms: ['escrita', 'gravação', 'custo', 'insert', 'composto'] },
+  ],
   steps: [
     {
       short: 'A consulta',
