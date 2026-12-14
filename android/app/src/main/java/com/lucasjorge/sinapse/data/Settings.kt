@@ -39,6 +39,16 @@ class Settings(context: Context) {
         get() = prefs.getString("theme", "system") ?: "system"
         set(value) = prefs.edit().putString("theme", value).apply()
 
+    /** Fundo: "mica" (a aurora, o padrão) ou "solid". */
+    var backdrop: String
+        get() = prefs.getString("backdrop", "mica") ?: "mica"
+        set(value) = prefs.edit().putString("backdrop", value).apply()
+
+    /** Estilo: "mono" (preto e branco, o padrão) ou "aurora". */
+    var style: String
+        get() = prefs.getString("style", "mono") ?: "mono"
+        set(value) = prefs.edit().putString("style", value).apply()
+
     var dyslexicFont: Boolean
         get() = prefs.getBoolean("dyslexicFont", true)
         set(value) = prefs.edit().putBoolean("dyslexicFont", value).apply()

@@ -1,5 +1,6 @@
-// Fundo translúcido das janelas da Sinapse, como o Mica do Windows 11: o papel de parede (lido pelo host local),
-// reduzido e desfocado, fica atrás da interface no mesmo lugar em que está na tela, sob uma camada da cor do tema.
+// O fundo "Papel de parede" das janelas da Sinapse, como o Mica do Windows 11: o papel de parede (lido pelo host local),
+// reduzido e desfocado, fica atrás da interface no mesmo lugar em que está na tela, sob uma camada da cor do tema. (O
+// padrão é a aurora, só de CSS: styles/aurora.css e styles/sinapse-aurora.css.)
 // A imagem pequena (uns 5 KB) fica no localStorage para o theme-boot.js pintar já no primeiro quadro.
 const HOST = 'com.lucasjorge.estudoteca';
 export const WALLPAPER_KEY = 'estudoteca:wallpaper';
@@ -107,15 +108,25 @@ export function trackWindow(win = window) {
   return () => clearInterval(timer);
 }
 
-/** Liga o fundo translúcido nesta janela: imagem guardada já, a do Windows conferida ao abrir e ao voltar. */
+/**
+ * Liga o papel de parede nesta janela: imagem guardada já, a do Windows conferida ao abrir e ao voltar. Devolve a
+ * função que desliga (ao trocar para a aurora ou o fundo sólido).
+ */
 export function watchBackdrop() {
   const root = document.documentElement;
   paint(root);
-  trackWindow(window);
-  const refresh = () => refreshWallpaper().then((value) => paint(root, value));
+  const untrack = trackWindow(window);
+  const refresh = () => refreshWallpaper().then((value) => root.dataset.wallpaper != null && paint(root, value));
+  const onStorage = (event) => {
+    if (event.key === WALLPAPER_KEY) paint(root);
+  };
   refresh();
   window.addEventListener('focus', refresh);
-  window.addEventListener('storage', (event) => {
-    if (event.key === WALLPAPER_KEY) paint(root);
-  });
+  window.addEventListener('storage', onStorage);
+  return () => {
+    untrack();
+    window.removeEventListener('focus', refresh);
+    window.removeEventListener('storage', onStorage);
+    root.style.removeProperty('--wallpaper');
+  };
 }

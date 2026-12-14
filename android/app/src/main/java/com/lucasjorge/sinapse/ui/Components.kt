@@ -54,12 +54,17 @@ private fun markwon(context: Context): Markwon = markwon ?: Markwon.builder(cont
     .build()
     .also { markwon = it }
 
-private fun TextView.style(color: Color, sizeSp: Float, dyslexic: Boolean, accent: Color, selectable: Boolean = true) {
+/** read: texto de leitura (o passo da aula, o texto do estudo), em Literata e com linhas mais altas, como a .prose do PC. */
+private fun TextView.style(color: Color, sizeSp: Float, dyslexic: Boolean, accent: Color, selectable: Boolean = true, read: Boolean = false) {
     setTextColor(color.toArgb())
     setLinkTextColor(accent.toArgb())
     setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-    setLineSpacing(0f, 1.25f)
-    typeface = if (dyslexic) ResourcesCompat.getFont(context, R.font.opendyslexic) else Typeface.DEFAULT
+    setLineSpacing(0f, if (read) 1.4f else 1.25f)
+    typeface = when {
+        dyslexic -> ResourcesCompat.getFont(context, R.font.opendyslexic)
+        read -> ResourcesCompat.getFont(context, R.font.literata)
+        else -> Typeface.DEFAULT
+    }
     // Sem seleção nem links, o toque passa para quem está por trás (o cartão de flashcard, por exemplo).
     if (selectable) {
         movementMethod = LinkMovementMethod.getInstance()
@@ -75,7 +80,7 @@ private fun TextView.style(color: Color, sizeSp: Float, dyslexic: Boolean, accen
 
 /** Markdown (notas, resumos, respostas da IA), com tabelas, links e código, pelo Markwon. */
 @Composable
-fun MarkdownText(markdown: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, selectable: Boolean = true) {
+fun MarkdownText(markdown: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, selectable: Boolean = true, read: Boolean = false) {
     val color = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     val dyslexic = LocalDyslexic.current
@@ -85,7 +90,7 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier, sizeSp: Float 
         modifier = modifier,
         factory = { TextView(it) },
         update = { view ->
-            view.style(color, sizeSp, dyslexic, accent, selectable)
+            view.style(color, sizeSp, dyslexic, accent, selectable, read)
             // Refazer o Markdown só quando o texto muda: o update roda a cada recomposição da tela.
             if (view.tag != text) {
                 markwon(view.context).setMarkdown(view, text)
@@ -95,23 +100,44 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier, sizeSp: Float 
     )
 }
 
-/** A barra de progresso do PC: trilho de --chip, preenchimento na cor de destaque (ou na dada), cantos redondos. */
+/** A barra de progresso do PC: trilho de --chip, preenchimento em degradê (do rosa à cor de destaque, como a .progress da aurora) ou na cor dada, cantos redondos. */
 @Composable
-fun SinapseProgress(progress: Float, modifier: Modifier = Modifier, color: Color = Sinapse.tokens.accent, height: androidx.compose.ui.unit.Dp = 4.dp) {
+fun SinapseProgress(progress: Float, modifier: Modifier = Modifier, color: Color? = null, height: androidx.compose.ui.unit.Dp = 4.dp) {
     val track = Sinapse.tokens.chip
+    val brush = auroraBrush()
     val value = progress.coerceIn(0f, 1f)
     Box(
         modifier.height(height).drawBehind {
             val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
             drawRoundRect(track, cornerRadius = r)
-            if (value > 0f) drawRoundRect(color, size = size.copy(width = size.width * value), cornerRadius = r)
+            if (value <= 0f) return@drawBehind
+            val filled = size.copy(width = size.width * value)
+            if (color != null) drawRoundRect(color, size = filled, cornerRadius = r)
+            else drawRoundRect(brush, size = filled, cornerRadius = r)
+        },
+    )
+}
+
+/** A barra fina no topo da aula (a .au-meter do PC): o andamento em degradê, com um brilho embaixo. */
+@Composable
+fun AuroraMeter(progress: Float, modifier: Modifier = Modifier) {
+    val brush = auroraBrush()
+    val glow = Sinapse.tokens.accent
+    val mono = Sinapse.tokens.mono
+    val value = progress.coerceIn(0f, 1f)
+    Box(
+        modifier.fillMaxWidth().height(if (mono) 2.dp else 3.dp).drawBehind {
+            if (value <= 0f) return@drawBehind
+            val filled = size.copy(width = size.width * value)
+            if (!mono) drawRect(glow.copy(alpha = 0.25f), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height), size = filled.copy(height = size.height * 1.5f))
+            drawRoundRect(brush, size = filled, cornerRadius = androidx.compose.ui.geometry.CornerRadius(0f, 0f))
         },
     )
 }
 
 /** O HTML curto das aulas (<b>, <code>, <span class="term">, listas). */
 @Composable
-fun HtmlText(html: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, color: Color = MaterialTheme.colorScheme.onSurface) {
+fun HtmlText(html: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, color: Color = MaterialTheme.colorScheme.onSurface, read: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val dyslexic = LocalDyslexic.current
     val spanned = remember(html) {
@@ -122,7 +148,7 @@ fun HtmlText(html: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, c
         modifier = modifier,
         factory = { TextView(it) },
         update = { view ->
-            view.style(color, sizeSp, dyslexic, accent)
+            view.style(color, sizeSp, dyslexic, accent, read = read)
             view.text = spanned
         },
     )
@@ -139,7 +165,7 @@ fun ArticleView(html: String, modifier: Modifier = Modifier) {
     val dyslexic = LocalDyslexic.current
     fun hex(color: Color) = String.format("#%06X", 0xFFFFFF and color.toArgb())
     val page = remember(html, fg, dyslexic) {
-        val font = if (dyslexic) "@font-face{font-family:OD;src:url('file:///android_res/font/opendyslexic_regular.otf')}@font-face{font-family:OD;font-weight:bold;src:url('file:///android_res/font/opendyslexic_bold.otf')}body{font-family:OD,sans-serif}" else "body{font-family:sans-serif}"
+        val font = if (dyslexic) "@font-face{font-family:OD;src:url('file:///android_res/font/opendyslexic_regular.otf')}@font-face{font-family:OD;font-weight:bold;src:url('file:///android_res/font/opendyslexic_bold.otf')}body{font-family:OD,sans-serif}" else "@font-face{font-family:LT;src:url('file:///android_res/font/literata_regular.ttf')}@font-face{font-family:LT;font-style:italic;src:url('file:///android_res/font/literata_italic.ttf')}@font-face{font-family:LT;font-weight:bold;src:url('file:///android_res/font/literata_bold.ttf')}body{font-family:LT,serif;line-height:1.75!important}pre,code,table{font-family:monospace}"
         """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>$font body{color:${hex(fg)};background:transparent;font-size:16px;line-height:1.6;margin:0 16px 48px;word-wrap:break-word}
         a{color:${hex(accent)}} img,video,iframe{max-width:100%;height:auto} pre{background:${hex(code)};padding:12px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.45}

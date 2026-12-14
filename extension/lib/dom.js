@@ -83,31 +83,55 @@ export function applyAppearance(settings, { backdrop = false } = {}) {
   setAccentColor(settings.accentColor);
   applyTheme(settings.theme);
   applyFont(settings.font);
+  applyStyle(settings.style);
   if (backdrop) applyBackdrop(settings.backdrop);
 }
 
-let watchingBackdrop = false;
+/** O estilo visual: 'mono' (preto e branco minimalista, o padrão) ou 'aurora'. Lembrado para o theme-boot.js. */
+export function applyStyle(style) {
+  const value = style === 'aurora' ? 'aurora' : 'mono';
+  document.documentElement.dataset.style = value;
+  try {
+    localStorage.setItem('estudoteca:style', value);
+  } catch {
+    // localStorage indisponível: só o primeiro quadro da próxima abertura usa o estilo padrão.
+  }
+}
+
+let stopWallpaper = null;
+
+/** O fundo guardado nas configurações: 'mica' (a aurora, o padrão), 'wallpaper' (o papel de parede) ou 'solid'. */
+export const BACKDROPS = ['mica', 'wallpaper', 'solid'];
 
 /**
- * Fundo translúcido ('mica', o padrão: o papel de parede atrás da interface) ou sólido; lembrado para o theme-boot.js.
- * No perfil "PC fraco", sempre sólido (nem pede o papel de parede ao host).
+ * Fundo translúcido, lembrado para o theme-boot.js: a aurora ('mica', o padrão), o papel de parede do Windows atrás da
+ * interface ('wallpaper') ou sólido. No perfil "PC fraco", sempre sólido (nem pede o papel de parede ao host).
  */
 export function applyBackdrop(backdrop) {
-  const value = backdrop === 'solid' || !perfProfile().wallpaper ? 'solid' : 'mica';
+  const chosen = BACKDROPS.includes(backdrop) ? backdrop : 'mica';
+  const value = !perfProfile().wallpaper ? 'solid' : chosen;
   try {
     localStorage.setItem('estudoteca:backdrop', value);
   } catch {
     // localStorage indisponível: só o primeiro quadro da próxima abertura usa o fundo padrão.
   }
+  const root = document.documentElement;
+  if (value !== 'wallpaper' && stopWallpaper) {
+    stopWallpaper();
+    stopWallpaper = null;
+  }
   if (value === 'solid') {
-    delete document.documentElement.dataset.backdrop;
+    delete root.dataset.backdrop;
+    delete root.dataset.wallpaper;
     return;
   }
-  document.documentElement.dataset.backdrop = 'mica';
-  if (!watchingBackdrop) {
-    watchingBackdrop = true;
-    watchBackdrop();
+  root.dataset.backdrop = 'mica';
+  if (value === 'mica') {
+    delete root.dataset.wallpaper;
+    return;
   }
+  root.dataset.wallpaper = '';
+  stopWallpaper ??= watchBackdrop();
 }
 
 export async function copyText(text) {

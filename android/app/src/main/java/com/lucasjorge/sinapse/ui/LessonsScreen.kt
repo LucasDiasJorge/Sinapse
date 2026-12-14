@@ -405,6 +405,8 @@ private fun chapterOf(step: JsonObject): Pair<String, Color> =
 private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        // Modo foco: a aula ocupa a tela (sem as abas) e o andamento corre numa barra fina em degradê no topo.
+        AuroraMeter((step + 1f) / lesson.steps.size)
         Row(Modifier.padding(horizontal = 4.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
             // 12 dp em cima e embaixo alinham a primeira linha com os botões de 48 dp.
@@ -481,7 +483,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
     Text(step.str("title"), style = MaterialTheme.typography.headlineSmall)
     // O diagrama animado do passo, como na versão de PC: os nós deslizam de um passo para o outro.
     if (lesson.steps.any { it.obj("scene") != null }) SceneStage(step.obj("scene"))
-    step.strings("body").forEach { HtmlText(lessonHtml(it)) }
+    step.strings("body").forEach { HtmlText(lessonHtml(it), sizeSp = 16f, read = true) }
 
     if (index == 0 && lesson.goals.isNotEmpty()) {
         Section("Nesta aula") {
@@ -524,7 +526,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("$icon $title", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                HtmlText(lessonHtml(callout.str("text")), sizeSp = 14f, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                HtmlText(lessonHtml(callout.str("text")), sizeSp = 15f, color = MaterialTheme.colorScheme.onPrimaryContainer, read = true)
             }
         }
     }

@@ -360,7 +360,7 @@ private fun Transcript(transcript: JsonObject) {
         items(paragraphs) { (at, text) ->
             Column {
                 Text(timestamp(at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(text, style = MaterialTheme.typography.bodyLarge)
+                Text(text, style = readingStyle())
             }
         }
     }
@@ -394,7 +394,7 @@ private fun PdfText(pdf: JsonObject, savedPage: Int) {
                     Text("p. ${index + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     // O texto do PDF vem com uma quebra por linha da página: junta as linhas do mesmo parágrafo.
                     val text = pages[index].replace(Regex("(?<![.!?:])\\n(?=\\p{Ll})"), " ")
-                    Text(text.ifBlank { "(página sem texto)" }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.heightIn(min = 24.dp))
+                    Text(text.ifBlank { "(página sem texto)" }, style = readingStyle(), modifier = Modifier.heightIn(min = 24.dp))
                 }
             }
         }

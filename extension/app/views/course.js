@@ -437,10 +437,10 @@ async function renderLesson(view, route) {
   await loadCatalog();
   const lesson = findLesson(route.id);
   if (!lesson) {
+    setImmersive(false);
     view.innerHTML = String(emptyState({ icon: '🧭', title: 'Aula não encontrada', text: 'Ela pode ter sido apagada, ou ainda não chegou do workspace: sincronize.', actions: html`<a class="btn" href="#/estudar">Ver as trilhas</a>` }));
     return () => {};
   }
-  setImmersive(false);
   const area = areaById(lesson.area);
   const total = lesson.steps.length;
   const saved = progressOf()[lesson.id];
@@ -451,6 +451,7 @@ async function renderLesson(view, route) {
 
   view.innerHTML = String(html`
     <div class="cs-lesson">
+      <div class="au-meter cs-meter" role="progressbar" aria-label="Progresso na aula" aria-valuemin="1" aria-valuemax="${total}"><span></span></div>
       <header class="cs-top">
         <a class="btn btn-ghost cs-back" href="#/trilha/${lesson.area}" title="Voltar à trilha">← ${area?.name || 'Trilha'}</a>
         <div class="cs-crumb" ${areaStyle(area)}>
@@ -515,6 +516,8 @@ async function renderLesson(view, route) {
     $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
     $('.cs-strip .is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     $('.cs-metrics').innerHTML = String(html`${metricTiles(lesson, current)}`);
+    $('.cs-meter > span').style.width = `${((current + 1) / total) * 100}%`;
+    $('.cs-meter').setAttribute('aria-valuenow', String(current + 1));
     stage.update(lesson.steps[current].scene, { instant });
     footer();
     history.replaceState(null, '', `#/aula/${lesson.id}?passo=${current + 1}`);
@@ -621,14 +624,19 @@ async function renderLesson(view, route) {
   };
 }
 
-/** A tela da aula. O catálogo carrega antes (as aulas do workspace vêm do armazenamento), então a limpeza é adiada. */
+/**
+ * A tela da aula, em modo foco (como a leitura: sem a barra de título e a lateral, que aparece ao encostar o mouse na
+ * borda). O catálogo carrega antes (as aulas do workspace vêm do armazenamento), então a limpeza é adiada.
+ */
 export function render(view, route) {
   let cleanup = null;
   let gone = false;
+  setImmersive(true);
   view.innerHTML = String(html`<div class="page"><p class="muted">Carregando a aula…</p></div>`);
   renderLesson(view, route).then((fn) => (gone ? fn() : (cleanup = fn)));
   return () => {
     gone = true;
+    setImmersive(false);
     cleanup?.();
   };
 }

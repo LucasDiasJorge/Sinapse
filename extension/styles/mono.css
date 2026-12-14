@@ -1,0 +1,207 @@
+/* ==========================================================================
+   Fluir UI · mono ("minimum black and white"). Um estilo alternativo à aurora, no espírito do Notion em dark mode:
+   preto quase puro, linhas finas no lugar de sombras, nenhuma cor (o destaque é o branco), cantos retos,
+   números grandes em peso leve e rótulos pequenos em caixa-alta espaçada.
+   Liga com <html data-style="mono">. Carregue DEPOIS de aurora.css (e do CSS do app): ele desliga brilho, vidro e degradê.
+   Claro = o inverso (branco e preto). Sépia = o mesmo esquema em papel quente.
+   ========================================================================== */
+
+/* ---------- tokens (no body, para valer por cima da cor de destaque gravada inline no <html>) ---------- */
+:root[data-style='mono'] { --aur-base: #0a0a0a; --m-side: #0a0a0a; }
+:root[data-style='mono'][data-theme='light'] { --aur-base: #ffffff; --m-side: #ffffff; }
+:root[data-style='mono'][data-theme='light'][data-tone='sepia'] { --aur-base: #f4efe4; --m-side: #f4efe4; }
+
+:root[data-style='mono'] body,
+:root[data-style='mono'][data-backdrop='mica'] body {
+  --bg: #0a0a0a;
+  --bg-side: #0a0a0a;
+  --bg-elev: #111111;
+  --bg-elev-2: #181818;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --border: #262626;
+  --border-strong: #3a3a3a;
+  --text: #f2f2f2;
+  --text-dim: #a3a3a3;
+  --text-faint: #6b6b6b;
+  --accent: #f2f2f2;
+  --accent-strong: #ffffff;
+  --accent-ink: #ffffff;
+  --accent-2: #d4d4d4;
+  --on-accent: #0a0a0a;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+  --win-accent: #f2f2f2;
+  --win-on-accent: #0a0a0a;
+  --brand-1: #f2f2f2;
+  --brand-2: #f2f2f2;
+  --control: #111111;
+  --control-hover: #1a1a1a;
+  --control-border: #2e2e2e;
+  --control-shadow: none;
+  --field-fill: #111111;
+  --field-border: #2e2e2e;
+  --chip: #181818;
+  --card-fill: #111111;
+  --card-stroke: #262626;
+  --glass: rgba(17, 17, 17, 0.97);
+  --glass-fill: #111111;
+  --glass-fill-2: #181818;
+  --glass-stroke: #262626;
+  --glass-hi: none;
+  --glass-shadow: none;
+  --glass-blur: none;
+  --shadow-card: none;
+  --radius: 4px;
+  --radius-sm: 2px;
+  /* a única cor: certo e errado, discretos (num app de estudo isso ensina) */
+  --ok: #5fd38d;
+  --warn: #d6b25e;
+  --danger: #f07171;
+  --ok-soft: rgba(95, 211, 141, 0.1);
+  --warn-soft: rgba(255, 255, 255, 0.04);
+  --danger-soft: rgba(240, 113, 113, 0.1);
+  --font-display: var(--font);
+  --font-read: var(--font);
+  --mono-label: 600 11px/1.3 var(--font);
+  background: #0a0a0a;
+}
+:root[data-style='mono'][data-theme='light'] body,
+:root[data-style='mono'][data-backdrop='mica'][data-theme='light'] body {
+  --bg: #ffffff;
+  --bg-side: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f5f5f5;
+  --bg-hover: rgba(0, 0, 0, 0.04);
+  --border: #e5e5e5;
+  --border-strong: #cfcfcf;
+  --text: #0a0a0a;
+  --text-dim: #525252;
+  --text-faint: #8a8a8a;
+  --accent: #0a0a0a;
+  --accent-strong: #000000;
+  --accent-ink: #000000;
+  --accent-2: #262626;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(0, 0, 0, 0.07);
+  --win-accent: #0a0a0a;
+  --win-on-accent: #ffffff;
+  --brand-1: #0a0a0a;
+  --brand-2: #0a0a0a;
+  --control: #ffffff;
+  --control-hover: #f5f5f5;
+  --control-border: #dcdcdc;
+  --field-fill: #ffffff;
+  --field-border: #dcdcdc;
+  --chip: #f5f5f5;
+  --card-fill: #ffffff;
+  --card-stroke: #e5e5e5;
+  --glass: rgba(255, 255, 255, 0.98);
+  --glass-fill: #ffffff;
+  --glass-fill-2: #f5f5f5;
+  --glass-stroke: #e5e5e5;
+  --ok: #15803d;
+  --warn: #8a6a1c;
+  --danger: #b91c1c;
+  --ok-soft: rgba(21, 128, 61, 0.08);
+  --warn-soft: rgba(0, 0, 0, 0.03);
+  --danger-soft: rgba(185, 28, 28, 0.07);
+  background: #ffffff;
+}
+:root[data-style='mono'][data-theme='light'][data-tone='sepia'] body,
+:root[data-style='mono'][data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body {
+  --bg: #f4efe4;
+  --bg-side: #f4efe4;
+  --bg-elev: #f8f4eb;
+  --bg-elev-2: #ece5d6;
+  --border: #ddd3bf;
+  --border-strong: #c8bca4;
+  --text: #2a2218;
+  --text-dim: #5e5243;
+  --text-faint: #8c7f6c;
+  --accent: #2a2218;
+  --accent-strong: #1a140c;
+  --accent-ink: #1a140c;
+  --on-accent: #f8f4eb;
+  --win-accent: #2a2218;
+  --win-on-accent: #f8f4eb;
+  --brand-1: #2a2218;
+  --brand-2: #2a2218;
+  --control: #f8f4eb;
+  --field-fill: #f8f4eb;
+  --field-border: #d6cbb5;
+  --chip: #ece5d6;
+  --card-fill: #f8f4eb;
+  --card-stroke: #ddd3bf;
+  --glass: rgba(248, 244, 235, 0.98);
+  --glass-fill: #f8f4eb;
+  --glass-fill-2: #ece5d6;
+  --glass-stroke: #ddd3bf;
+  background: #f4efe4;
+}
+/* Fonte de acessibilidade escolhida: continua valendo em tudo. */
+:root[data-style='mono'][data-font='atkinson'] body, :root[data-style='mono'][data-font='lexend'] body,
+:root[data-style='mono'][data-font='literata'] body, :root[data-style='mono'][data-font='opendyslexic'] body { --font-display: var(--font-text); --font-read: var(--font-text); }
+
+/* ---------- sem brilho, sem vidro, sem degradê ---------- */
+:root[data-style='mono'] html, :root[data-style='mono'] { background: var(--aur-base); }
+:root[data-style='mono'] body::before, :root[data-style='mono'] body::after { display: none; }
+:root[data-style='mono'] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-style='mono'] :is(.panel, .hero, .wk-kpi, .card, .cs-card, .cs-resume, .glass) {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  border-radius: var(--radius);
+}
+:root[data-style='mono'] :is(.hero, .cs-resume) { background: var(--bg-elev); border-color: var(--border-strong); }
+:root[data-style='mono'] :is(.btn, .icon-btn, .chip, .segmented, .segmented > *, input, select, textarea, .mini, .mini-type, .callout, .menu, .dialog, .toast, .palette, .command-center, .nav a, .progress, .progress > span, .cs-card-bar, .cs-strip-step) { border-radius: var(--radius-sm); }
+:root[data-style='mono'] .sidebar { background: var(--bg); border-right: 1px solid var(--border); }
+:root[data-style='mono'] .titlebar { background: var(--bg); border-bottom: 1px solid var(--border); }
+
+/* ---------- botões: primário branco com texto preto; o resto em contorno ---------- */
+:root[data-style='mono'] :is(.btn-primary, .btn-primary:hover, .quick-add, .quick-add:hover) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+  box-shadow: none;
+  filter: none;
+}
+:root[data-style='mono'] .btn-primary:hover, :root[data-style='mono'] .quick-add:hover { background: var(--accent-strong); }
+:root[data-style='mono'] .btn:not(.btn-primary):not(.btn-ghost) { background: transparent; border: 1px solid var(--border-strong); box-shadow: none; }
+:root[data-style='mono'] .btn:not(.btn-primary):not(.btn-ghost):hover { background: var(--bg-hover); border-color: var(--text-faint); }
+
+/* ---------- navegação e abas: bloco/sublinhado no item ativo ---------- */
+:root[data-style='mono'] .nav a.is-on { background: var(--bg-elev-2); color: var(--text); }
+:root[data-style='mono'] .nav a.is-on::before { background: var(--text); border-radius: 0; }
+:root[data-style='mono'] .segmented { background: transparent; border: 1px solid var(--border); padding: 0; gap: 0; }
+:root[data-style='mono'] .segmented > * { border-radius: 0; }
+:root[data-style='mono'] .segmented > .is-on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+
+/* ---------- progresso: linha fina branca sobre cinza ---------- */
+:root[data-style='mono'] .progress { height: 2px; background: var(--border); }
+:root[data-style='mono'] .progress > span { background: var(--accent); }
+
+/* ---------- tipografia: títulos grandes, números leves, rótulos em caixa-alta espaçada ---------- */
+:root[data-style='mono'] :is(h1, .page-head h1, .hero-title, .cs-resume-title, .empty h3) { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; }
+:root[data-style='mono'] .page-head h1 { font-size: 36px; font-weight: 400; }
+:root[data-style='mono'] .wk-kpi-value { font-family: var(--font-display); font-weight: 300; font-size: 40px; letter-spacing: -0.03em; line-height: 1; }
+:root[data-style='mono'] :is(.wk-kpi-label, .hero-kicker, .cs-kicker, .cs-card-state, .panel-head h2, .mono-label) {
+  font: var(--mono-label);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-faint);
+}
+:root[data-style='mono'] .panel-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px; }
+:root[data-style='mono'] .prose { font-family: var(--font-read); }
+
+/* ---------- movimento: só um fade curto ---------- */
+@keyframes mono-fade { from { opacity: 0; } to { opacity: 1; } }
+:root[data-style='mono'] :is(.view > .page > *, .au-rise > *) { animation: mono-fade 0.25s ease both; animation-delay: 0s; }
+:root[data-style='mono'] .au-meter > span { background: var(--accent); box-shadow: none; }
+@media (hover: hover) {
+  :root[data-style='mono'] :is(a.hero:hover, .cs-card:hover) { transform: none; box-shadow: none; border-color: var(--text-faint); }
+}
+
+/* ---------- nada colorido: emojis de conteúdo e ícone do app em tons de cinza ---------- */
+:root[data-style='mono'] :is(.mini-type, .cs-card-state, .hero-kicker, .empty-icon, .tb-icon, .cs-icon, .cs-area-icon) { filter: grayscale(1); }
+/* cores por categoria (--tone, --cat) viram o tom do texto */
+:root[data-style='mono'] [style*='--tone'] { --tone: var(--text-dim) !important; }
+:root[data-style='mono'] [style*='--cat'] { --cat: var(--text-dim) !important; }

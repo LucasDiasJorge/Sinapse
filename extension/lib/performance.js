@@ -19,7 +19,7 @@ export const PROFILES = {
   forte: {
     id: 'forte',
     label: 'PC forte',
-    hint: 'Tudo como está: vidro desfocado, fundo com o papel de parede, animações e o máximo de qualidade.',
+    hint: 'Tudo como está: vidro desfocado, fundo aurora (ou com o papel de parede), animações e o máximo de qualidade.',
     blur: 'all',
     wallpaper: true,
     motion: true,
