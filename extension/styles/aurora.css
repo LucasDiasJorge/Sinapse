@@ -1,0 +1,201 @@
+/* ==========================================================================
+   Fluir UI · aurora. A camada visual que vai POR CIMA da base (sinapse.css + components.css).
+   Carregue nesta ordem: sinapse.css → components.css → aurora.css → (o CSS do seu app).
+   Na Sinapse: styles/base.css → app/app.css → styles/aurora.css (esta cópia) → styles/sinapse-aurora.css (as peças dela).
+
+   Direção: um fundo profundo com três brilhos suaves (turquesa e violeta da marca + a cor de destaque),
+   superfícies de vidro com borda clara e sombra macia, títulos em serifa (Literata) e textos de leitura com cara
+   de livro, botões e barras em degradê, entrada suave de cada tela e um "modo foco" sem barra lateral.
+   data-backdrop="mica" liga a aurora (o padrão, posto pelo theme-boot.js); sem ele, o mesmo tom em fundo liso.
+   Troque a marca mudando só --brand-1, --brand-2 e --accent.
+   ========================================================================== */
+
+/* ---------- marca e tipografia ---------- */
+:root {
+  --brand-1: #5ee7df;
+  --brand-2: #8b5cf6;
+  /* destaque padrão (violeta); applyAccent() grava outro inline e ele vale por cima */
+  --accent: #7c5cf0;
+  --accent-strong: #6a46e8;
+  --accent-ink: #b7a4ff;
+  --accent-2: #c9bcff;
+  --on-accent: #ffffff;
+  --font-display: 'Literata', Georgia, 'Times New Roman', serif;
+  --font-read: 'Literata', Georgia, 'Times New Roman', serif;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+:root[data-theme='light'] { --accent-ink: #6232d9; --accent-2: #4b23b5; --accent-strong: #5a34d6; }
+/* Fonte de acessibilidade escolhida pela pessoa: vale para tudo, inclusive títulos e leitura. */
+:root[data-font='atkinson'], :root[data-font='lexend'], :root[data-font='opendyslexic'] { --font-display: var(--font-text); --font-read: var(--font-text); }
+
+/* ---------- o fundo: aurora ---------- */
+:root { --aur-base: #0b0d13; --aur-tint: rgba(11, 13, 19, 0.3); }
+:root[data-theme='light'] { --aur-base: #eef0f6; --aur-tint: rgba(246, 247, 251, 0.42); }
+:root[data-theme='light'][data-tone='sepia'] { --aur-base: #eadfc4; --aur-tint: rgba(242, 232, 208, 0.45); }
+
+:root[data-backdrop='mica'] body,
+:root[data-backdrop='mica'][data-theme='light'] body,
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body {
+  background: transparent;
+  --bg: transparent;
+  --bg-side: transparent;
+  --bg-elev: var(--glass-fill);
+  --bg-elev-2: var(--glass-fill-2);
+  --card-fill: var(--glass-fill);
+  --card-stroke: var(--glass-stroke);
+}
+:root[data-backdrop='mica'] body::before,
+:root[data-backdrop='mica'][data-theme='light'] body::before,
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body::before {
+  background-color: var(--aur-base);
+  background-image:
+    radial-gradient(60% 55% at 8% -5%, color-mix(in srgb, var(--brand-1) 42%, transparent), transparent 70%),
+    radial-gradient(55% 60% at 100% 0%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 72%),
+    radial-gradient(70% 60% at 85% 110%, color-mix(in srgb, var(--brand-2) 38%, transparent), transparent 70%);
+}
+:root[data-backdrop='mica'][data-theme='light'] body::before {
+  background-image:
+    radial-gradient(60% 55% at 8% -5%, color-mix(in srgb, var(--brand-1) 30%, transparent), transparent 70%),
+    radial-gradient(55% 60% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%),
+    radial-gradient(70% 60% at 85% 110%, color-mix(in srgb, var(--brand-2) 16%, transparent), transparent 70%);
+}
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body::before {
+  background-image:
+    radial-gradient(60% 55% at 8% -5%, rgba(214, 160, 80, 0.28), transparent 70%),
+    radial-gradient(70% 60% at 85% 110%, rgba(170, 110, 70, 0.18), transparent 70%);
+}
+:root[data-backdrop='mica'] body::after,
+:root[data-backdrop='mica'][data-theme='light'] body::after,
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body::after { background: var(--aur-tint); }
+/* O html leva a cor de base (o body fica transparente para os brilhos aparecerem). Fundo sólido: o mesmo tom, liso. */
+html { background: var(--aur-base); }
+:root:not([data-backdrop='mica']) body { background: var(--aur-base); --bg: var(--aur-base); }
+
+/* ---------- superfícies de vidro ---------- */
+:root {
+  --glass-fill: rgba(255, 255, 255, 0.045);
+  --glass-fill-2: rgba(255, 255, 255, 0.075);
+  --glass-stroke: rgba(255, 255, 255, 0.09);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.22);
+  --glass-blur: blur(22px) saturate(1.35);
+  --bg-elev: var(--glass-fill);
+  --bg-elev-2: var(--glass-fill-2);
+  --card-fill: var(--glass-fill);
+  --card-stroke: var(--glass-stroke);
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #eceaf4;
+  --text-dim: #aeacbd;
+  --text-faint: #858397;
+  --glass: rgba(24, 24, 34, 0.86);
+}
+:root[data-theme='light'] {
+  --glass-fill: rgba(255, 255, 255, 0.68);
+  --glass-fill-2: rgba(255, 255, 255, 0.5);
+  --glass-stroke: rgba(30, 30, 70, 0.08);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 2px rgba(30, 30, 70, 0.05), 0 12px 30px rgba(40, 40, 90, 0.08);
+  --border: rgba(30, 30, 70, 0.08);
+  --text: #1b1a26;
+  --text-dim: #565469;
+  --text-faint: #7f7d92;
+  --glass: rgba(252, 252, 255, 0.92);
+}
+:root[data-theme='light'][data-tone='sepia'] {
+  --glass-fill: rgba(255, 249, 234, 0.62);
+  --glass-fill-2: rgba(255, 249, 234, 0.45);
+  --glass-stroke: rgba(90, 60, 20, 0.12);
+  --glass-hi: inset 0 1px 0 rgba(255, 252, 240, 0.8);
+  --border: rgba(90, 60, 20, 0.12);
+  --text: #3a2d1f;
+  --text-dim: #6b5a44;
+  --text-faint: #8f7e66;
+}
+
+.panel, .hero, .wk-kpi, .card, .cs-card, .cs-resume, .glass {
+  background: var(--glass-fill);
+  border-color: var(--glass-stroke);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.panel, .hero, .cs-card, .cs-resume, .glass { border-radius: 16px; }
+.wk-kpi, .card { border-radius: 14px; }
+
+/* barra lateral e barra de título sobre a aurora */
+.sidebar { background: color-mix(in srgb, var(--aur-base) 18%, transparent); border-right: 1px solid var(--border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.titlebar { background: transparent; }
+.nav a.is-on { background: var(--glass-fill-2); }
+.command-center { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* ---------- tipografia ---------- */
+body { letter-spacing: 0.002em; }
+h1, .page-head h1, .hero-title, .cs-resume-title, .empty h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+.page-head h1 { font-size: 34px; line-height: 1.15; }
+.page-head p { font-size: 14.5px; }
+.panel h2, .panel-head h2 { font-size: 15.5px; font-weight: 650; letter-spacing: 0.005em; }
+.wk-kpi-value { font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1.1; }
+.wk-kpi-label { font-size: 12.5px; }
+
+/* .prose: texto longo de leitura, com cara de livro (artigos, teoria de aula, textos de prova) */
+.prose { font-family: var(--font-read); font-size: 17px; line-height: 1.75; }
+.prose h2, .prose h3 { font-family: var(--font-display); }
+.prose table, .prose code, .prose .cs-callout { font-family: var(--font); font-size: 14.5px; line-height: 1.6; }
+
+/* ---------- destaques ---------- */
+.btn-primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 88%, var(--brand-1)), var(--accent-strong));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 88%, var(--brand-1)), var(--accent-strong)); }
+.progress { height: 6px; border-radius: 999px; background: var(--glass-fill-2); }
+.progress > span { border-radius: 999px; background: linear-gradient(90deg, var(--brand-1), var(--accent)); }
+.quick-add, .quick-add:hover { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 88%, var(--brand-1)), var(--accent-strong)); color: var(--on-accent); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* o cartão "continue de onde parou": brilho próprio */
+.hero, .cs-resume {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand-1) 20%, transparent), transparent 55%),
+    radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 60%),
+    var(--glass-fill);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--glass-stroke));
+}
+.hero.no-media { padding: 22px 24px; }
+.hero-kicker, .cs-kicker { font-size: 12.5px; font-weight: 600; color: var(--accent-ink); letter-spacing: 0.02em; }
+.hero-title { font-size: 26px; line-height: 1.2; }
+.hero .progress { max-width: 520px; margin-top: 4px; }
+
+/* listas e cartões: resposta ao toque/hover */
+.mini { border-radius: 10px; transition: background 0.15s ease; }
+.mini:hover { background: var(--glass-fill-2); }
+.mini-type { border-radius: 10px; background: var(--glass-fill-2); }
+a.hero, .cs-card, .wk-kpi { transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s ease; }
+@media (hover: hover) {
+  a.hero:hover, .cs-card:hover { transform: translateY(-2px); box-shadow: var(--glass-hi), 0 18px 40px rgba(0, 0, 0, 0.28); }
+}
+
+/* ---------- movimento: cada tela entra suavemente ---------- */
+@keyframes au-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.view > .page > *, .au-rise > * { animation: au-rise 0.42s var(--ease-out) both; }
+.view > .page > :nth-child(2), .au-rise > :nth-child(2) { animation-delay: 0.04s; }
+.view > .page > :nth-child(3), .au-rise > :nth-child(3) { animation-delay: 0.08s; }
+.view > .page > :nth-child(4), .au-rise > :nth-child(4) { animation-delay: 0.12s; }
+.view > .page > :nth-child(n + 5), .au-rise > :nth-child(n + 5) { animation-delay: 0.16s; }
+@media (prefers-reduced-motion: reduce) {
+  .view > .page > *, .au-rise > * { animation: none; }
+}
+
+/* ---------- modo foco: <div class="layout" data-focus> esconde a barra lateral ---------- */
+.layout[data-focus] { --side-col: 0px; }
+.layout[data-focus] .sidebar { display: none; }
+/* barra fina de progresso no topo de uma leitura/aula: <div class="au-meter"><span style="width:40%"></span></div> */
+.au-meter { position: sticky; top: 0; z-index: 7; height: 3px; background: transparent; }
+.au-meter > span { display: block; height: 100%; width: 0; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, var(--brand-1), var(--accent)); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); transition: width 0.4s var(--ease-out); }
+.cs-strip-step { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.cs-strip-step.is-current { background: var(--glass-fill-2); border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-stroke)); }

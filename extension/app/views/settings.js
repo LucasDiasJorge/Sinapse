@@ -265,8 +265,12 @@ export function render(view, route) {
             <select id="s-typeface" data-set="font"><option value="opendyslexic">OpenDyslexic (para dislexia)</option><option value="system">Normal (Segoe UI, a do Windows)</option></select>
           </div>
           <div class="field">
+            <label for="s-style">Estilo</label>
+            <select id="s-style" data-set="style"><option value="mono">Mono (preto e branco, minimalista)</option><option value="aurora">Aurora (brilhos e vidro)</option></select>
+          </div>
+          <div class="field">
             <label for="s-backdrop">Fundo</label>
-            <select id="s-backdrop" data-set="backdrop"><option value="mica">Translúcido (o papel de parede, como no Windows 11)</option><option value="solid">Sólido</option></select>
+            <select id="s-backdrop" data-set="backdrop"><option value="mica">Aurora (brilhos nas cores da Sinapse)</option><option value="wallpaper">Papel de parede (translúcido, como no Windows 11)</option><option value="solid">Sólido</option></select>
           </div>
         </div>
         <div class="field accent-field">
@@ -278,7 +282,7 @@ export function render(view, route) {
           </div>
           <p class="small muted" id="accent-note" aria-live="polite"></p>
         </div>
-        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo translúcido, para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral e a anotação; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
+        <p class="small muted">A fonte vale para a tela principal, o painel lateral e a janela de anotação; o fundo (aurora ou papel de parede), para as janelas do app e da anotação (o papel de parede vem do host local). A cor de destaque vale para o app, o painel lateral e a anotação; "Windows" segue a cor de Configurações → Personalização → Cores (lida pelo host local; sem ele, fica o azul padrão). Para abrir a Sinapse como app, numa janela própria: <code>powershell -ExecutionPolicy Bypass -File tools\\estudoteca\\desktop\\install.ps1</code></p>
         <label class="check"><input type="checkbox" data-set="compactTitleBar" /> Barra de título compacta no app: a barra de título do Chrome fica escondida (atrás da barra de tarefas no topo ou acima da borda da tela, em qualquer monitor sem outro logo acima) e só a da Sinapse aparece, com minimizar, maximizar ou restaurar e fechar (como no Windows 11). Restaurada, a janela fica mais estreita e continua sem a barra do Chrome; arrastar a barra a move na horizontal, e puxá-la para baixo solta a janela</label>
         <label class="check"><input type="checkbox" data-set="closeTabsAfterBulk" /> "Salvar todas as abas" já vem com "fechar as abas salvas" marcado</label>
         <label class="check"><input type="checkbox" data-set="skipPinnedTabs" /> Ignorar abas fixadas ao salvar todas</label>
@@ -681,7 +685,7 @@ export function render(view, route) {
         return;
       }
       await store.updateSettings({ [el.dataset.set]: value });
-      if (['theme', 'font', 'backdrop'].includes(el.dataset.set)) applyAppearance(store.settings(), { backdrop: true });
+      if (['theme', 'font', 'backdrop', 'style'].includes(el.dataset.set)) applyAppearance(store.settings(), { backdrop: true });
       writeSetting(el, store.settings());
       toast('Configuração salva.', { type: 'ok', timeout: 1500 });
       return;

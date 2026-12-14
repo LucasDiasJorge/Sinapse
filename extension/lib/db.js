@@ -117,8 +117,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   theme: 'dark',
   // Fonte da interface: 'opendyslexic' ou 'system' (a normal do Windows).
   font: 'opendyslexic',
-  // Fundo das janelas do app e da anotação: 'mica' (translúcido, com o papel de parede) ou 'solid'.
+  // Fundo das janelas do app e da anotação: 'mica' (a aurora), 'wallpaper' (translúcido, com o papel de parede) ou
+  // 'solid'.
   backdrop: 'mica',
+  style: 'mono',
   // App maximizado: a barra de título do Chrome fica escondida (atrás da barra de tarefas no topo ou acima da borda da tela).
   compactTitleBar: true,
   // "Oi, Jorge" (listen/): a frase que abre a anotação por voz (outras separadas por ";"), a tolerância ao reconhecê-la

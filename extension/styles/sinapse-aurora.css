@@ -1,0 +1,239 @@
+/* ==========================================================================
+   Sinapse · aurora. As peças da Sinapse por cima de styles/aurora.css (a camada do pacote Fluir UI, copiada sem
+   mudar nada além de incluir a OpenDyslexic na regra das fontes de acessibilidade).
+   Ordem: styles/base.css → o CSS da tela (app.css, note.css, quiz.css, panel.css) → styles/aurora.css → este arquivo.
+
+   Fundo (Configurações → Aparência → Fundo), sempre com data-backdrop="mica" no <html> quando não é sólido:
+   - Aurora (o padrão): os brilhos da marca e da cor de destaque, presos à janela.
+   - Papel de parede (data-wallpaper): o Mica de antes, o papel de parede do Windows desfocado atrás da janela
+     (lib/backdrop.js), sob a camada da cor do tema.
+   - Sólido: sem data-backdrop; o mesmo tom da aurora, liso.
+   ========================================================================== */
+
+/* Literata (SIL OFL 1.1, ver fonts/literata/OFL.txt): títulos e leitura com a fonte do Windows. Com a OpenDyslexic
+   (o padrão), ela não é usada: a serifa cede à fonte escolhida (a regra está em styles/aurora.css). */
+@font-face { font-family: 'Literata'; src: url('../fonts/literata/Literata-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Literata'; src: url('../fonts/literata/Literata-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Literata'; src: url('../fonts/literata/Literata-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Literata'; src: url('../fonts/literata/Literata-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+
+/* ---------- a marca: as cores do ícone ---------- */
+/* O S do ícone vai do ciano ao rosa, passando pelo índigo: rosa no brilho de cima, ciano no de baixo e o índigo como
+   destaque de reserva. Na prática o destaque é o do Windows (ou o escolhido em Aparência), pintado por lib/accent.js
+   por cima deste; o terceiro brilho e os degradês seguem ele. */
+:root {
+  --brand-1: #ff6fc8;
+  --brand-2: #4fd8ff;
+  --accent: #7b7bff;
+  --accent-strong: #6a6af0;
+  --accent-ink: #a9a9ff;
+  --accent-2: #c4c4ff;
+  /* A base da aurora, também como --bg do :root: o grafo (canvas) e o fundo sólido usam o mesmo tom. */
+  --aur-base: #0d0d18;
+  --bg: var(--aur-base);
+  /* Onde é preciso uma cor opaca sobre o vidro (as caixas dos diagramas, a figura ampliada, campos). */
+  --au-solid: #171726;
+  --m-side: #121220;
+}
+:root[data-theme='light'] {
+  --accent-ink: #4b4bd6;
+  --accent-2: #3a3ab8;
+  --accent-strong: #5555e0;
+  --aur-base: #eff0f8;
+  --bg: var(--aur-base);
+  --au-solid: #fafaff;
+  --m-side: #f3f3fa;
+}
+:root[data-theme='light'][data-tone='sepia'] {
+  --aur-base: #eadfc4;
+  --au-solid: #f9f1de;
+  --m-side: #efe4ca;
+}
+:root[data-backdrop='mica'] { --aur-tint: rgba(13, 13, 24, 0.28); }
+:root[data-backdrop='mica'][data-theme='light'] { --aur-tint: rgba(247, 247, 252, 0.4); }
+
+/* ---------- o fundo ---------- */
+/* Aurora: a camada fica presa à janela (o Mica alinhava a imagem com a tela, pelas variáveis de lib/backdrop.js). */
+:root[data-backdrop='mica']:not([data-wallpaper]) body::before {
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  transform: none;
+}
+/* Papel de parede: a imagem (ou o degradê da cor de destaque, sem host) e a camada mais densa de antes. html:root e
+   [data-theme] só dão peso para vencer as regras da aurora de cada tema. */
+html:root[data-backdrop='mica'][data-wallpaper][data-theme] body::before {
+  background-color: var(--mica-base);
+  background-image: var(--wallpaper);
+}
+html:root[data-backdrop='mica'][data-wallpaper][data-theme] body::after {
+  background: var(--mica-tint);
+}
+
+/* Dentro do body o fundo é a aurora; --bg vira um véu do tom da base, para as barras fixas (que desfocam o que passa
+   por baixo) e os campos continuarem legíveis. */
+:root[data-backdrop='mica'] body,
+:root[data-backdrop='mica'][data-theme='light'] body,
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body {
+  --bg: color-mix(in srgb, var(--aur-base) 58%, transparent);
+  --layer: rgba(255, 255, 255, 0.02);
+  --glass: color-mix(in srgb, var(--au-solid) 90%, transparent);
+}
+:root[data-backdrop='mica'][data-theme='light'] body { --layer: rgba(255, 255, 255, 0.3); }
+:root[data-backdrop='mica'][data-theme='light'][data-tone='sepia'] body { --layer: rgba(255, 250, 235, 0.3); }
+/* O que precisa de fundo opaco continua opaco. */
+.cs-svg-host,
+.figure-zoom,
+.web-address,
+.web-suggestion {
+  --bg: var(--au-solid);
+}
+
+/* ---------- vidro nas peças da Sinapse ---------- */
+.st-continue,
+.cs-svg-host,
+.cs-check,
+.cs-goals,
+.cs-changes,
+.cs-metric,
+.rt-card,
+.project-card,
+.note {
+  border-color: var(--glass-stroke);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.st-continue,
+.cs-check,
+.cs-goals,
+.cs-changes,
+.cs-metric,
+.rt-card,
+.project-card,
+.note {
+  background: var(--glass-fill);
+}
+.cs-svg-host {
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 0) 0 0 / 20px 20px,
+    radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--brand-2) 8%, transparent), transparent 60%),
+    var(--glass-fill);
+}
+/* "Continuar de onde parou" (aba Estudar): o mesmo brilho do cartão de destaque. */
+.st-continue {
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand-1) 16%, transparent), transparent 55%),
+    radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    var(--glass-fill);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--glass-stroke));
+}
+.st-continue-title,
+.cs-resume-title,
+.cs-step-title,
+.st-title,
+.cs-crumb h1,
+.reader-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.012em;
+}
+/* A OpenDyslexic é bem mais larga que a Literata: os títulos grandes da aurora descem um pouco, para não quebrarem a
+   linha à toa. */
+:root[data-font='opendyslexic'] .page-head h1 { font-size: 28px; letter-spacing: 0; }
+:root[data-font='opendyslexic'] .hero-title { font-size: 22px; letter-spacing: 0; }
+:root[data-font='opendyslexic'] .wk-kpi-value { font-size: 26px; }
+/* Janela estreita (ou o celular): títulos menores, para a primeira tela mostrar mais do que o título. */
+@media (max-width: 600px) {
+  .page-head h1,
+  :root[data-font='opendyslexic'] .page-head h1 { font-size: 25px; }
+  .hero-title,
+  :root[data-font='opendyslexic'] .hero-title { font-size: 21px; }
+  .cs-step-title { font-size: 21px; }
+}
+
+/* ---------- leitura com cara de livro ---------- */
+/* O texto lido (aba Estudar, leitor do estudo, passo da aula): a serifa de leitura, linhas mais altas. Tabelas e código
+   ficam na fonte da interface. */
+.st-body,
+.reader-body,
+.cs-body,
+.cs-callout,
+.cs-check-q {
+  font-family: var(--font-read);
+}
+.st-body :is(h1, h2, h3, h4),
+.reader-body :is(h1, h2, h3, h4) {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+.st-body :is(table, pre, code),
+.reader-body :is(table, pre, code),
+.cs-body :is(table, code) {
+  font-family: var(--font);
+}
+.st-body :is(pre, code),
+.reader-body :is(pre, code),
+.cs-body code {
+  font-family: var(--mono);
+}
+.st-body,
+.reader-body {
+  line-height: 1.78;
+}
+.cs-text {
+  font-size: 15.5px;
+  line-height: 1.7;
+}
+.cs-step-title {
+  font-size: 23px;
+  line-height: 1.25;
+}
+.st-title {
+  font-weight: 700;
+}
+
+/* ---------- destaques ---------- */
+.cs-strip-step.is-current {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-1) 14%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-stroke));
+}
+.cs-strip-step {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.cs-card-bar > span {
+  background: linear-gradient(90deg, var(--brand-1), var(--accent));
+}
+
+/* ---------- modo foco: leitura e aula ---------- */
+/* A Sinapse já tem o seu: .layout.is-immersive (app/shell.js) tira a barra de título e a lateral, que aparece ao encostar
+   o mouse na borda. A aurora só dá a barra de progresso no topo (a .au-meter do pacote) e os rodapés de vidro. */
+.st-progress {
+  height: 3px;
+}
+.st-progress span,
+.cs-meter > span {
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, var(--brand-1), var(--accent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.cs-meter {
+  margin: -16px -24px 0;
+}
+.cs-foot {
+  border-top-color: var(--glass-stroke);
+}
+
+/* ---------- movimento ---------- */
+.cs-text > * {
+  animation: au-rise 0.42s var(--ease-out) both;
+}
+.cs-text > :nth-child(2) { animation-delay: 0.04s; }
+.cs-text > :nth-child(3) { animation-delay: 0.08s; }
+.cs-text > :nth-child(n + 4) { animation-delay: 0.12s; }
+@media (prefers-reduced-motion: reduce) {
+  .cs-text > * { animation: none; }
+}
