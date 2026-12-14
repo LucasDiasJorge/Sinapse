@@ -45,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** "Sépia · fonte do sistema · fundo translúcido · cor do sistema", o que vem do PC. */
+/** "Sépia · fonte do sistema · fundo aurora · cor do sistema", o que vem do PC. */
 private fun describeDesktop(desktop: kotlinx.serialization.json.JsonObject): String {
     val theme = when (desktop.str("theme", "system")) { "dark" -> "Escuro"; "light" -> "Claro"; "sepia" -> "Sépia"; else -> "Tema do sistema" }
     val font = when (desktop.str("font", "opendyslexic")) {
@@ -53,9 +53,15 @@ private fun describeDesktop(desktop: kotlinx.serialization.json.JsonObject): Str
         // Atkinson, Lexend e Literata ainda não vêm no app: usa a do sistema.
         else -> "fonte do sistema"
     }
-    val backdrop = if (desktop.str("backdrop") == "mica") "fundo translúcido" else "fundo sólido"
+    val backdrop = when (desktop.str("backdrop", "mica")) {
+        "solid" -> "fundo sólido"
+        // O papel de parede do Windows não existe no celular: aqui ele vira a aurora.
+        "wallpaper" -> "papel de parede (aqui, a aurora)"
+        else -> "fundo aurora"
+    }
     val accent = desktop.str("accentColor").ifEmpty { "cor do Windows" }
-    return "$theme · $font · $backdrop · $accent"
+    val style = if (desktop.str("style", "mono") == "aurora") "estilo aurora" else "estilo mono"
+    return "$style · $theme · $font · ${if (style == "estilo mono") "sem cor" else "$backdrop · $accent"}"
 }
 
 @Composable
@@ -77,6 +83,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
     var token by remember { mutableStateOf("") }
     var theme by remember { mutableStateOf(settings.theme) }
     var dyslexic by remember { mutableStateOf(settings.dyslexicFont) }
+    var aurora by remember { mutableStateOf(settings.backdrop != "solid") }
+    var mono by remember { mutableStateOf(settings.style != "aurora") }
     var followDesktop by remember { mutableStateOf(settings.followDesktop) }
     val library by repository.library.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf(false) }
@@ -247,6 +255,28 @@ fun SettingsScreen(onBack: (() -> Unit)?, onReady: () -> Unit, onAppearance: () 
                     Switch(dyslexic, {
                         dyslexic = it
                         settings.dyslexicFont = it
+                        onAppearance()
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Estilo mono", style = MaterialTheme.typography.bodyLarge)
+                        Text("Preto e branco, minimalista. Desligado: a aurora.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(mono, {
+                        mono = it
+                        settings.style = if (it) "mono" else "aurora"
+                        onAppearance()
+                    })
+                }
+                if (!mono) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Fundo aurora", style = MaterialTheme.typography.bodyLarge)
+                        Text("Desligado, o fundo fica sólido, no mesmo tom.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(aurora, {
+                        aurora = it
+                        settings.backdrop = if (it) "mica" else "solid"
                         onAppearance()
                     })
                 }

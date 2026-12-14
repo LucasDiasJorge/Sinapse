@@ -115,11 +115,13 @@ fun appearanceOf(settings: Settings, desktop: JsonObject?): Appearance =
     if (settings.followDesktop && desktop != null) Appearance(
         theme = desktop.str("theme", "system"),
         font = desktop.str("font", "opendyslexic"),
-        backdrop = desktop.str("backdrop", "solid"),
+        // No PC, "mica" é a aurora e "wallpaper" o papel de parede do Windows, que o celular não tem: os dois viram a aurora.
+        backdrop = if (desktop.str("backdrop", "mica") == "solid") "solid" else "mica",
         // Sem cor escolhida, o PC segue a do Windows; a paleta padrão dele é a mesma da WINDOWS_PALETTE.
         accent = desktop.str("accentColor").ifEmpty { "windows" },
+        style = if (desktop.str("style", "mono") == "aurora") "aurora" else "mono",
     )
-    else Appearance(theme = settings.theme, font = if (settings.dyslexicFont) "opendyslexic" else "system", backdrop = "mica")
+    else Appearance(theme = settings.theme, font = if (settings.dyslexicFont) "opendyslexic" else "system", backdrop = settings.backdrop, style = settings.style)
 
 private const val QUESTION_ROUTE = "question/{key}?choice={choice}"
 
