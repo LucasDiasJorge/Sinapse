@@ -11,6 +11,12 @@ O app da Sinapse no celular: a mesma biblioteca da extensão, sincronizada pelo 
 
 O diagrama animado das aulas fica só na extensão; no celular aparecem o texto e os números de cada passo. Também ficam de fora os PDFs, vídeos e áudios guardados na extensão (eles não vão para o Git), os projetos, o roadmap e as perguntas à IA.
 
+## Widget e comando de voz
+
+- **Widget da tela inicial** (segure na tela inicial → Widgets → Sinapse): os commits de hoje e a sequência de dias, a aula do dia e a próxima pergunta ainda sem resposta. Tocar na aula ou na pergunta abre a tela dela; o 🎙 e a pílula 🔥 são o comando de voz. Atualiza sozinho com a biblioteca, a cada 15 min e a cada 30 min.
+- **"Já commitei hoje?" por voz:** o 🎙 do widget (ou o atalho "Perguntar por voz", ao segurar o ícone do app) ouve a pergunta e responde falando, com as mesmas frases do PC. A pílula 🔥 e o atalho "Já commitei hoje?" respondem direto. O reconhecimento de voz escreve "commitei" de muitos jeitos ("comentei", "comitê"): o app olha as cinco transcrições mais prováveis e aceita as palavras parecidas. A resposta lê as contribuições no GitHub na hora, em qualquer rede.
+- **Voz da resposta:** a mais natural em português que o celular tem (as neurais online do Google, com internet). O botão 🔊 Voz do cartão troca e guarda a escolha.
+
 ## Instalar
 
 ### 1. Gerar o APK
@@ -64,6 +70,8 @@ Os arquivos são gravados no mesmo formato do `stableJson` da extensão (chaves 
 | `data/Model.kt` | Estudos, anotações, áreas, aulas, flashcards (Leitner) e a classificação das anotações |
 | `data/Repository.kt` | O estado da tela e as edições (status, notas, cartões, anotações, aulas) |
 | `data/Daily.kt` | O plano do dia: a aula, as perguntas (das aulas e os cenários de `plano/perguntas.json`) o histórico das respostas e as notas de 1 a 3 (`plano/respostas/android.json`), que o plano do dia do PC usa para escolher e criar as próximas |
+| `SinapseWidget.kt` | O widget da tela inicial |
+| `VoiceActivity.kt`, `Speaker.kt`, `data/CommitAnswer.kt` | O comando de voz: o cartão que ouve e responde, a escolha da voz e a resposta (as frases do `commitAnswer` do PC) |
 | `Notifier.kt`, `ui/QuestionsScreen.kt` | As notificações e as telas das perguntas: a pergunta aberta pela notificação, as de hoje, os cenários e o histórico |
 | `data/Settings.kt`, `SyncConfig.kt` | Configurações e o token cifrado no Keystore |
 | `ui/` | As telas em Jetpack Compose (tema escuro e claro da Sinapse, fonte OpenDyslexic) |

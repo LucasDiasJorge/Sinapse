@@ -369,6 +369,23 @@ class Repository(context: Context) {
         }
     }
 
+    /** Lê as contribuições na hora, em qualquer rede (o "já commitei hoje?" por voz). Devolve "" ou o erro. */
+    suspend fun readStreakNow(): String {
+        if (!isConfigured) return "Configure o repositório e o token do GitHub."
+        return withContext(Dispatchers.IO) {
+            streakLock.withLock {
+                try {
+                    settings.contributions = engine().contributions()
+                    _streakError.value = ""
+                    reload()
+                    ""
+                } catch (error: Exception) {
+                    (error.message ?: error.javaClass.simpleName).also { _streakError.value = it }
+                }
+            }
+        }
+    }
+
     // ---------- aulas ----------
 
     /** Recomeçar a aula: o progresso volta ao zero, e a marca resetAt faz isso valer também no computador. */

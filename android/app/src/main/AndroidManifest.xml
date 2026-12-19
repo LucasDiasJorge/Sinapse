@@ -8,6 +8,11 @@
 
     <!-- O ditado das anotações usa o reconhecimento de voz do sistema (o app de voz do Google, em geral). -->
     <queries>
+        <!-- O motor de voz (as respostas faladas): o do Google, se houver. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <package android:name="com.google.android.tts" />
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
@@ -34,6 +39,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Os atalhos do ícone (tocar e segurar): "Já commitei hoje?" e "Perguntar por voz". -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- Compartilhar com a Sinapse: um link (página, vídeo, repositório) vira um estudo; texto sem link, uma anotação. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -49,5 +56,26 @@
         </activity>
         <!-- Os botões A, B e C das perguntas rápidas. -->
         <receiver android:name=".QuizReceiver" android:exported="false" />
+        <!-- O comando de voz "já commitei hoje?": um cartão por cima da tela, aberto pelo widget ou pelos atalhos. -->
+        <activity
+            android:name=".VoiceActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.lucasjorge.sinapse.voice"
+            android:theme="@style/Theme.Sinapse.Voice">
+            <intent-filter>
+                <action android:name="com.lucasjorge.sinapse.ASK_COMMIT" />
+                <action android:name="com.lucasjorge.sinapse.LISTEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- O widget da tela inicial: commits de hoje, aula do dia e a próxima pergunta. -->
+        <receiver android:name=".SinapseWidget" android:exported="false" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sinapse_info" />
+        </receiver>
     </application>
 </manifest>
