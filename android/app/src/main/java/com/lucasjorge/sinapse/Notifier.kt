@@ -195,6 +195,9 @@ object Notifier {
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         Notifier.check(applicationContext)
+        // A virada do dia e os commits novos também chegam ao widget por aqui.
+        applicationContext.repository.refreshStreak()
+        SinapseWidget.refresh(applicationContext)
         return Result.success()
     }
 }

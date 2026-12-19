@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do atalho "Perguntar por voz": o microfone num círculo escuro. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="#FF17171F" /></shape></item>
+    <item android:drawable="@drawable/ic_mic" android:bottom="10dp" android:left="10dp" android:right="10dp" android:top="10dp" />
+</layer-list>

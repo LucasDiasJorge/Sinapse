@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Sinapse</string>
+    <string name="widget_description">Commits de hoje, a aula do dia e a próxima pergunta</string>
+    <string name="shortcut_commit_short">Commitei hoje?</string>
+    <string name="shortcut_commit_long">Já commitei hoje?</string>
+    <string name="shortcut_listen_short">Perguntar por voz</string>
+    <string name="shortcut_listen_long">Perguntar à Sinapse por voz</string>
 </resources>

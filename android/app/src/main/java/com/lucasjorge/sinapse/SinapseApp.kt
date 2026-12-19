@@ -13,6 +13,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.lucasjorge.sinapse.data.Repository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class SinapseApp : Application() {
@@ -32,6 +36,10 @@ class SinapseApp : Application() {
         })
         scheduleSync(this)
         Notifier.schedule(this)
+        // O widget acompanha a biblioteca: uma sincronização, uma resposta ou os commits lidos de novo o redesenham.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            repository.library.collect { SinapseWidget.refresh(this@SinapseApp, it) }
+        }
     }
 
     companion object {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O traço com as cores da marca (BRAND_1 → BRAND_2 em ui/Theme.kt). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="0" android:startColor="#FFFF6FC8" android:endColor="#FF4FD8FF" />
+    <corners android:radius="2dp" />
+</shape>
