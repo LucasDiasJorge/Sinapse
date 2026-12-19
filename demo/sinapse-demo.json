@@ -1,0 +1,1591 @@
+{
+  "app": "estudoteca",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-19T21:05:42.616Z",
+  "meta": {
+    "settings": {
+      "focusMinutes": 25,
+      "breakMinutes": 5,
+      "wipLimit": 8,
+      "font": "system"
+    },
+    "studyLog": {
+      "2026-12-19": 900,
+      "2026-12-18": 1837,
+      "2026-12-17": 2774,
+      "2026-12-16": 3711,
+      "2026-12-15": 4648,
+      "2026-12-14": 1385,
+      "2026-12-12": 3259,
+      "2026-12-11": 4196,
+      "2026-12-10": 933,
+      "2026-12-09": 1870,
+      "2026-12-08": 2807,
+      "2026-12-07": 3744,
+      "2026-12-05": 1418,
+      "2026-12-04": 2355,
+      "2026-12-03": 3292,
+      "2026-12-01": 966,
+      "2026-11-30": 1903,
+      "2026-11-28": 3777,
+      "2026-11-27": 4714,
+      "2026-11-26": 1451,
+      "2026-11-25": 2388,
+      "2026-11-24": 3325,
+      "2026-11-23": 4262,
+      "2026-11-21": 1936,
+      "2026-11-20": 2873,
+      "2026-11-19": 3810,
+      "2026-11-18": 4747,
+      "2026-11-17": 1484,
+      "2026-11-16": 2421,
+      "2026-11-15": 3358,
+      "2026-11-14": 4295
+    }
+  },
+  "items": [
+    {
+      "id": "itm_demo001",
+      "url": "https://dataintensive.net/",
+      "title": "Designing Data-Intensive Applications",
+      "description": "",
+      "type": "book",
+      "category": "dados",
+      "categorySource": "user",
+      "subcategories": [
+        "Bancos de Dados"
+      ],
+      "status": "doing",
+      "important": true,
+      "estimatedMinutes": 1200,
+      "progress": {
+        "percent": 62,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "## Replicação\n- Líder e seguidores: o atraso de replicação quebra a leitura do que acabei de escrever.\n- Quórum (w + r > n) não garante linearizabilidade.\n\n**Para revisar:** diferença entre log de transações e CDC.",
+      "summary": "",
+      "highlights": [
+        {
+          "id": "hl_demo002",
+          "text": "Um sistema só é confiável se continua correto quando algo dá errado.",
+          "source": "article",
+          "createdAt": 1797459660000
+        }
+      ],
+      "links": [
+        "itm_demo017",
+        "itm_demo033"
+      ],
+      "source": {
+        "siteName": "O’Reilly",
+        "author": "Martin Kleppmann"
+      },
+      "aiPriority": {
+        "score": 10,
+        "reason": "Base para sistemas distribuídos e dados em escala.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1791673800000
+      },
+      "review": {
+        "stage": 1,
+        "nextAt": 1797887142616
+      },
+      "timeSpentSec": 44640,
+      "openedAt": 1797456060000,
+      "studiedAt": null,
+      "createdAt": 1791673800000,
+      "updatedAt": 1797463260000,
+      "hasArticle": true
+    },
+    {
+      "id": "itm_demo009",
+      "url": "https://github.com/donnemartin/system-design-primer",
+      "title": "System Design Primer",
+      "description": "",
+      "type": "course",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "System Design"
+      ],
+      "status": "doing",
+      "important": true,
+      "estimatedMinutes": 600,
+      "progress": {
+        "percent": 45,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [
+        {
+          "id": "lsn_demo003",
+          "title": "Escalabilidade",
+          "done": true
+        },
+        {
+          "id": "lsn_demo004",
+          "title": "Cache e CDN",
+          "done": true
+        },
+        {
+          "id": "lsn_demo005",
+          "title": "Balanceamento de carga",
+          "done": true
+        },
+        {
+          "id": "lsn_demo006",
+          "title": "Filas e mensageria",
+          "done": false
+        },
+        {
+          "id": "lsn_demo007",
+          "title": "Sharding",
+          "done": false
+        },
+        {
+          "id": "lsn_demo008",
+          "title": "Teorema CAP",
+          "done": false
+        }
+      ],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo048",
+        "itm_demo038"
+      ],
+      "source": {
+        "siteName": "GitHub",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 9,
+        "reason": "Entrevistas e arquitetura do dia a dia.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1793228640000
+      },
+      "review": null,
+      "timeSpentSec": 16200,
+      "openedAt": 1797284100000,
+      "studiedAt": null,
+      "createdAt": 1793228640000,
+      "updatedAt": 1797291300000
+    },
+    {
+      "id": "itm_demo016",
+      "url": "https://doc.rust-lang.org/book/",
+      "title": "The Rust Programming Language",
+      "description": "",
+      "type": "docs",
+      "category": "linguagens",
+      "categorySource": "user",
+      "subcategories": [
+        "Rust"
+      ],
+      "status": "doing",
+      "important": false,
+      "estimatedMinutes": 900,
+      "progress": {
+        "percent": 71,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [
+        {
+          "id": "lsn_demo010",
+          "title": "Ownership",
+          "done": true
+        },
+        {
+          "id": "lsn_demo011",
+          "title": "Structs e enums",
+          "done": true
+        },
+        {
+          "id": "lsn_demo012",
+          "title": "Erros com Result",
+          "done": true
+        },
+        {
+          "id": "lsn_demo013",
+          "title": "Traits e genéricos",
+          "done": true
+        },
+        {
+          "id": "lsn_demo014",
+          "title": "Lifetimes",
+          "done": false
+        },
+        {
+          "id": "lsn_demo015",
+          "title": "Concorrência",
+          "done": false
+        }
+      ],
+      "notes": "Ownership → borrowing → lifetimes. O erro mais comum meu: devolver referência para dado local.",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo039",
+        "itm_demo026"
+      ],
+      "source": {
+        "siteName": "rust-lang.org",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 8,
+        "reason": "Linguagem de sistemas com ownership; amplia a visão de memória.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1793834100000
+      },
+      "review": null,
+      "timeSpentSec": 38340,
+      "openedAt": 1797628020000,
+      "studiedAt": null,
+      "createdAt": 1793834100000,
+      "updatedAt": 1797635220000
+    },
+    {
+      "id": "itm_demo017",
+      "url": "https://raft.github.io/raft.pdf",
+      "title": "In Search of an Understandable Consensus Algorithm (Raft)",
+      "description": "",
+      "type": "paper",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "Sistemas Distribuídos"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 90,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Raft separa o consenso em eleição de líder, replicação do log e segurança. A ideia central é um líder forte: só ele aceita escritas e as entrega aos seguidores, e o log do líder nunca é sobrescrito.",
+      "highlights": [
+        {
+          "id": "hl_demo018",
+          "text": "A leader election needs a majority of servers.",
+          "source": "article",
+          "createdAt": 1796682240000
+        }
+      ],
+      "links": [
+        "itm_demo048"
+      ],
+      "source": {
+        "siteName": "",
+        "author": "Ongaro, Ousterhout"
+      },
+      "aiPriority": {
+        "score": 8,
+        "reason": "Consenso é a base de bancos e orquestradores modernos.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1794267600000
+      },
+      "review": {
+        "stage": 2,
+        "nextAt": 1798491942616
+      },
+      "timeSpentSec": 5400,
+      "openedAt": 1796678640000,
+      "studiedAt": 1796689440000,
+      "createdAt": 1794267600000,
+      "updatedAt": 1796685840000,
+      "hasArticle": true
+    },
+    {
+      "id": "itm_demo019",
+      "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html",
+      "title": "The Clean Architecture",
+      "description": "",
+      "type": "article",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "Clean & Hexagonal Architecture"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 15,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "As dependências apontam sempre para dentro: regras de negócio não conhecem banco, framework nem UI.",
+      "highlights": [],
+      "links": [
+        "itm_demo036"
+      ],
+      "source": {
+        "siteName": "Clean Coder Blog",
+        "author": "Robert C. Martin"
+      },
+      "aiPriority": null,
+      "review": {
+        "stage": 3,
+        "nextAt": 1800306342616
+      },
+      "timeSpentSec": 900,
+      "openedAt": 1795987200000,
+      "studiedAt": 1795998000000,
+      "createdAt": 1794439560000,
+      "updatedAt": 1795994400000
+    },
+    {
+      "id": "itm_demo025",
+      "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/",
+      "title": "Kubernetes Basics",
+      "description": "",
+      "type": "docs",
+      "category": "devops",
+      "categorySource": "user",
+      "subcategories": [
+        "Kubernetes"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 240,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [
+        {
+          "id": "lsn_demo020",
+          "title": "Criar um cluster",
+          "done": true
+        },
+        {
+          "id": "lsn_demo021",
+          "title": "Fazer deploy de um app",
+          "done": true
+        },
+        {
+          "id": "lsn_demo022",
+          "title": "Explorar os pods",
+          "done": false
+        },
+        {
+          "id": "lsn_demo023",
+          "title": "Expor o app",
+          "done": false
+        },
+        {
+          "id": "lsn_demo024",
+          "title": "Escalar",
+          "done": false
+        }
+      ],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo049"
+      ],
+      "source": {
+        "siteName": "kubernetes.io",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": 1797026160000,
+      "studiedAt": null,
+      "createdAt": 1794873060000,
+      "updatedAt": 1797033360000
+    },
+    {
+      "id": "itm_demo026",
+      "url": "https://www.nand2tetris.org/",
+      "title": "Nand to Tetris",
+      "description": "",
+      "type": "course",
+      "category": "sistemas",
+      "categorySource": "user",
+      "subcategories": [
+        "Arquitetura de Computadores"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 1800,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "nand2tetris.org",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 7,
+        "reason": "Do transistor ao compilador: fecha o ciclo de fundamentos.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1795131000000
+      },
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": 1796420700000,
+      "studiedAt": null,
+      "createdAt": 1795131000000,
+      "updatedAt": 1796427900000
+    },
+    {
+      "id": "itm_demo027",
+      "url": "https://www.youtube.com/watch?v=Mo4vesaut8g",
+      "title": "Big O Notation — Full Course",
+      "description": "",
+      "type": "video",
+      "category": "fundamentos",
+      "categorySource": "user",
+      "subcategories": [
+        "Complexidade (Big O)"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 60,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Contar operações em função de n e ignorar constantes. O(1) < O(log n) < O(n) < O(n log n) < O(n²).",
+      "highlights": [],
+      "links": [
+        "itm_demo032",
+        "itm_demo050"
+      ],
+      "source": {
+        "siteName": "YouTube",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": {
+        "stage": 4,
+        "nextAt": 1802466342616
+      },
+      "timeSpentSec": 3600,
+      "openedAt": 1795557300000,
+      "studiedAt": 1795568100000,
+      "createdAt": 1795302960000,
+      "updatedAt": 1795564500000
+    },
+    {
+      "id": "itm_demo032",
+      "url": "https://leetcode.com/explore/",
+      "title": "Dynamic Programming — Patterns",
+      "description": "",
+      "type": "course",
+      "category": "fundamentos",
+      "categorySource": "user",
+      "subcategories": [
+        "Programação Dinâmica"
+      ],
+      "status": "doing",
+      "important": false,
+      "estimatedMinutes": 300,
+      "progress": {
+        "percent": 40,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [
+        {
+          "id": "lsn_demo028",
+          "title": "Fibonacci e memoização",
+          "done": true
+        },
+        {
+          "id": "lsn_demo029",
+          "title": "Mochila 0/1",
+          "done": true
+        },
+        {
+          "id": "lsn_demo030",
+          "title": "Subsequência comum",
+          "done": false
+        },
+        {
+          "id": "lsn_demo031",
+          "title": "Distância de edição",
+          "done": false
+        }
+      ],
+      "notes": "Padrão: definir o estado, a transição e o caso base. Só depois otimizar a memória.",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo050"
+      ],
+      "source": {
+        "siteName": "",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 7200,
+      "openedAt": 1796850600000,
+      "studiedAt": null,
+      "createdAt": 1795474920000,
+      "updatedAt": 1796857800000
+    },
+    {
+      "id": "itm_demo033",
+      "url": "https://use-the-index-luke.com/",
+      "title": "Use The Index, Luke",
+      "description": "",
+      "type": "article",
+      "category": "dados",
+      "categorySource": "user",
+      "subcategories": [
+        "Bancos de Dados"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 120,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Um índice B-Tree acelera quando a consulta usa o prefixo das colunas, na ordem em que foram definidas. Funções sobre a coluna anulam o índice.",
+      "highlights": [
+        {
+          "id": "hl_demo034",
+          "text": "The order of columns in a concatenated index matters.",
+          "source": "article",
+          "createdAt": 1797201720000
+        }
+      ],
+      "links": [],
+      "source": {
+        "siteName": "use-the-index-luke.com",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 8,
+        "reason": "Índices são a otimização que mais aparece no trabalho.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1795650480000
+      },
+      "review": {
+        "stage": 2,
+        "nextAt": 1798059942616
+      },
+      "timeSpentSec": 7200,
+      "openedAt": 1797198120000,
+      "studiedAt": 1797208920000,
+      "createdAt": 1795650480000,
+      "updatedAt": 1797205320000
+    },
+    {
+      "id": "itm_demo035",
+      "url": "https://learn.microsoft.com/dotnet/csharp/asynchronous-programming/",
+      "title": "Asynchronous programming with async and await",
+      "description": "",
+      "type": "docs",
+      "category": "linguagens",
+      "categorySource": "user",
+      "subcategories": [
+        "C# & .NET"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 45,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "await não cria thread: devolve o controle ao chamador e retoma na continuação.",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo016"
+      ],
+      "source": {
+        "siteName": "Microsoft Learn",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 2700,
+      "openedAt": 1797542040000,
+      "studiedAt": 1797552840000,
+      "createdAt": 1795822440000,
+      "updatedAt": 1797549240000
+    },
+    {
+      "id": "itm_demo036",
+      "url": "https://www.informit.com/store/domain-driven-design-distilled-9780134434421",
+      "title": "Domain-Driven Design Distilled",
+      "description": "",
+      "type": "book",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "DDD"
+      ],
+      "status": "todo",
+      "important": true,
+      "estimatedMinutes": 360,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "",
+        "author": "Vaughn Vernon"
+      },
+      "aiPriority": {
+        "score": 8,
+        "reason": "Linguagem ubíqua e contextos delimitados para o time fiscal.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1795994400000
+      },
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1795994400000,
+      "updatedAt": 1795994400000
+    },
+    {
+      "id": "itm_demo037",
+      "url": "https://www.youtube.com/results?search_query=tcp+ip",
+      "title": "How the Internet Works: TCP/IP",
+      "description": "",
+      "type": "video",
+      "category": "sistemas",
+      "categorySource": "user",
+      "subcategories": [
+        "Redes"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 40,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Handshake de três vias, janela deslizante e controle de congestionamento.",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "YouTube",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 2400,
+      "openedAt": 1796506680000,
+      "studiedAt": 1796517480000,
+      "createdAt": 1796080380000,
+      "updatedAt": 1796513880000
+    },
+    {
+      "id": "itm_demo038",
+      "url": "https://kafka.apache.org/intro",
+      "title": "Apache Kafka — Introduction",
+      "description": "",
+      "type": "docs",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "Mensageria & Eventos"
+      ],
+      "status": "doing",
+      "important": false,
+      "estimatedMinutes": 90,
+      "progress": {
+        "percent": 50,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "Partição = unidade de paralelismo e de ordem. Consumer group divide as partições.",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "kafka.apache.org",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 8,
+        "reason": "Eventos são o assunto de várias vagas.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1796255940000
+      },
+      "review": null,
+      "timeSpentSec": 2700,
+      "openedAt": 1797370080000,
+      "studiedAt": null,
+      "createdAt": 1796255940000,
+      "updatedAt": 1797377280000
+    },
+    {
+      "id": "itm_demo039",
+      "url": "https://www.youtube.com/results?search_query=cpp+memory+model",
+      "title": "C++ Memory Model and Atomics",
+      "description": "",
+      "type": "video",
+      "category": "linguagens",
+      "categorySource": "user",
+      "subcategories": [
+        "C & C++"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 70,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "YouTube",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1796341920000,
+      "updatedAt": 1796341920000
+    },
+    {
+      "id": "itm_demo040",
+      "url": "https://www.deeplearning.ai/short-courses/",
+      "title": "Building Systems with the ChatGPT API",
+      "description": "",
+      "type": "course",
+      "category": "ia",
+      "categorySource": "user",
+      "subcategories": [
+        "LLMs & IA Generativa"
+      ],
+      "status": "doing",
+      "important": false,
+      "estimatedMinutes": 120,
+      "progress": {
+        "percent": 60,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "Prompt em etapas + validação da saída vale mais que um prompt gigante.",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo042"
+      ],
+      "source": {
+        "siteName": "DeepLearning.AI",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 9,
+        "reason": "Aplicar LLMs em produtos reais.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1796427900000
+      },
+      "review": null,
+      "timeSpentSec": 4320,
+      "openedAt": 1797628020000,
+      "studiedAt": null,
+      "createdAt": 1796427900000,
+      "updatedAt": 1797635220000
+    },
+    {
+      "id": "itm_demo041",
+      "url": "https://github.com/pgvector/pgvector",
+      "title": "What are embeddings?",
+      "description": "",
+      "type": "article",
+      "category": "ia",
+      "categorySource": "user",
+      "subcategories": [
+        "LLMs & IA Generativa"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 30,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Vetores de texto: frases parecidas ficam perto no espaço. Busca semântica = vizinhos mais próximos (cosseno).",
+      "highlights": [],
+      "links": [
+        "itm_demo040"
+      ],
+      "source": {
+        "siteName": "GitHub",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": {
+        "stage": 1,
+        "nextAt": 1797800742616
+      },
+      "timeSpentSec": 1800,
+      "openedAt": 1797628020000,
+      "studiedAt": 1797638820000,
+      "createdAt": 1796513880000,
+      "updatedAt": 1797635220000
+    },
+    {
+      "id": "itm_demo042",
+      "title": "Agentes de IA: como avaliar uma ferramenta nova",
+      "description": "",
+      "type": "topic",
+      "category": "ia",
+      "categorySource": "user",
+      "subcategories": [
+        "Agentes de IA"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 30,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "Pesquisar: MCP, function calling, como medir o acerto do agente.",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 7,
+        "reason": "Tema em alta.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1796599860000
+      },
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1796599860000,
+      "updatedAt": 1796599860000
+    },
+    {
+      "id": "itm_demo043",
+      "url": "https://www.oreilly.com/library/view/test-driven-development/0321146530/",
+      "title": "Test-Driven Development: By Example",
+      "description": "",
+      "type": "book",
+      "category": "engenharia",
+      "categorySource": "user",
+      "subcategories": [
+        "Testes"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 300,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo044"
+      ],
+      "source": {
+        "siteName": "O’Reilly",
+        "author": "Kent Beck"
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": 1797112140000,
+      "studiedAt": null,
+      "createdAt": 1796685840000,
+      "updatedAt": 1797119340000
+    },
+    {
+      "id": "itm_demo044",
+      "url": "https://martinfowler.com/books/refactoring.html",
+      "title": "Refactoring (2nd Edition)",
+      "description": "",
+      "type": "book",
+      "category": "engenharia",
+      "categorySource": "user",
+      "subcategories": [
+        "Boas Práticas"
+      ],
+      "status": "done",
+      "important": true,
+      "estimatedMinutes": 480,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "Pequenos passos que preservam o comportamento, sempre com testes verdes entre eles.",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "martinfowler.com",
+        "author": "Martin Fowler"
+      },
+      "aiPriority": {
+        "score": 9,
+        "reason": "Aparece em toda revisão de código.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1796771820000
+      },
+      "review": {
+        "stage": 2,
+        "nextAt": 1798923942616
+      },
+      "timeSpentSec": 28800,
+      "openedAt": 1796936580000,
+      "studiedAt": 1796947380000,
+      "createdAt": 1796771820000,
+      "updatedAt": 1796943780000
+    },
+    {
+      "id": "itm_demo045",
+      "url": "https://git-scm.com/book/en/v2",
+      "title": "Pro Git",
+      "description": "",
+      "type": "docs",
+      "category": "ferramentas",
+      "categorySource": "user",
+      "subcategories": [
+        "Git"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 300,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "git-scm.com",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 18000,
+      "openedAt": 1795123800000,
+      "studiedAt": 1795134600000,
+      "createdAt": 1796857800000,
+      "updatedAt": 1795131000000
+    },
+    {
+      "id": "itm_demo046",
+      "url": "https://man7.org/tlpi/",
+      "title": "The Linux Programming Interface — Pipes and FIFOs",
+      "description": "",
+      "type": "article",
+      "category": "sistemas",
+      "categorySource": "user",
+      "subcategories": [
+        "Linux"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 180,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "man7.org",
+        "author": "Michael Kerrisk"
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": 1797456060000,
+      "studiedAt": null,
+      "createdAt": 1796943780000,
+      "updatedAt": 1797463260000
+    },
+    {
+      "id": "itm_demo047",
+      "url": "https://owasp.org/www-project-top-ten/",
+      "title": "OWASP Top 10",
+      "description": "",
+      "type": "docs",
+      "category": "seguranca",
+      "categorySource": "user",
+      "subcategories": [
+        "Segurança de Aplicações"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 60,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "owasp.org",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 7,
+        "reason": "Conhecimento mínimo esperado de qualquer sênior.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1797033360000
+      },
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1797033360000,
+      "updatedAt": 1797033360000
+    },
+    {
+      "id": "itm_demo048",
+      "url": "https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/",
+      "title": "CAP Twelve Years Later: How the \"Rules\" Have Changed",
+      "description": "",
+      "type": "article",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "Sistemas Distribuídos"
+      ],
+      "status": "done",
+      "important": false,
+      "estimatedMinutes": 25,
+      "progress": {
+        "percent": 100,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "CAP não é “escolha dois de três”: a partição é rara, mas quando acontece é preciso decidir entre disponibilidade e consistência.",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "InfoQ",
+        "author": "Eric Brewer"
+      },
+      "aiPriority": null,
+      "review": {
+        "stage": 1,
+        "nextAt": 1797714342616
+      },
+      "timeSpentSec": 1500,
+      "openedAt": 1797542040000,
+      "studiedAt": 1797552840000,
+      "createdAt": 1797119340000,
+      "updatedAt": 1797549240000,
+      "hasArticle": true
+    },
+    {
+      "id": "itm_demo049",
+      "url": "https://www.youtube.com/results?search_query=observability",
+      "title": "Observability: logs, métricas e traces",
+      "description": "",
+      "type": "video",
+      "category": "devops",
+      "categorySource": "user",
+      "subcategories": [
+        "Observabilidade"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 50,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "YouTube",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1797205320000,
+      "updatedAt": 1797205320000
+    },
+    {
+      "id": "itm_demo050",
+      "url": "https://neetcode.io/roadmap",
+      "title": "NeetCode 150",
+      "description": "",
+      "type": "repo",
+      "category": "fundamentos",
+      "categorySource": "user",
+      "subcategories": [
+        "Programação Competitiva"
+      ],
+      "status": "doing",
+      "important": false,
+      "estimatedMinutes": 900,
+      "progress": {
+        "percent": 28,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "neetcode.io",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 15120,
+      "openedAt": 1797714000000,
+      "studiedAt": null,
+      "createdAt": 1797291300000,
+      "updatedAt": 1797721200000
+    },
+    {
+      "id": "itm_demo051",
+      "url": "https://vuejs.org/guide/extras/composition-api-faq.html",
+      "title": "Vue 3 — Composition API FAQ",
+      "description": "",
+      "type": "docs",
+      "category": "web",
+      "categorySource": "user",
+      "subcategories": [
+        "Vue"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 40,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "vuejs.org",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1797377280000,
+      "updatedAt": 1797377280000
+    },
+    {
+      "id": "itm_demo052",
+      "url": "https://martinfowler.com/bliki/CQRS.html",
+      "title": "CQRS",
+      "description": "",
+      "type": "article",
+      "category": "arquitetura",
+      "categorySource": "user",
+      "subcategories": [
+        "DDD"
+      ],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 15,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo038",
+        "itm_demo036"
+      ],
+      "source": {
+        "siteName": "martinfowler.com",
+        "author": "Martin Fowler"
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1797463260000,
+      "updatedAt": 1797463260000
+    },
+    {
+      "id": "itm_demo053",
+      "title": "WebAssembly: quando vale a pena fora do navegador",
+      "description": "",
+      "type": "topic",
+      "category": "web",
+      "categorySource": "user",
+      "subcategories": [],
+      "status": "todo",
+      "important": false,
+      "estimatedMinutes": 30,
+      "progress": {
+        "percent": 0,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "Pesquisar: WASI, Wasmtime, casos de plugins seguros.",
+      "summary": "",
+      "highlights": [],
+      "links": [],
+      "source": {
+        "siteName": "",
+        "author": ""
+      },
+      "aiPriority": null,
+      "review": null,
+      "timeSpentSec": 0,
+      "openedAt": null,
+      "studiedAt": null,
+      "createdAt": 1797549240000,
+      "updatedAt": 1797549240000
+    },
+    {
+      "id": "itm_demo054",
+      "url": "https://15445.courses.cs.cmu.edu/",
+      "title": "CMU Database Systems (15-445)",
+      "description": "",
+      "type": "course",
+      "category": "dados",
+      "categorySource": "user",
+      "subcategories": [
+        "Bancos de Dados"
+      ],
+      "status": "doing",
+      "important": true,
+      "estimatedMinutes": 2400,
+      "progress": {
+        "percent": 12,
+        "position": 0,
+        "scroll": 0,
+        "page": 0
+      },
+      "lessons": [],
+      "notes": "",
+      "summary": "",
+      "highlights": [],
+      "links": [
+        "itm_demo001"
+      ],
+      "source": {
+        "siteName": "cmu.edu",
+        "author": ""
+      },
+      "aiPriority": {
+        "score": 9,
+        "reason": "Aprofunda o que o DDIA apresenta.",
+        "goal": "Virar engenheiro de software sênior",
+        "at": 1797635220000
+      },
+      "review": null,
+      "timeSpentSec": 17280,
+      "openedAt": 1797714000000,
+      "studiedAt": null,
+      "createdAt": 1797635220000,
+      "updatedAt": 1797721200000
+    }
+  ],
+  "projects": [
+    {
+      "id": "prj_demo059",
+      "name": "Mini Redis em Rust",
+      "status": "active",
+      "description": "Servidor de chave-valor em memória, com protocolo RESP e expiração de chaves.",
+      "goal": "Praticar ownership e concorrência com um projeto real.",
+      "repoUrl": "https://github.com/exemplo/mini-redis",
+      "itemIds": [
+        "itm_demo016",
+        "itm_demo039",
+        "itm_demo017"
+      ],
+      "important": true,
+      "tasks": [
+        {
+          "id": "tsk_demo060",
+          "text": "Parser do protocolo RESP",
+          "done": true
+        },
+        {
+          "id": "tsk_demo061",
+          "text": "Comandos GET, SET e DEL",
+          "done": true
+        },
+        {
+          "id": "tsk_demo062",
+          "text": "Expiração com TTL",
+          "done": false
+        },
+        {
+          "id": "tsk_demo063",
+          "text": "Persistência em disco (AOF)",
+          "done": false
+        }
+      ],
+      "notes": "Começar sem async; só depois trocar para Tokio.",
+      "createdAt": 1792537200000,
+      "updatedAt": 1797377280000
+    },
+    {
+      "id": "prj_demo064",
+      "name": "Busca semântica das minhas anotações",
+      "status": "idea",
+      "description": "Gerar embeddings das anotações e consultar por similaridade usando pgvector.",
+      "goal": "Aplicar LLMs e bancos vetoriais num caso pessoal.",
+      "repoUrl": "",
+      "itemIds": [
+        "itm_demo041",
+        "itm_demo040",
+        "itm_demo033"
+      ],
+      "tasks": [
+        {
+          "id": "tsk_demo065",
+          "text": "Escolher o modelo de embeddings",
+          "done": false
+        },
+        {
+          "id": "tsk_demo066",
+          "text": "Modelar a tabela com pgvector",
+          "done": false
+        },
+        {
+          "id": "tsk_demo067",
+          "text": "Tela de busca",
+          "done": false
+        }
+      ],
+      "notes": "",
+      "createdAt": 1793834100000,
+      "updatedAt": 1796857800000
+    },
+    {
+      "id": "prj_demo068",
+      "name": "API de pedidos com Saga",
+      "status": "done",
+      "description": "Orquestrador de saga em C# para um fluxo de pedido, com compensação em caso de falha.",
+      "goal": "Entender consistência eventual na prática.",
+      "repoUrl": "https://github.com/exemplo/saga-orchestrator",
+      "itemIds": [
+        "itm_demo019",
+        "itm_demo052",
+        "itm_demo038"
+      ],
+      "important": false,
+      "tasks": [
+        {
+          "id": "tsk_demo069",
+          "text": "Fluxo feliz",
+          "done": true
+        },
+        {
+          "id": "tsk_demo070",
+          "text": "Compensação",
+          "done": true
+        },
+        {
+          "id": "tsk_demo071",
+          "text": "Testes de falha",
+          "done": true
+        }
+      ],
+      "notes": "Aprendi que idempotência vem antes de tudo.",
+      "createdAt": 1795131000000,
+      "updatedAt": 1796341920000
+    }
+  ],
+  "notes": [
+    {
+      "id": "nte_demo055",
+      "text": "Por que Raft elege um líder em vez de aceitar escritas em qualquer nó?\nPesquisar: o que acontece quando dois nós acham que são líderes (termo / term).",
+      "category": "arquitetura",
+      "subcategories": [
+        "Sistemas Distribuídos"
+      ],
+      "source": "typed",
+      "createdAt": 1797642420000,
+      "updatedAt": 1797642420000,
+      "replies": []
+    },
+    {
+      "id": "nte_demo056",
+      "text": "Ideia de projeto: indexar as anotações com embeddings e buscar por significado, não só por palavra.",
+      "category": "ia",
+      "subcategories": [
+        "LLMs & IA Generativa"
+      ],
+      "source": "typed",
+      "createdAt": 1797466860000,
+      "updatedAt": 1797466860000,
+      "replies": []
+    },
+    {
+      "id": "nte_demo057",
+      "text": "Comparar B-Tree e LSM-Tree: leitura vs escrita, amplificação de escrita.",
+      "category": "dados",
+      "subcategories": [
+        "Bancos de Dados"
+      ],
+      "source": "typed",
+      "createdAt": 1797205320000,
+      "updatedAt": 1797205320000,
+      "replies": []
+    },
+    {
+      "id": "nte_demo058",
+      "text": "Revisar a diferença entre concorrência e paralelismo antes da próxima entrevista.",
+      "category": "fundamentos",
+      "subcategories": [],
+      "source": "typed",
+      "createdAt": 1796940180000,
+      "updatedAt": 1796940180000,
+      "replies": []
+    }
+  ],
+  "contents": {
+    "itm_demo001": {
+      "article": {
+        "title": "Notas de leitura: replicação",
+        "text": "Replicar dados serve a três coisas: manter a cópia perto do usuário, continuar de pé quando um nó cai e dividir a carga de leitura.\n\nNo modelo líder e seguidores, só o líder aceita escritas. Os seguidores aplicam o mesmo log, quase sempre com algum atraso. Esse atraso é a raiz de vários bugs sutis: o usuário grava, recarrega a página, cai num seguidor atrasado e não vê o que acabou de escrever.\n\nDuas defesas comuns: ler do líder o que a própria pessoa alterou há pouco, ou guardar o carimbo da última escrita e só ler de uma réplica que já passou dele.\n\nSem líder (quórum), uma escrita vale quando w réplicas confirmam e uma leitura consulta r réplicas; com w + r > n as duas se encontram em pelo menos um nó. Mesmo assim, relógios e escritas concorrentes ainda podem devolver valores velhos.",
+        "wordCount": 146,
+        "byline": "Anotações de demonstração"
+      }
+    },
+    "itm_demo017": {
+      "article": {
+        "title": "Raft em resumo",
+        "text": "O consenso resolve um problema simples de enunciar: vários servidores precisam concordar com a mesma sequência de comandos, mesmo que alguns falhem.\n\nO Raft divide o problema em partes. Primeiro, a eleição: se um seguidor fica sem notícias do líder por um tempo aleatório, vira candidato e pede votos; quem reúne a maioria assume o termo seguinte. Depois, a replicação: o líder anexa comandos ao próprio log e só os considera efetivados quando a maioria os guardou.\n\nA garantia de segurança vem de uma regra de voto: ninguém vota em candidato cujo log esteja mais atrasado que o seu. Assim, o novo líder sempre carrega tudo o que já foi efetivado.",
+        "wordCount": 111,
+        "byline": "Anotações de demonstração"
+      }
+    },
+    "itm_demo048": {
+      "article": {
+        "title": "CAP sem o “escolha dois”",
+        "text": "A frase “escolha dois entre consistência, disponibilidade e tolerância a partição” simplifica demais. Partições são raras; o que importa é o que o sistema faz durante uma delas e como se recupera depois.\n\nNa prática, o projeto passa por três perguntas: como detectar que há partição, que operações continuam permitidas enquanto ela dura e como reconciliar os dois lados quando ela termina.\n\nPor isso muitos sistemas dão opções por operação: aceitar uma escrita e reconciliar depois para o carrinho de compras, mas recusar para o saldo da conta.",
+        "wordCount": 88,
+        "byline": "Anotações de demonstração"
+      }
+    }
+  }
+}

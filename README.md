@@ -1,10 +1,85 @@
 # Sinapse
 
+**A study workspace for software engineers: save anything you want to learn, and Sinapse organizes it, quizzes you on it and shows how it all connects.**
+**Um espaço de estudos para quem programa: salve o que quer aprender e a Sinapse organiza, revisa com você e mostra como tudo se liga.**
+
+<p align="center">
+  <img src="docs/screenshots/painel.png" alt="Painel da Sinapse: o que estudar hoje, revisões e a semana" width="49%">
+  <img src="docs/screenshots/grafo.png" alt="Grafo de conhecimento: áreas, subcategorias, estudos e projetos ligados" width="49%">
+</p>
+
+> Personal project, built and used by [Lucas Dias Jorge](https://github.com/LucasDiasJorge). The interface is in Brazilian Portuguese; the code, the data model and this summary are meant to be read by anyone.
+> Projeto pessoal, feito e usado por mim. A interface está em português do Brasil.
+
+## English
+
+**What it is.** A Chrome extension (Manifest V3), a local host, a Windows desktop shell and an Android app that share one study library. You save videos, courses, articles, docs, repositories, papers and book PDFs from the browser; Sinapse classifies each item into one of 16 areas, tracks progress, schedules spaced reviews and keeps everything in plain JSON files that sync through a Git repository you own.
+
+**Highlights**
+
+- **Capture and organize**: one click saves a tab (video transcripts, article text, PDFs); items are classified by area and subcategory with an n-gram classifier, and a work-in-progress limit keeps the "studying" list honest.
+- **Study, don't just collect**: distraction-free reader, read-aloud, highlights, notes in Markdown, TL;DR and flashcards through Claude or ChatGPT in a side browser, spaced reviews (3, 7, 21 and 60 days), a weekly review and a "tired day" mode.
+- **See the whole picture**: a knowledge graph linking areas, studies and projects, plus a senior-developer roadmap you can tick off.
+- **Projects with a score**: import GitHub repositories, read the code and get a 0-100 rating (organization, complexity, security, tests...) that you can track over time.
+- **Interactive lessons**: step-by-step lessons with animated diagrams, written with Claude Code (see `.claude/skills`).
+- **Voice notes**: wake phrase and speech recognition running on the device.
+- **Your data stays yours**: everything lives in `chrome.storage` and in a Git repository you choose; there is no server. The Android app (Kotlin, Jetpack Compose) reads and writes the same repository through the GitHub API.
+- **Accessibility**: OpenDyslexic by default, with light, dark and sepia themes and a single accent color.
+
+**How it is built**
+
+| Piece | Stack |
+|---|---|
+| Extension | Manifest V3, plain JavaScript (ES modules), no build step and no runtime dependencies besides vendored pdf.js, Mermaid and Readability |
+| Local host | Node.js native messaging: reads and writes the data folder, runs Git, clones and opens projects in VS Code |
+| Desktop app | Chrome app window, installed by PowerShell scripts (shortcuts, icon, native messaging registration) |
+| Android | Kotlin, Jetpack Compose, direct sync with GitHub |
+| Tests | About 200 tests with Node's built-in runner (`npm test`) and Kotlin unit tests |
+
+About 45k lines of JavaScript, 13k of CSS and 10k of Kotlin, third-party libraries not counted.
+
+**Try it in two minutes, without any account or data repository**
+
+1. Download this repository (Code → Download ZIP) or clone it.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder.
+3. Generate the sample data (30 made-up studies, 3 projects, notes and a study streak, with dates relative to today): `node scripts/demo-data.mjs`. A copy generated at publication time is in `demo/sinapse-demo.json`, but fresh dates look better.
+4. Click the extension icon and then **Abrir a Sinapse**. The *Conectar* screen shows up on first launch: ignore it, open **Configurações** in the left menu, go to **Backup em arquivo → Importar backup**, pick the sample file and choose **Substituir tudo**.
+
+Nothing here is real data: titles point to well-known public material, and notes, progress and projects are invented.
+
+## Português
+
+**O que é.** Uma extensão do Chrome (Manifest V3), um host local, um app de mesa para Windows e um app Android que dividem a mesma biblioteca de estudos. Você salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros; a Sinapse classifica cada item em uma de 16 áreas, acompanha o progresso, agenda as revisões espaçadas e guarda tudo em arquivos JSON simples, sincronizados por um repositório Git que é seu.
+
+**Para ver funcionando sem ter conta nem repositório de dados:** carregue a pasta `extension` em `chrome://extensions` (Modo do desenvolvedor → Carregar sem compactação), rode `node scripts/demo-data.mjs`, clique no ícone da extensão e em **Abrir a Sinapse**. A tela *Conectar* aparece na primeira vez: ignore-a, abra **Configurações** no menu da esquerda e importe `demo/sinapse-demo.json` em **Backup em arquivo → Importar backup → Substituir tudo**.
+
+**Sobre os dados.** O repositório de dados do autor (`sinapse-dados`) é privado, porque guarda a biblioteca pessoal e PDFs de livros. Quem usar a Sinapse cria o seu: o formato está descrito abaixo, e a extensão e o app Android conectam com o link do repositório e um token.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Biblioteca](docs/screenshots/biblioteca.png) **Biblioteca**: busca, filtros, prioridade e progresso | ![Estudo](docs/screenshots/estudo.png) **Estudo**: leitura limpa ao lado das anotações em Markdown |
+| ![Grafo](docs/screenshots/grafo.png) **Grafo**: áreas, estudos, projetos e as ligações entre eles | ![Projetos](docs/screenshots/projetos.png) **Projetos**: tarefas, estudos ligados e a nota do código |
+| ![Painel claro](docs/screenshots/painel-claro.png) **Tema claro** | ![Revisão da semana](docs/screenshots/semana.png) **Revisão da semana**: foco por dia, concluídos e prioridades |
+
+*Prints tirados com os dados de demonstração (`scripts/demo-screenshots.py` refaz todos).*
+
+## Repositórios relacionados
+
+- `sinapse-dados` (privado): a biblioteca, as aulas e o roadmap do autor.
+- `widgets` (privado): widgets de área de trabalho do Windows 11 que mostram a sequência de dias e a próxima aula.
+- `fluir` (privado): curso de inglês C1 feito com a mesma base.
+
+---
+
+## Documentação completa (português)
+
 Extensão do Chrome para organizar estudos de computação (antes chamada Estudoteca): salva vídeos, cursos, artigos, documentação, repositórios, papers e PDFs de livros, anota tópicos para pesquisar depois, sugere a área de conhecimento e as subcategorias, e deixa você estudar, anotar e revisar tudo numa tela só. Tem TL;DR com Claude ou ChatGPT, materiais de estudo do Gemini Notebook (flashcards, resumos e vídeos curtos), modo para dias cansados, grafo de conexões, timer de foco, revisões espaçadas, [anotações por voz](#-anotações-por-voz) com um atalho que funciona em qualquer programa ou com a frase [“oi jorge”](#oi-jorge-a-anotação-pela-voz-sem-tecla), nota de prioridade da IA (0 a 10) para cada conteúdo novo, projetos para o GitHub e o [Roadmap Dev Sênior](#-roadmap-dev-sênior), um plano de estudo em grafo. Os dados podem morar no workspace e ir para o Git por um botão: veja [Dados no workspace e Git](#-dados-no-workspace-e-git).
 
 A extensão não tem build nem dependências: é carregar a pasta e usar. Só a ligação com o workspace pede um passo a mais, o host local.
 
-**Código e dados em repositórios separados.** Este repositório (`sinapse`) tem só o código: a extensão, o host local, o app de mesa, o app Android, os scripts, os testes e as skills do Claude Code (`.claude/skills`). Os dados (a biblioteca, as anotações, os projetos, as aulas, os roadmaps e os livros em PDF) ficam no repositório [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados), privado, clonado ao lado deste:
+**Código e dados em repositórios separados.** Este repositório (`sinapse`) tem só o código: a extensão, o host local, o app de mesa, o app Android, os scripts, os testes e as skills do Claude Code (`.claude/skills`). Os dados (a biblioteca, as anotações, os projetos, as aulas, os roadmaps e os livros em PDF) ficam no repositório `sinapse-dados`, privado, clonado ao lado deste:
 
 ```
 Automacao-Ferramentas\
@@ -21,7 +96,7 @@ O host local e os scripts acham os dados pelo `host\config.json` (que o instalad
 Não precisa de Node, de Git nem de clonar o `sinapse-dados`: a extensão e o app Android falam direto com o GitHub.
 
 1. **Baixe este repositório** (no GitHub, **Code → Download ZIP**, e extraia numa pasta que vai ficar) e, em `chrome://extensions`, ligue o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e escolha a pasta `extension`.
-2. A tela **Conectar a Sinapse** abre sozinha, com o link do repositório de dados preenchido. Clique em **Criar o token no GitHub ↗**: o formulário de lá já vem com o nome e a permissão (*Contents: Read and write*); falta marcar **Only select repositories**, escolher o repositório de dados e clicar em **Generate token**.
+2. A tela **Conectar a Sinapse** abre sozinha: cole o link do seu repositório de dados. Clique em **Criar o token no GitHub ↗**: o formulário de lá já vem com o nome e a permissão (*Contents: Read and write*); falta marcar **Only select repositories**, escolher o repositório de dados e clicar em **Generate token**.
 3. Cole o token e clique em **Conectar e trazer os estudos**.
 
 No celular é igual: o link, o token e **Conectar** (veja o [app Android](android/README.md)). O mesmo token serve nos dois, mas um por aparelho deixa revogar um sem afetar o outro. Para trocar o token ou o repositório depois: **Configurações → Workspace e Git**. Um repositório vazio também serve: o primeiro **Sincronizar** leva os seus estudos para ele.
@@ -445,7 +520,7 @@ Em **Roadmap** fica um plano de estudo com 42 conhecimentos em 8 trilhas e 7 eta
 - **Progresso**: escolher **A estudar**, **Estudando** ou **Estudado**, ou marcar um subtópico, leva o conhecimento para a biblioteca como tópico (id fixo, igual em todas as máquinas), com os subtópicos como aulas e as conexões, referências e livros nas notas. É nesse tópico que ficam as suas anotações, fontes e flashcards; o roadmap só lê o status e as aulas dele. O tópico nasce com a nota de importância do conhecimento (os que já estavam na biblioteca recebem a nota ao abrir o Roadmap, sem contar como edição). O percentual pesa a importância e **Próximos passos** mostra o que está em andamento e o que já foi liberado pelos pré-requisitos.
 - **⋯**: **Recarregar do workspace** relê os arquivos do roadmap (depois de editar à mão, sem precisar de commit), **Levar tudo para a biblioteca** cria os tópicos que faltam e **Baixar em Markdown** gera o mesmo arquivo de [`docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md`](../../docs/learning-roadmaps/2026-11-23-roadmap-dev-senior.md).
 
-O roadmap é dado, não código: fica no repositório [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados) e pode ser editado à mão (o README de lá descreve cada arquivo). O `.md` de estudo é gerado, não editado.
+O roadmap é dado, não código: fica no repositório `sinapse-dados` e pode ser editado à mão (o README de lá descreve cada arquivo). O `.md` de estudo é gerado, não editado.
 
 ```powershell
 cd tools\estudoteca
@@ -717,7 +792,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | `extension/lib/read-aloud.js`, `extension/app/read-aloud.js` | Ouvir um estudo: o texto em trechos curtos e os saltos no tempo (funções puras) e o player (pausar, continuar e ±10 s, pela Web Audio) |
 | `extension/lib/tts.js` | A voz das respostas faladas: as vozes do Piper oferecidas, a padrão e a leitura da configuração (neural pelo host ou do Windows) |
 | `scripts/`, `test/`, `package.json` | Gerador do `.md` do roadmap (`build-roadmap-md.mjs`), catálogo dos livros (`build-books.mjs`), o cálculo do ID da extensão para os instaladores (`extension-id.ps1`) e testes (`node --test`); não fazem parte da extensão carregada no Chrome |
-| [`sinapse-dados`](https://github.com/LucasDiasJorge/sinapse-dados) (outro repositório) | Os dados: roadmap, catálogo de livros, aulas e a biblioteca sincronizada |
+| `sinapse-dados` (outro repositório) | Os dados: roadmap, catálogo de livros, aulas e a biblioteca sincronizada |
 | `extension/app/repos.js` | Importação e análise de repositórios como projetos: a análise do código, a evolução da nota, os achados que viram tarefas (＋ Tarefa), estudos relacionados, a revisão do código pela IA no navegador ao lado e o preparo da avaliação técnica |
 | `extension/app/local-repos.js` | Os clones dos projetos neste computador, pelo host: busca, clonar, atualizar (um ou vários) e abrir no VS Code |
 | `extension/lib/contributions.js`, `contribution-cache.js`, `extension/app/github-board.js`, `commit-check.js` | O quadro de contribuições do Painel e “fiz commit hoje?”: a leitura da página pública do perfil, as sequências, o período, as semanas, os níveis de cor, as estatísticas e a resposta do comando (`contributions.js`, sem DOM); o cache por ano e a busca pela GraphQL ou pela página pública, também usados pelo service worker (`contribution-cache.js`); o cartão (`github-board.js`); e a pergunta pela tela principal (`commit-check.js`) |
@@ -785,3 +860,7 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 | "Não deu para ler o PDF" | Arquivo corrompido ou protegido por senha: abra no leitor de PDF, salve uma cópia sem senha e adicione de novo |
 | "Nenhum cartão reconhecido" | Confira o formato: uma pergunta e uma resposta por linha no CSV, ou blocos `P:`/`R:` separados por linha em branco |
 | O livro inteiro não coube no prompt | Escolha um capítulo no diálogo de páginas ou aumente o limite em **Configurações → IA** (prompts muito longos podem passar do limite do Claude ou do ChatGPT) |
+
+## Licença
+
+[MIT](LICENSE). As bibliotecas e fontes de terceiros mantêm as próprias licenças, na pasta de cada uma.

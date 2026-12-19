@@ -6,7 +6,8 @@ import { cleanToken, clearAuth, getAuth, graphql, loginWithToken, saveAuth } fro
 const API = 'https://api.github.com';
 // Como a sessão do GitHub, fica fora do "meta": o token não vai para os backups nem para o repositório.
 export const LINK_KEY = 'github:workspace';
-export const DEFAULT_LINK = 'https://github.com/LucasDiasJorge/sinapse-dados';
+// Sem link padrão: o repositório de dados é de cada pessoa (o do autor é privado). O campo mostra um exemplo como dica.
+export const DEFAULT_LINK = '';
 const COMMIT_MESSAGE = 'estudoteca: sincroniza estudos';
 // O que um repositório de dados pode ter na raiz: serve para recusar o de código, que tem quase o mesmo nome.
 const DATA_ROOTS = ['library', 'aulas', 'roadmaps', 'plano', 'books', 'books.json'];
