@@ -1,7 +1,7 @@
 // A aula como artigo: todos os passos numa página que rola, numa coluna de leitura, com o índice ao lado. Cada passo
 // vira uma seção numerada com o texto, a figura (a cena do passo, parada e recortada, com as métricas e a legenda de
-// step.figure.caption), o quadro de destaque, a nota (step.aside) e o teste rápido. Vale para qualquer aula, sem campo
-// novo. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
+// step.figure.caption), o quadro de destaque, a nota (step.aside), os aprofundamentos (step.more) e o teste rápido; no fim,
+// os erros comuns, as perguntas para lembrar, o vocabulário e as leituras. Tudo isso é opcional. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
 import { html } from '../../lib/dom.js';
 import { CALLOUTS, CHAPTERS } from '../../lib/course.js';
 import { createScene } from './scene.js';
@@ -29,6 +29,7 @@ export function articleHtml(lesson, h) {
       </figure>
       ${callout ? html`<div class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${h.text(step.callout.text)}</div></div>` : ''}
       ${step.aside ? html`<aside class="ar-note"><b>Nota.</b> ${h.text(step.aside)}</aside>` : ''}
+      ${(step.more || []).map((part) => html`<section class="ar-more"><h3>${part.title}</h3><div class="ar-prose cs-body">${part.body.map(h.part)}</div></section>`)}
       ${step.check
         ? html`<div class="cs-check" data-answer="${String(step.check.answer)}">
             <h3>Teste rápido</h3>
@@ -49,8 +50,28 @@ export function articleHtml(lesson, h) {
       ${h.before}
     </header>
     ${sections}
+    ${reviewHtml(lesson, h.text)}
     <div class="ar-extras">${h.extras}</div>
   </article>`;
+}
+
+/**
+ * O fim da aula, para fixar: erros comuns, perguntas para responder de cabeça, vocabulário e leituras. Cada parte é
+ * opcional. text: HTML limpo de um texto.
+ */
+export function reviewHtml(lesson, text) {
+  const { mistakes = [], recall = [], glossary = [], further = [] } = lesson;
+  if (!mistakes.length && !recall.length && !glossary.length && !further.length) return '';
+  return html`<section class="ar-review" aria-label="Para fixar">
+    ${mistakes.length
+      ? html`<h2>Erros comuns</h2><ul class="ar-mistakes">${mistakes.map((m) => html`<li><p class="ar-wrong"><span aria-hidden="true">✗</span><span><b class="sr-only">Errado: </b>${text(m.wrong)}</span></p><p class="ar-right"><span aria-hidden="true">✓</span><span><b class="sr-only">Certo: </b>${text(m.right)}</span></p></li>`)}</ul>`
+      : ''}
+    ${recall.length
+      ? html`<h2>Responda sem olhar</h2><p class="muted">Tente dizer a resposta em voz alta antes de abrir.</p>${recall.map((r) => html`<details class="ar-recall"><summary>${text(r.q)}</summary><p>${text(r.a)}</p></details>`)}`
+      : ''}
+    ${glossary.length ? html`<h2>Vocabulário</h2><dl class="ar-glossary">${glossary.map((g) => html`<div><dt>${text(g.term)}</dt><dd>${text(g.def)}</dd></div>`)}</dl>` : ''}
+    ${further.length ? html`<h2>Para ir além</h2><ul class="ar-further">${further.map((f) => html`<li>${text(f)}</li>`)}</ul>` : ''}
+  </section>`;
 }
 
 /** Recorta a cena no que está desenhado: a figura não carrega o palco vazio em volta. */

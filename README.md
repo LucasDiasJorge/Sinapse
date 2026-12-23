@@ -244,7 +244,7 @@ Cada aula é uma sequência de passos, e cada passo tem:
 - **o diagrama**: servidores, bancos, filas e caches ligados por setas, com os pedidos andando como pontinhos. Ao trocar de passo, os nós deslizam para o novo lugar, os novos aparecem e os que saem somem: dá para ver o que a técnica mudou. A barra embaixo de cada nó é a carga dele; um nó que caiu fica tracejado em vermelho;
 - **os números** do sistema (tempo de resposta, CPU, erros…), com uma seta verde ou vermelha quando melhoram ou pioram em relação ao passo anterior.
 
-O primeiro passo lista os objetivos (cada um leva ao passo que o explica); o último resume a aula, traz um **Teste rápido** e o botão para a próxima. <kbd>←</kbd> e <kbd>→</kbd> trocam de passo (<kbd>Home</kbd> e <kbd>End</kbd>, primeiro e último). Com movimento reduzido no Windows ou no modo de desempenho leve, os pontinhos viram setas.
+Alguns passos trazem um **aprofundamento** (um exemplo com números, o código completo, uma tabela) e um **Teste rápido**. O primeiro passo lista os objetivos (cada um leva ao passo que o explica); o último resume a aula, traz um **Teste rápido** e o botão para a próxima. No fim ficam os **Erros comuns**, as perguntas para **Responder sem olhar** e o **Vocabulário** da aula. <kbd>←</kbd> e <kbd>→</kbd> trocam de passo (<kbd>Home</kbd> e <kbd>End</kbd>, primeiro e último). Com movimento reduzido no Windows ou no modo de desempenho leve, os pontinhos viram setas.
 
 O progresso de cada aula (o passo em que parou e se terminou) vai para o workspace e para os backups, e a sincronização junta o de duas máquinas sem desfazer uma aula concluída. A busca da aba também acha as aulas.
 

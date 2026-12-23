@@ -162,3 +162,15 @@ test('layout e campos do artigo: aceita os válidos e acusa os quebrados', () =>
   assert.ok(problems.some((p) => p.includes('figure precisa de caption')));
   assert.ok(problems.some((p) => p.includes('aside precisa ser texto')));
 });
+
+test('conteúdo extra da aula: aceita os campos válidos e acusa os quebrados', () => {
+  const base = { id: 'extra', title: 'Extra', level: 'iniciante', steps: [0, 1].map((i) => ({ short: `P${i}`, chapter: 'contexto', title: `Passo ${i}`, body: ['texto'], scene: { nodes: { a: { kind: 'box', x: 380, y: 200, label: 'A' } } } })) };
+  const good = structuredClone(base);
+  Object.assign(good, { mistakes: [{ wrong: 'a', right: 'b' }], glossary: [{ term: 'a', def: 'b' }], recall: [{ q: 'a', a: 'b' }], further: ['livro'] });
+  good.steps[0].more = [{ title: 'Por dentro', body: ['um', '<pre><code>x</code></pre>'] }];
+  assert.deepEqual(validateLesson(good), []);
+  const bad = structuredClone(base);
+  Object.assign(bad, { mistakes: [{ wrong: 'a' }], glossary: 'x', recall: [{ q: '', a: 'b' }], further: [1] });
+  bad.steps[1].more = [{ title: 'sem corpo', body: [] }];
+  assert.equal(validateLesson(bad).length, 5);
+});

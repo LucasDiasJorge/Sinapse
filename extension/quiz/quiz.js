@@ -77,7 +77,7 @@ async function useIdea({ ideaAct, project: projectId }) {
 function draw(choice = -1) {
   const right = choice === question.answer;
   root.innerHTML = String(html`
-    <div class="qz-top"><span class="qz-kicker">❓ Pergunta rápida · ${question.lessonTitle}</span>${difficultyHtml()}</div>
+    <div class="qz-top"><span class="qz-kicker">${question.lessonTitle}</span>${difficultyHtml()}</div>
     ${questionHtml()}
     ${contextHtml()}
     <div class="qz-options">
@@ -88,7 +88,7 @@ function draw(choice = -1) {
     </div>
     ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${blocks(textBlocks(question.why))}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption>${blocks(exampleBlocks(question.fix))}</figure>` : ''}${ideaHtml()}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
     <footer class="qz-foot">
-      <button class="btn btn-ghost" type="button" data-act="lesson">📚 Abrir a aula</button>
+      <button class="btn btn-ghost" type="button" data-act="lesson">📚 Ver na aula</button>
       <button class="btn" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>
       <button class="btn${answered ? ' btn-primary' : ''}" type="button" data-act="next">${answered ? 'Próxima' : 'Pular'}</button>
     </footer>`);

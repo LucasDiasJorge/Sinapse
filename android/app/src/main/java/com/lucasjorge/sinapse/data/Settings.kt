@@ -49,6 +49,11 @@ class Settings(context: Context) {
         get() = prefs.getString("style", "mono") ?: "mono"
         set(value) = prefs.edit().putString("style", value).apply()
 
+    /** A aula abre como artigo (o padrão) ou passo a passo: o último jeito escolhido. */
+    var lessonArticle: Boolean
+        get() = prefs.getBoolean("lessonArticle", true)
+        set(value) = prefs.edit().putBoolean("lessonArticle", value).apply()
+
     var dyslexicFont: Boolean
         get() = prefs.getBoolean("dyslexicFont", true)
         set(value) = prefs.edit().putBoolean("dyslexicFont", value).apply()

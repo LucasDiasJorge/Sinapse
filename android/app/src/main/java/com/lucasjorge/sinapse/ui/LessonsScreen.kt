@@ -57,6 +57,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +78,7 @@ import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.arr
 import com.lucasjorge.sinapse.data.long
 import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.objects
 import com.lucasjorge.sinapse.data.str
 import com.lucasjorge.sinapse.data.strings
 import com.lucasjorge.sinapse.repository
@@ -329,7 +332,9 @@ internal fun lessonHtml(html: String): String =
         .replace(Regex("</t[dh]>\\s*<t[dh][^>]*>"), " │ ")
         .replace(Regex("</tr>"), "<br>")
         .replace(Regex("</?(table|thead|tbody|tr|td|th)[^>]*>"), "")
-        .replace(Regex("<span class=\"term\">(.*?)</span>"), "<b><i>$1</i></b>")
+        .replace(Regex("<span class=[\"']term[\"']>(.*?)</span>"), "<b><i>$1</i></b>")
+        // O Html do Android não conhece <code>, só <tt>.
+        .replace(Regex("<(/?)code[^>]*>"), "<$1tt>")
 
 @Composable
 fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit, onOpenItem: (String) -> Unit, onOpenProject: (String) -> Unit) {
@@ -349,8 +354,16 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     // Cada passo começa do alto, e não de onde o anterior parou.
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
+    var article by remember { mutableStateOf(repository.settings.lessonArticle) }
+    // O item 0 da lista do artigo é a abertura; o passo n é o item n + 1.
+    val list = rememberLazyListState(if (step > 0) step + 1 else 0)
+    val scope = rememberCoroutineScope()
+    fun goTo(index: Int) {
+        step = index.coerceIn(0, steps.size - 1)
+        if (article) scope.launch { list.scrollToItem(step + 1) }
+    }
     var showSteps by rememberSaveable { mutableStateOf(false) }
-    if (showSteps) StepsSheet(steps, step, onPick = { step = it; showSteps = false }, onDismiss = { showSteps = false })
+    if (showSteps) StepsSheet(steps, step, onPick = { goTo(it); showSteps = false }, onDismiss = { showSteps = false })
     val snackbar = remember { SnackbarHostState() }
     var confirmReset by remember { mutableStateOf(false) }
     if (confirmReset) {
@@ -362,7 +375,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                 TextButton(onClick = {
                     confirmReset = false
                     repository.resetLesson(id)
-                    step = 0
+                    goTo(0)
                 }) { Text("Recomeçar") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancelar") } },
@@ -373,14 +386,23 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         contentWindowInsets = WindowInsets.navigationBars,
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { LessonHeader(lesson, step, snackbar, onBack = onBack, onSteps = { showSteps = true }, onReset = { confirmReset = true }) },
+        topBar = {
+            LessonHeader(lesson, step, snackbar, onBack = onBack, onSteps = { showSteps = true }, onReset = { confirmReset = true }, article = article, onMode = {
+                article = !article
+                repository.settings.lessonArticle = article
+                if (article) scope.launch { list.scrollToItem(if (step > 0) step + 1 else 0) }
+            })
+        },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        if (article) {
+            LessonArticle(lesson, library, list, Modifier.padding(padding), onStep = { step = it }, onGoTo = ::goTo, onBack = onBack, onOpenLesson = onOpenLesson, onOpenItem = onOpenItem, onOpenProject = onOpenProject)
+        } else Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StepContent(lesson, step, library, onGoTo = { step = it }, onOpenLesson = onOpenLesson)
                 if (step == steps.size - 1) {
                     val next = Daily.nextAfter(library, lesson)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    LessonReview(lesson)
                     LessonIdeas(lesson, library, onOpenProject)
                     LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
@@ -397,12 +419,12 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     }
 }
 
-private fun chapterOf(step: JsonObject): Pair<String, Color> =
+internal fun chapterOf(step: JsonObject): Pair<String, Color> =
     CHAPTERS[step.str("chapter")]?.let { it.first to Color(it.second) } ?: ("Passo" to Color(0xFF8B8D98))
 
 /** O topo da aula: o título inteiro (quebra em quantas linhas precisar) e onde você está. */
 @Composable
-private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit) {
+private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit, article: Boolean, onMode: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         // Modo foco: a aula ocupa a tela (sem as abas) e o andamento corre numa barra fina em degradê no topo.
@@ -415,6 +437,7 @@ private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState,
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Mais opções") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (article) "Ver em passos" else "Ler como artigo") }, onClick = { menu = false; onMode() })
                     DropdownMenuItem(text = { Text("Recomeçar a aula") }, onClick = { menu = false; onReset() })
                 }
             }
@@ -483,7 +506,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
     Text(step.str("title"), style = MaterialTheme.typography.headlineSmall)
     // O diagrama animado do passo, como na versão de PC: os nós deslizam de um passo para o outro.
     if (lesson.steps.any { it.obj("scene") != null }) SceneStage(step.obj("scene"))
-    step.strings("body").forEach { HtmlText(lessonHtml(it), sizeSp = 16f, read = true) }
+    step.strings("body").forEach { LessonProse(it) }
 
     if (index == 0 && lesson.goals.isNotEmpty()) {
         Section("Nesta aula") {
@@ -526,7 +549,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("$icon $title", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                HtmlText(lessonHtml(callout.str("text")), sizeSp = 15f, color = MaterialTheme.colorScheme.onPrimaryContainer, read = true)
+                LessonProse(callout.str("text"), sizeSp = 15f, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -542,6 +565,11 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
     }
 
     Metrics(lesson, index)
+    step.objects("more").forEachIndexed { at, part ->
+        var open by rememberSaveable(lesson.id, index, at) { mutableStateOf(false) }
+        TextButton(onClick = { open = !open }) { Text((if (open) "▾ " else "▸ Aprofundar: ") + (if (open) "Esconder" else part.str("title"))) }
+        if (open) MorePart(part)
+    }
     step.obj("check")?.let { Check(it, key = "${lesson.id}-$index") }
 }
 
@@ -581,8 +609,9 @@ private fun Metrics(lesson: Lesson, index: Int) {
 
 /** O teste rápido: escolher uma opção mostra se acertou e o porquê. */
 @Composable
-private fun Check(check: JsonObject, key: String) {
-    var picked by remember(key) { mutableStateOf(-1) }
+internal fun Check(check: JsonObject, key: String) {
+    // Salvo: no artigo, o teste sai da tela ao rolar e não pode esquecer a resposta.
+    var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
     val answer = check.long("answer").toInt()
     Section("Teste rápido") {
         HtmlText(lessonHtml(check.str("q")))

@@ -77,7 +77,7 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
         }
         val answered = picked >= 0
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(kicker(question), style = MaterialTheme.typography.labelMedium, color = Sinapse.tokens.accentInk)
                 DifficultyText(question.difficulty)
                 QuestionBody(question.q, MaterialTheme.typography.titleLarge, lead = MaterialTheme.typography.bodyLarge)
@@ -105,12 +105,16 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                 }
                 if (answered) {
                     val right = picked == question.answer
-                    Text(
-                        if (right) "✓ Isso!" else "✗ A certa é a ${letter(question.answer)}.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (right) Sinapse.tokens.ok else Sinapse.tokens.danger,
-                    )
-                    QuestionBody(question.why, MaterialTheme.typography.bodyLarge)
+                    Surface(shape = RoundedCornerShape(12.dp), color = Sinapse.tokens.chip, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                if (right) "✓ Isso!" else "✗ A certa é a ${letter(question.answer)}.",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (right) Sinapse.tokens.ok else Sinapse.tokens.danger,
+                            )
+                            QuestionBody(question.why, MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                     if (question.fix.isNotEmpty()) ExampleCard("Como fica", question.fix, right = true)
                     if (lesson != null) QuestionIdea(question, lesson, library, onProject)
                 }
@@ -163,8 +167,8 @@ private fun LessonExcerpt(step: JsonObject, key: String, answered: Boolean) {
     }
     if (open) {
         Text(step.str("title"), style = MaterialTheme.typography.titleMedium)
-        step.obj("scene")?.let { SceneStage(it) }
-        step.strings("body").forEach { HtmlText(lessonHtml(it)) }
+        step.obj("scene")?.let { SceneStage(it, animate = false) }
+        step.strings("body").forEach { LessonProse(it, sizeSp = 15f) }
     }
 }
 
