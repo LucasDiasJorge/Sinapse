@@ -1,7 +1,7 @@
-// A aula como artigo: todos os passos numa página que rola, no lugar do texto de um lado e do diagrama do outro. Cada
-// passo vira uma seção numerada com o texto, uma nota na margem (step.aside), o quadro de destaque, a figura (a cena do
-// passo, parada, com a legenda de step.figure.caption) e o teste rápido. Só monta o HTML e as figuras; o progresso, os
-// cliques e o menu continuam em views/course.js.
+// A aula como artigo: todos os passos numa página que rola, numa coluna de leitura, com o índice ao lado. Cada passo
+// vira uma seção numerada com o texto, a figura (a cena do passo, parada e recortada, com as métricas e a legenda de
+// step.figure.caption), o quadro de destaque, a nota (step.aside) e o teste rápido. Vale para qualquer aula, sem campo
+// novo. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
 import { html } from '../../lib/dom.js';
 import { CALLOUTS, CHAPTERS } from '../../lib/course.js';
 import { createScene } from './scene.js';
@@ -11,28 +11,24 @@ import { createScene } from './scene.js';
  * passo), before (a caixa "Antes desta aula"), extras (o que vem depois da última seção) } — vêm de views/course.js.
  */
 export function articleHtml(lesson, h) {
+  let figure = 0;
   const sections = lesson.steps.map((step, index) => {
     const chapter = CHAPTERS[step.chapter];
     const callout = step.callout && CALLOUTS[step.callout.kind];
-    const caption = step.figure?.caption || step.title;
-    const margin = step.aside || callout;
+    const caption = step.figure?.caption;
+    const metrics = String(h.metrics(index)).trim();
+    figure += 1;
     return html`<section class="ar-sec" id="ar-s${String(index)}" data-sec="${String(index)}">
-      <span class="cs-chapter tone-${chapter.tone}">${chapter.label}</span>
-      <h2 class="ar-h"><span class="ar-num" aria-hidden="true">${String(index + 1)}</span>${step.title}</h2>
-      <div class="ar-cols${margin ? ' has-margin' : ''}">
-        <div class="ar-prose cs-body">${step.body.map(h.part)}</div>
-        ${margin
-          ? html`<aside class="ar-margin">
-              ${step.aside ? html`<p class="ar-note"><b>Nota.</b> ${h.text(step.aside)}</p>` : ''}
-              ${callout ? html`<div class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${h.text(step.callout.text)}</div></div>` : ''}
-            </aside>`
-          : ''}
-      </div>
+      <p class="ar-eyebrow tone-${chapter.tone}"><span class="ar-num">${String(index + 1).padStart(2, '0')}</span>${chapter.label}</p>
+      <h2 class="ar-h">${step.title}</h2>
+      <div class="ar-prose cs-body">${step.body.map(h.part)}</div>
       <figure class="ar-figure">
         <div class="cs-svg-host" data-figure="${String(index)}"></div>
-        <figcaption><b>Figura ${String(index + 1)}.</b> ${caption}</figcaption>
-        <div class="cs-metrics">${h.metrics(index)}</div>
+        ${metrics ? html`<div class="cs-metrics">${h.metrics(index)}</div>` : ''}
+        ${caption ? html`<figcaption><b>Figura ${String(figure)}.</b> ${caption}</figcaption>` : ''}
       </figure>
+      ${callout ? html`<div class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${h.text(step.callout.text)}</div></div>` : ''}
+      ${step.aside ? html`<aside class="ar-note"><b>Nota.</b> ${h.text(step.aside)}</aside>` : ''}
       ${step.check
         ? html`<div class="cs-check" data-answer="${String(step.check.answer)}">
             <h3>Teste rápido</h3>
@@ -45,23 +41,46 @@ export function articleHtml(lesson, h) {
   });
   return html`<article class="ar">
     <header class="ar-head">
-      <p class="ar-kicker">${lesson.topic || ''}</p>
-      <p class="ar-abstract"><b>Resumo.</b> ${lesson.summary}</p>
+      <p class="ar-kicker">${lesson.topic || 'Aula'}</p>
+      <p class="ar-title">${lesson.title}</p>
+      <p class="ar-dek">${lesson.summary}</p>
+      <p class="ar-meta">${String(lesson.minutes)} min de leitura · ${String(lesson.steps.length)} seções</p>
       ${lesson.goals?.length ? html`<div class="cs-goals"><h3>Nesta aula</h3><ol>${lesson.goals.map((goal) => html`<li><button type="button" data-step="${String(goal.step)}">${goal.text}</button></li>`)}</ol></div>` : ''}
       ${h.before}
     </header>
     ${sections}
-    ${h.extras}
+    <div class="ar-extras">${h.extras}</div>
   </article>`;
+}
+
+/** Recorta a cena no que está desenhado: a figura não carrega o palco vazio em volta. */
+function crop(host) {
+  const svg = host.querySelector('svg');
+  const box = svg?.getBBox();
+  if (!box?.width || !box.height) return;
+  const pad = 24;
+  // Largura mínima, para uma cena de dois nós não virar um cartaz.
+  const w = Math.max(box.width + pad * 2, 640);
+  const height = Math.max(box.height + pad * 2, 170);
+  svg.setAttribute('viewBox', `${box.x + box.width / 2 - w / 2} ${box.y + box.height / 2 - height / 2} ${w} ${height}`);
+  host.style.aspectRatio = `${w} / ${height}`;
 }
 
 /** Desenha a figura de cada seção (a cena do passo, sem animação). → função que desfaz tudo. */
 export function mountFigures(root, lesson) {
-  const stages = [...root.querySelectorAll('[data-figure]')].map((host) => {
+  let alive = true;
+  const hosts = [...root.querySelectorAll('[data-figure]')];
+  const stages = hosts.map((host) => {
     const step = lesson.steps[Number(host.dataset.figure)];
     const stage = createScene(host, { motion: false, label: `Figura ${Number(host.dataset.figure) + 1}: ${step.figure?.caption || step.title}` });
     stage.update(step.scene, { instant: true });
+    crop(host);
     return stage;
   });
-  return () => stages.forEach((stage) => stage.destroy());
+  // A fonte pode chegar depois do primeiro desenho e mudar o tamanho dos textos.
+  document.fonts?.ready.then(() => alive && hosts.forEach(crop));
+  return () => {
+    alive = false;
+    stages.forEach((stage) => stage.destroy());
+  };
 }
