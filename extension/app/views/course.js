@@ -26,6 +26,7 @@ import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
 import { trailState } from '../../lib/daily.js';
 
 const SAVE_MS = 400;
+const MODE_KEY = 'sinapse:aula-modo';
 const BLOCK = /^\s*<(ul|ol|pre|table|div|figure|blockquote|p)\b/;
 const progressOf = () => store.state.meta.course || {};
 const levelLabel = (lesson) => LEVELS[lesson.level] || '';
@@ -449,8 +450,8 @@ async function renderLesson(view, route) {
   let current = Math.min(total - 1, Math.max(0, asked ? asked - 1 : saved && !saved.done ? saved.step : 0));
   let seen = Math.max(current, saved?.seen || 0);
   const next = nextLesson(sequenceOf(lesson), lesson.id);
-  // Como a aula abre: ?modo=artigo|passos; sem ele, o layout da própria aula (padrão: passos).
-  const articleMode = (route.params.get('modo') || (lesson.layout === 'artigo' ? 'artigo' : 'passos')) === 'artigo';
+  // Como a aula abre: ?modo=artigo|passos; sem ele, o último jeito escolhido no botão (padrão: artigo).
+  const articleMode = (route.params.get('modo') || localStorage.getItem(MODE_KEY) || 'artigo') === 'artigo';
   const modeHref = (step) => `#/aula/${lesson.id}?modo=${articleMode ? 'passos' : 'artigo'}&passo=${step + 1}`;
   const bodyPart = (part) => lessonHtml(lesson, BLOCK.test(part) ? part : `<p>${part}</p>`);
 
@@ -555,7 +556,7 @@ async function renderLesson(view, route) {
     $('.cs-meter').setAttribute('aria-valuenow', String(current + 1));
     stage.update(lesson.steps[current].scene, { instant });
     footer();
-    history.replaceState(null, '', `#/aula/${lesson.id}?${lesson.layout === 'artigo' ? 'modo=passos&' : ''}passo=${current + 1}`);
+    history.replaceState(null, '', `#/aula/${lesson.id}?modo=passos&passo=${current + 1}`);
     scheduleSave();
   }
 
@@ -573,6 +574,7 @@ async function renderLesson(view, route) {
   }
 
   const onClick = async (event) => {
+    if (event.target.closest('.cs-mode')) localStorage.setItem(MODE_KEY, articleMode ? 'passos' : 'artigo');
     const target = event.target.closest('[data-step], [data-go], [data-option], [data-action], [data-idea-act]');
     if (!target) return;
     if (target.dataset.step != null) show(Number(target.dataset.step));
