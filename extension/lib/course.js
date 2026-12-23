@@ -22,6 +22,9 @@ export const CALLOUTS = {
   proxima: { label: 'Próxima aula', icon: '➜' },
 };
 
+/** Como a aula abre: em passos (diagrama animado ao lado do texto) ou como artigo (tudo numa página que rola). */
+export const LAYOUTS = ['passos', 'artigo'];
+
 export const LEVELS = { iniciante: 'iniciante', intermediario: 'intermediário', avancado: 'avançado' };
 
 /** O palco em que as cenas são escritas: x e y são o centro do nó. */
@@ -142,6 +145,7 @@ export function validateLesson(lesson) {
   if (!/^[a-z0-9-]+$/.test(lesson.id || '')) problems.push(`id inválido: ${lesson.id}`);
   if (!lesson.title) problems.push(`${lesson.id}: sem título`);
   if (!LEVELS[lesson.level]) problems.push(`${lesson.id}: nível desconhecido ${lesson.level}`);
+  if (lesson.layout != null && !LAYOUTS.includes(lesson.layout)) problems.push(`${lesson.id}: layout desconhecido ${lesson.layout}; use ${LAYOUTS.join(' ou ')}`);
   const steps = lesson.steps || [];
   if (steps.length < 2) problems.push(`${lesson.id}: precisa de pelo menos dois passos`);
   const metricKeys = new Set((lesson.metrics || []).map((m) => m.key));
@@ -152,6 +156,8 @@ export function validateLesson(lesson) {
     if (!CHAPTERS[step.chapter]) problems.push(`${where(index)}: capítulo desconhecido ${step.chapter}`);
     if (!step.title || !step.short) problems.push(`${where(index)}: sem título ou rótulo curto`);
     if (!Array.isArray(step.body) || !step.body.length) problems.push(`${where(index)}: sem texto`);
+    if (step.figure != null && !(typeof step.figure === 'object' && typeof step.figure.caption === 'string' && step.figure.caption.trim())) problems.push(`${where(index)}: figure precisa de caption (texto)`);
+    if (step.aside != null && typeof step.aside !== 'string') problems.push(`${where(index)}: aside precisa ser texto`);
     if (step.callout && !CALLOUTS[step.callout.kind]) problems.push(`${where(index)}: quadro desconhecido ${step.callout.kind}`);
     for (const key of Object.keys(step.metrics || {})) if (!metricKeys.has(key)) problems.push(`${where(index)}: métrica não declarada ${key}`);
     const nodes = step.scene?.nodes || {};

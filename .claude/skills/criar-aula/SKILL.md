@@ -137,6 +137,18 @@ cresce com o texto até ~224 de largura).
   Tons: `accent` pedido, `ok` resposta, `warn` lento/desatualizado, `danger` erro, `violet` mensagem/cópia.
   Muitos pontos e `dur` curto = muito tráfego; um ponto com `dur` longo = lento.
 
+### Aula como artigo (opcional, em teste)
+
+A aba Estudar também abre a aula como **artigo**: os passos viram seções numeradas numa página só que rola, cada uma
+com o texto, uma nota na margem, a figura (a cena do passo, parada) com legenda e o teste rápido. Há um botão "Ler como
+artigo" / "Ver em passos" no topo de toda aula; para uma aula abrir como artigo por padrão, e com legendas escritas por
+você, acrescente (todos opcionais; nada muda no resto do formato):
+
+- `"layout": "artigo"` na aula (o padrão é `"passos"`);
+- `"figure": { "caption": "…" }` em cada passo: a legenda da figura, uma frase que diz o que olhar nela (sem "Figura N", que
+  o app numera); sem ele, a legenda é o título do passo;
+- `"aside": "…"` num passo: uma nota curta na margem (uma ressalva, um termo, uma dica), que não repete o texto do passo.
+
 ### Figuras além dos nós
 
 Quando a ideia do passo é **tempo** (o que acontece em paralelo e em que ordem) ou **número** (distribuição,

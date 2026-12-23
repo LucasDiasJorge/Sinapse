@@ -8906,6 +8906,120 @@ a.cs-card:hover {
   }
 }
 
+/* aula como artigo (course/article.js): uma página que rola, seções numeradas, nota na margem e figuras com legenda */
+.cs-lesson.is-article {
+  height: 100%;
+}
+.ar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 24px;
+  scroll-behavior: smooth;
+}
+.ar {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.ar-head {
+  padding: 8px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+.ar-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.ar-abstract {
+  max-width: 68ch;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  font-size: 16px;
+  line-height: 1.7;
+}
+.ar-head .cs-goals {
+  max-width: 68ch;
+  margin-top: 4px;
+}
+.ar-sec {
+  padding: 34px 0 6px;
+  scroll-margin-top: 8px;
+}
+.ar-h {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 10px 0 14px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+.ar-num {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ar-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 36px;
+}
+.ar-cols.has-margin {
+  grid-template-columns: minmax(0, 68ch) minmax(0, 15rem);
+}
+.ar-prose {
+  max-width: 68ch;
+}
+.ar-prose.cs-body p,
+.ar-prose.cs-body li {
+  font-size: 16.5px;
+  line-height: 1.75;
+}
+.ar-margin {
+  align-self: start;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.ar-margin .cs-callout {
+  margin: 0 0 12px;
+}
+.ar-note {
+  margin: 0 0 12px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--warn);
+  color: var(--text-dim);
+}
+.ar-figure {
+  margin: 18px 0 10px;
+}
+.ar-figure .cs-svg-host {
+  flex: none;
+  aspect-ratio: 900 / 420;
+  min-height: 0;
+}
+.ar-figure figcaption {
+  margin: 8px 2px 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.ar-figure .cs-metrics {
+  opacity: 0.9;
+}
+.ar-sec .cs-check {
+  max-width: 68ch;
+}
+@container view (max-width: 860px) {
+  .ar-cols.has-margin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* abas da entrada da aba Estudar */
 .st-tabs-row {
   display: flex;

@@ -142,3 +142,23 @@ test('host: acha o Claude Code no config, no PATH ou na extensão do VS Code mai
   assert.equal(findClaude({ claudeExe: fixed }, env), fixed);
   fs.rmSync(home, { recursive: true, force: true });
 });
+
+test('layout e campos do artigo: aceita os válidos e acusa os quebrados', () => {
+  const base = {
+    id: 'artigo-ok',
+    title: 'Artigo',
+    level: 'iniciante',
+    metrics: [],
+    layout: 'artigo',
+    steps: [
+      { short: 'a', chapter: 'contexto', title: 'A', body: ['x'], aside: 'nota', figure: { caption: 'Legenda' }, scene: scene({ nodes: { a: server(100, 100, 'A') } }) },
+      { short: 'b', chapter: 'recap', title: 'B', body: ['y'], scene: scene({ nodes: { a: server(100, 100, 'A') } }) },
+    ],
+  };
+  assert.deepEqual(validateLesson(base), []);
+  const broken = { ...base, layout: 'revista', steps: [{ ...base.steps[0], figure: { caption: '' }, aside: 3 }, base.steps[1]] };
+  const problems = validateLesson(broken);
+  assert.ok(problems.some((p) => p.includes('layout desconhecido')));
+  assert.ok(problems.some((p) => p.includes('figure precisa de caption')));
+  assert.ok(problems.some((p) => p.includes('aside precisa ser texto')));
+});

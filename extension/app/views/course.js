@@ -21,6 +21,7 @@ import { call, refreshLessons } from '../sync.js';
 import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, sequenceOf, topicsOf } from '../course/catalog.js';
 import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
+import { articleHtml, mountFigures } from '../course/article.js';
 import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
 import { trailState } from '../../lib/daily.js';
 
@@ -448,9 +449,13 @@ async function renderLesson(view, route) {
   let current = Math.min(total - 1, Math.max(0, asked ? asked - 1 : saved && !saved.done ? saved.step : 0));
   let seen = Math.max(current, saved?.seen || 0);
   const next = nextLesson(sequenceOf(lesson), lesson.id);
+  // Como a aula abre: ?modo=artigo|passos; sem ele, o layout da própria aula (padrão: passos).
+  const articleMode = (route.params.get('modo') || (lesson.layout === 'artigo' ? 'artigo' : 'passos')) === 'artigo';
+  const modeHref = (step) => `#/aula/${lesson.id}?modo=${articleMode ? 'passos' : 'artigo'}&passo=${step + 1}`;
+  const bodyPart = (part) => lessonHtml(lesson, BLOCK.test(part) ? part : `<p>${part}</p>`);
 
   view.innerHTML = String(html`
-    <div class="cs-lesson">
+    <div class="cs-lesson${articleMode ? ' is-article' : ''}">
       <div class="au-meter cs-meter" role="progressbar" aria-label="Progresso na aula" aria-valuemin="1" aria-valuemax="${total}"><span></span></div>
       <header class="cs-top">
         <a class="btn btn-ghost cs-back" href="#/trilha/${lesson.area}" title="Voltar à trilha">← ${area?.name || 'Trilha'}</a>
@@ -460,10 +465,17 @@ async function renderLesson(view, route) {
           <h1>${lesson.title}</h1>
         </div>
         <span class="cs-top-meta">${lesson.minutes} min · ${levelLabel(lesson)}</span>
+        <a class="btn btn-ghost cs-mode" href="${modeHref(current)}" title="${articleMode ? 'Ver a aula em passos, com o diagrama animado' : 'Ler a aula como um artigo, numa página só'}">${articleMode ? '▦ Ver em passos' : '📖 Ler como artigo'}</a>
         ${lessonMenu(lesson)}
       </header>
-      <nav class="cs-strip" aria-label="Passos da aula"></nav>
-      <div class="cs-main">
+      <nav class="cs-strip" aria-label="${articleMode ? 'Seções da aula' : 'Passos da aula'}"></nav>
+      ${articleMode
+        ? html`<div class="ar-scroll">${articleHtml(lesson, { part: bodyPart, text: (text) => lessonHtml(lesson, text), metrics: (i) => metricTiles(lesson, i), before: beforeBox(lesson), extras: [ideasBox(lesson), practiceBox(lesson)] })}</div>
+      <footer class="cs-foot">
+        <span class="cs-foot-hint">${lesson.source?.title && lesson.origin === 'workspace' ? `Aula criada a partir de “${lesson.source.title}”` : ''}</span>
+        <span class="cs-foot-next"></span>
+      </footer>`
+        : html`<div class="cs-main">
         <article class="cs-text" aria-live="polite"></article>
         <section class="cs-stage" aria-label="Diagrama">
           <div class="cs-svg-host"></div>
@@ -475,12 +487,14 @@ async function renderLesson(view, route) {
         <button type="button" class="btn" data-go="prev">← Anterior</button>
         <span class="cs-foot-hint">${lesson.source?.title && lesson.origin === 'workspace' ? `Aula criada a partir de “${lesson.source.title}” · ` : ''}← → para navegar</span>
         <span class="cs-foot-next"></span>
-      </footer>
+      </footer>`}
     </div>`);
 
   const $ = (selector) => view.querySelector(selector);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const stage = createScene($('.cs-svg-host'), { motion: !reducedMotion.matches && perfProfile().motion, label: `Diagrama: ${lesson.title}` });
+  const stage = articleMode ? null : createScene($('.cs-svg-host'), { motion: !reducedMotion.matches && perfProfile().motion, label: `Diagrama: ${lesson.title}` });
+  let unmountFigures = null;
+  let observer = null;
 
   let saveTimer = 0;
   const save = () => {
@@ -497,6 +511,10 @@ async function renderLesson(view, route) {
   };
 
   function footer() {
+    if (articleMode) {
+      $('.cs-foot-next').innerHTML = String(next ? html`<a class="btn btn-primary" href="#/aula/${next.id}">Próxima aula: ${next.title} →</a>` : html`<a class="btn btn-primary" href="#/trilha/${lesson.area}">Voltar à trilha →</a>`);
+      return;
+    }
     $('[data-go="prev"]').disabled = current === 0;
     const last = current === total - 1;
     $('.cs-foot-next').innerHTML = String(
@@ -508,9 +526,26 @@ async function renderLesson(view, route) {
     );
   }
 
+  /** No artigo: o que muda quando a seção em vista muda (índice de seções, barra, endereço, progresso). */
+  function articleState() {
+    $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
+    $('.cs-strip .is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    $('.cs-meter > span').style.width = `${((current + 1) / total) * 100}%`;
+    $('.cs-meter').setAttribute('aria-valuenow', String(current + 1));
+    $('.cs-mode').setAttribute('href', modeHref(current));
+    history.replaceState(null, '', `#/aula/${lesson.id}?modo=artigo&passo=${current + 1}`);
+    footer();
+    scheduleSave();
+  }
+
   function show(index, { instant = false } = {}) {
     current = Math.min(total - 1, Math.max(0, index));
     seen = Math.max(seen, current);
+    if (articleMode) {
+      articleState();
+      $(`#ar-s${current}`)?.scrollIntoView({ block: 'start', behavior: instant || reducedMotion.matches ? 'instant' : 'smooth' });
+      return;
+    }
     $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? [ideasBox(lesson), practiceBox(lesson)] : ''}`);
     $('.cs-text').scrollTop = 0;
     $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
@@ -520,7 +555,7 @@ async function renderLesson(view, route) {
     $('.cs-meter').setAttribute('aria-valuenow', String(current + 1));
     stage.update(lesson.steps[current].scene, { instant });
     footer();
-    history.replaceState(null, '', `#/aula/${lesson.id}?passo=${current + 1}`);
+    history.replaceState(null, '', `#/aula/${lesson.id}?${lesson.layout === 'artigo' ? 'modo=passos&' : ''}passo=${current + 1}`);
     scheduleSave();
   }
 
@@ -605,6 +640,7 @@ async function renderLesson(view, route) {
     }
   };
   const onKey = (event) => {
+    if (articleMode) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest?.('input, textarea, select, [contenteditable="true"], dialog[open]')) return;
     const moves = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: total - 1 };
@@ -614,13 +650,42 @@ async function renderLesson(view, route) {
   };
   view.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
-  show(current, { instant: true });
+  if (articleMode) {
+    unmountFigures = mountFigures(view, lesson);
+    articleState();
+    if (current > 0) $(`#ar-s${current}`)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const scroller = $('.ar-scroll');
+    // A seção em vista é a que cruza a faixa perto do topo; no fim da página, a última.
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const at = Number(entry.target.dataset.sec);
+          if (at === current) continue;
+          current = at;
+          seen = Math.max(seen, at);
+          articleState();
+        }
+      },
+      { root: scroller, rootMargin: '-12% 0px -80% 0px' },
+    );
+    view.querySelectorAll('.ar-sec').forEach((section) => observer.observe(section));
+    scroller.addEventListener('scroll', () => {
+      if (current !== total - 1 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) {
+        current = total - 1;
+        seen = Math.max(seen, current);
+        articleState();
+      }
+    }, { passive: true });
+  } else show(current, { instant: true });
 
   return () => {
+    observer?.disconnect();
+    unmountFigures?.();
     if (saveTimer) save();
     view.removeEventListener('click', onClick);
     document.removeEventListener('keydown', onKey);
-    stage.destroy();
+    stage?.destroy();
   };
 }
 
