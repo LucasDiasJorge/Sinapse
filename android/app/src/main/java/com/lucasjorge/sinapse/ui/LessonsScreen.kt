@@ -57,6 +57,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -349,8 +351,16 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     // Cada passo começa do alto, e não de onde o anterior parou.
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
+    var article by remember { mutableStateOf(repository.settings.lessonArticle) }
+    // O item 0 da lista do artigo é a abertura; o passo n é o item n + 1.
+    val list = rememberLazyListState(if (step > 0) step + 1 else 0)
+    val scope = rememberCoroutineScope()
+    fun goTo(index: Int) {
+        step = index.coerceIn(0, steps.size - 1)
+        if (article) scope.launch { list.scrollToItem(step + 1) }
+    }
     var showSteps by rememberSaveable { mutableStateOf(false) }
-    if (showSteps) StepsSheet(steps, step, onPick = { step = it; showSteps = false }, onDismiss = { showSteps = false })
+    if (showSteps) StepsSheet(steps, step, onPick = { goTo(it); showSteps = false }, onDismiss = { showSteps = false })
     val snackbar = remember { SnackbarHostState() }
     var confirmReset by remember { mutableStateOf(false) }
     if (confirmReset) {
@@ -362,7 +372,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                 TextButton(onClick = {
                     confirmReset = false
                     repository.resetLesson(id)
-                    step = 0
+                    goTo(0)
                 }) { Text("Recomeçar") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancelar") } },
@@ -373,9 +383,17 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         contentWindowInsets = WindowInsets.navigationBars,
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { LessonHeader(lesson, step, snackbar, onBack = onBack, onSteps = { showSteps = true }, onReset = { confirmReset = true }) },
+        topBar = {
+            LessonHeader(lesson, step, snackbar, onBack = onBack, onSteps = { showSteps = true }, onReset = { confirmReset = true }, article = article, onMode = {
+                article = !article
+                repository.settings.lessonArticle = article
+                if (article) scope.launch { list.scrollToItem(if (step > 0) step + 1 else 0) }
+            })
+        },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        if (article) {
+            LessonArticle(lesson, library, list, Modifier.padding(padding), onStep = { step = it }, onGoTo = ::goTo, onBack = onBack, onOpenLesson = onOpenLesson, onOpenItem = onOpenItem, onOpenProject = onOpenProject)
+        } else Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StepContent(lesson, step, library, onGoTo = { step = it }, onOpenLesson = onOpenLesson)
                 if (step == steps.size - 1) {
@@ -397,12 +415,12 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
     }
 }
 
-private fun chapterOf(step: JsonObject): Pair<String, Color> =
+internal fun chapterOf(step: JsonObject): Pair<String, Color> =
     CHAPTERS[step.str("chapter")]?.let { it.first to Color(it.second) } ?: ("Passo" to Color(0xFF8B8D98))
 
 /** O topo da aula: o título inteiro (quebra em quantas linhas precisar) e onde você está. */
 @Composable
-private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit) {
+private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState, onBack: () -> Unit, onSteps: () -> Unit, onReset: () -> Unit, article: Boolean, onMode: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         // Modo foco: a aula ocupa a tela (sem as abas) e o andamento corre numa barra fina em degradê no topo.
@@ -415,6 +433,7 @@ private fun LessonHeader(lesson: Lesson, step: Int, snackbar: SnackbarHostState,
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Mais opções") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (article) "Ver em passos" else "Ler como artigo") }, onClick = { menu = false; onMode() })
                     DropdownMenuItem(text = { Text("Recomeçar a aula") }, onClick = { menu = false; onReset() })
                 }
             }
@@ -581,8 +600,9 @@ private fun Metrics(lesson: Lesson, index: Int) {
 
 /** O teste rápido: escolher uma opção mostra se acertou e o porquê. */
 @Composable
-private fun Check(check: JsonObject, key: String) {
-    var picked by remember(key) { mutableStateOf(-1) }
+internal fun Check(check: JsonObject, key: String) {
+    // Salvo: no artigo, o teste sai da tela ao rolar e não pode esquecer a resposta.
+    var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
     val answer = check.long("answer").toInt()
     Section("Teste rápido") {
         HtmlText(lessonHtml(check.str("q")))

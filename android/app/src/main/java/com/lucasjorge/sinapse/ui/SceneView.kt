@@ -109,7 +109,7 @@ private fun nodeWidth(ink: Ink, n: SNode): Float =
  * ligações continuam cabendo) e corta as margens vazias. Com figuras ou áreas, que dependem do palco, fica inteiro.
  */
 private fun fit(p: Parsed, ink: Ink): Parsed {
-    val figure = listOf("chart", "timeline", "cells").any { p.raw?.obj(it) != null } || p.raw?.arr("zones")?.isNotEmpty() == true
+    val figure = listOf("chart", "timeline", "cells").any { p.raw?.obj(it) != null } || zonesOf(p.raw).isNotEmpty()
     if (figure || p.nodes.isEmpty()) return p
     val widths = p.nodes.mapValues { nodeWidth(ink, it.value) }
     val list = p.nodes.values.toList()
@@ -145,6 +145,13 @@ private fun fit(p: Parsed, ink: Ink): Parsed {
     val tight = box!!.inflate(16f)
     val grow = max(0f, 380f - tight.width) / 2
     return Parsed(nodes, p.links, p.flows, p.raw, Rect(tight.left - grow, tight.top, tight.right + grow, tight.bottom))
+}
+
+/** As áreas da cena, escritas como objeto (por id, como no PC) ou como lista. */
+private fun zonesOf(scene: JsonObject?): List<JsonObject> = when (val zones = scene?.get("zones")) {
+    is JsonObject -> zones.values.filterIsInstance<JsonObject>()
+    is JsonArray -> zones.filterIsInstance<JsonObject>()
+    else -> emptyList()
 }
 
 private fun JsonObject.f(key: String, fallback: Float = 0f) = double(key, fallback.toDouble()).toFloat()
@@ -199,7 +206,7 @@ private fun DrawScope.txt(ink: Ink, s: String, x: Float, y: Float, size: Float, 
 }
 
 @Composable
-fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier) {
+fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boolean = true) {
     var shown by remember { mutableStateOf(scene) }
     var before by remember { mutableStateOf<JsonObject?>(null) }
     val t = remember { Animatable(1f) }
@@ -211,8 +218,9 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier) {
             t.animateTo(1f, tween(520))
         }
     }
-    var time by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
+    // Parado (no artigo, com muitos diagramas na mesma página), os pedidos viram setas: tempo negativo.
+    var time by remember { mutableLongStateOf(if (animate) 0L else -1L) }
+    if (animate) LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
 
     val measurer = rememberTextMeasurer()
     val family = MaterialTheme.typography.bodyMedium.fontFamily
@@ -282,7 +290,7 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
     val e = t * t * (3 - 2 * t)
 
     // Áreas ficam atrás de tudo.
-    cur.raw?.arr("zones")?.filterIsInstance<JsonObject>()?.forEach { z -> drawZone(ink, c, tones, z, if (isNew) 1f else e) }
+    zonesOf(cur.raw).forEach { z -> drawZone(ink, c, tones, z, if (isNew) 1f else e) }
 
     // Nós: os que continuam deslizam; os novos entram; os que saem somem.
     val ids = LinkedHashSet<String>().apply { addAll(prev.nodes.keys); addAll(cur.nodes.keys) }
@@ -314,8 +322,13 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
         drawLink(ink, c, tones, link, geo, alpha)
     }
 
+    // Parado: a ligação com pedidos fica na cor deles, com a seta no sentido em que andam.
+    if (time < 0) cur.flows.forEach { f ->
+        val geo = geometry[f.link] ?: return@forEach
+        drawStillFlow(geo, tone(tones, f.tone, c.accent), f.back)
+    }
     // Pedidos andando pelas ligações (só os do passo atual).
-    cur.flows.forEach { f ->
+    if (time >= 0) cur.flows.forEach { f ->
         val geo = geometry[f.link] ?: return@forEach
         val color = tone(tones, f.tone, c.accent)
         val period = max(0.6f, f.dur) * 1000f
@@ -400,6 +413,19 @@ private fun DrawScope.drawLink(ink: Ink, c: SceneColors, tones: Map<String, Colo
         drawRoundRect(c.bg.copy(alpha = 0.92f * alpha), Offset(mid.x - w / 2, mid.y - 24f), Size(w, 20f), CornerRadius(8f))
         txt(ink, link.label, mid.x, mid.y - 14f, 12f, c.muted.copy(alpha = alpha), maxW = 200f)
     }
+}
+
+private fun DrawScope.drawStillFlow(geo: Geo, color: Color, back: Boolean) {
+    val tip = geo.at(if (back) 0f else 1f)
+    val from = geo.at(if (back) 0.06f else 0.94f)
+    val angle = atan2(tip.y - from.y, tip.x - from.x)
+    val head = Path().apply {
+        moveTo(tip.x, tip.y)
+        lineTo(tip.x - 11f * cos(angle - 0.45f), tip.y - 11f * sin(angle - 0.45f))
+        lineTo(tip.x - 11f * cos(angle + 0.45f), tip.y - 11f * sin(angle + 0.45f))
+        close()
+    }
+    drawPath(head, color)
 }
 
 private fun DrawScope.drawNode(ink: Ink, c: SceneColors, tones: Map<String, Color>, n: SNode, w: Float, alphaIn: Float) {
