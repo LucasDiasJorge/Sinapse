@@ -134,6 +134,16 @@ export function courseSummary(lessons, progress = {}) {
   return { total: lessons.length, done, resume: pick ? { lesson: pick, progress: progress[pick.id] || null } : null };
 }
 
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+/** Uma lista opcional da aula (erros comuns, vocabulário, perguntas para lembrar), em que cada item tem os dois textos. */
+function pairProblems(lesson, key, fields) {
+  const list = lesson[key];
+  if (list == null) return [];
+  if (!Array.isArray(list)) return [`${lesson.id}: ${key} precisa ser uma lista`];
+  return list.flatMap((item, i) => (fields.every((field) => isText(item?.[field])) ? [] : [`${lesson.id}: ${key}[${i}] precisa de ${fields.join(' e ')}`]));
+}
+
 /**
  * Confere uma aula: devolve a lista de problemas (vazia se está tudo certo). Pega capítulo ou quadro desconhecido,
  * ligação para nó que não existe no passo, fluxo por ligação que não existe, objetivo apontando para fora da aula,
@@ -146,6 +156,8 @@ export function validateLesson(lesson) {
   if (!lesson.title) problems.push(`${lesson.id}: sem título`);
   if (!LEVELS[lesson.level]) problems.push(`${lesson.id}: nível desconhecido ${lesson.level}`);
   if (lesson.layout != null && !LAYOUTS.includes(lesson.layout)) problems.push(`${lesson.id}: layout desconhecido ${lesson.layout}; use ${LAYOUTS.join(' ou ')}`);
+  problems.push(...pairProblems(lesson, 'mistakes', ['wrong', 'right']), ...pairProblems(lesson, 'glossary', ['term', 'def']), ...pairProblems(lesson, 'recall', ['q', 'a']));
+  if (lesson.further != null && !(Array.isArray(lesson.further) && lesson.further.every(isText))) problems.push(`${lesson.id}: further precisa ser uma lista de textos`);
   const steps = lesson.steps || [];
   if (steps.length < 2) problems.push(`${lesson.id}: precisa de pelo menos dois passos`);
   const metricKeys = new Set((lesson.metrics || []).map((m) => m.key));
@@ -158,6 +170,7 @@ export function validateLesson(lesson) {
     if (!Array.isArray(step.body) || !step.body.length) problems.push(`${where(index)}: sem texto`);
     if (step.figure != null && !(typeof step.figure === 'object' && typeof step.figure.caption === 'string' && step.figure.caption.trim())) problems.push(`${where(index)}: figure precisa de caption (texto)`);
     if (step.aside != null && typeof step.aside !== 'string') problems.push(`${where(index)}: aside precisa ser texto`);
+    if (step.more != null && !(Array.isArray(step.more) && step.more.length && step.more.every((part) => isText(part?.title) && Array.isArray(part.body) && part.body.length && part.body.every(isText)))) problems.push(`${where(index)}: more precisa ser uma lista de { title, body: [textos] }`);
     if (step.callout && !CALLOUTS[step.callout.kind]) problems.push(`${where(index)}: quadro desconhecido ${step.callout.kind}`);
     for (const key of Object.keys(step.metrics || {})) if (!metricKeys.has(key)) problems.push(`${where(index)}: métrica não declarada ${key}`);
     const nodes = step.scene?.nodes || {};

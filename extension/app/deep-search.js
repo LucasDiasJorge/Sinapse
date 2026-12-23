@@ -43,6 +43,10 @@ function noteDocs() {
   });
 }
 
+/** O que a aula tem além dos passos: erros comuns, perguntas para lembrar e vocabulário. */
+const lessonExtras = (lesson) =>
+  [...(lesson.mistakes || []).flatMap((m) => [m.wrong, m.right]), ...(lesson.recall || []).flatMap((r) => [r.q, r.a]), ...(lesson.glossary || []).map((g) => `${g.term}: ${g.def}`)].map(htmlToText);
+
 function lessonsAsDocs() {
   const out = [];
   for (const lesson of allLessons()) {
@@ -51,7 +55,7 @@ function lessonsAsDocs() {
       out.push(cached.doc);
       continue;
     }
-    const text = [lesson.summary, ...lesson.steps.flatMap((step) => [step.title, ...step.body.map(htmlToText), step.callout?.text ? htmlToText(step.callout.text) : ''])].filter(Boolean).join(' · ');
+    const text = [lesson.summary, ...lesson.steps.flatMap((step) => [step.title, ...step.body.map(htmlToText), step.callout?.text ? htmlToText(step.callout.text) : '', ...(step.more || []).flatMap((part) => [part.title, ...part.body.map(htmlToText)])]), ...lessonExtras(lesson)].filter(Boolean).join(' · ');
     const doc = makeDoc({ kind: 'lesson', id: lesson.id, title: lesson.title, text, ref: lesson });
     lessonDocs.set(lesson.id, { lesson, doc });
     out.push(doc);

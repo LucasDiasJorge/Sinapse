@@ -8330,6 +8330,8 @@ a.cs-card:hover {
   font-family: var(--mono);
   font-size: 0.9em;
 }
+.cs-callout > div { min-width: 0; }
+.cs-callout pre { overflow-x: auto; }
 .cs-changes ul {
   margin: 0;
   padding: 0;
@@ -9060,6 +9062,99 @@ a.cs-card:hover {
 .ar-sec > .cs-callout { font-size: 15px; }
 .ar-sec .cs-check { margin-top: 24px; padding: 18px 20px; border-radius: 14px; }
 .ar-extras { margin-top: 36px; }
+/* aprofundamentos: o texto que vai além do passo, com um fio que o separa do principal */
+.ar-more {
+  margin: 28px 0;
+  padding-left: 20px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.ar-more h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.ar-more .ar-prose.cs-body :is(p, li) { font-size: 16px; }
+.ar-more .ar-prose > :last-child { margin-bottom: 0; }
+.cs-more {
+  margin: 14px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cs-more > summary {
+  padding: 10px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cs-more > .cs-body { padding: 0 14px 6px; }
+/* o fim da aula: erros comuns, perguntas para lembrar, vocabulário e leituras */
+.ar-review {
+  margin-top: 48px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.ar-review h2 {
+  margin: 32px 0 12px;
+  font-size: 21px;
+}
+.ar-review > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ar-review :is(p, dd, li) { font-size: 15.5px; line-height: 1.65; }
+.ar-mistakes { display: grid; gap: 12px; }
+.ar-mistakes li {
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+.ar-mistakes p {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+.ar-mistakes p + p { margin-top: 8px; }
+.ar-wrong { color: var(--text-dim); }
+.ar-wrong > span:first-child { color: var(--danger); font-weight: 700; }
+.ar-right > span:first-child { color: var(--ok); font-weight: 700; }
+.ar-recall {
+  margin: 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+.ar-recall > summary {
+  padding: 14px 18px;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.ar-recall > p { margin: 0; padding: 0 18px 16px; }
+.ar-glossary { margin: 0; }
+.ar-glossary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ar-glossary > div:last-child { border-bottom: 0; }
+.ar-glossary dt { font-weight: 700; }
+.ar-glossary dd { margin: 0; color: var(--text-dim); }
+.ar-review .ar-further { padding-left: 20px; list-style: disc; }
+/* tela estreita: a tabela larga rola dentro dela, e um nome de código comprido quebra a linha */
+@container view (max-width: 640px) {
+  .cs-lesson table.compare {
+    display: block;
+    overflow-x: auto;
+  }
+  .cs-lesson :not(pre) > code,
+  .ar-sec h2,
+  .cs-check { overflow-wrap: anywhere; }
+  .ar-glossary > div { grid-template-columns: minmax(0, 1fr); }
+}
 @container view (max-width: 900px) {
   .cs-lesson.is-article {
     grid-template-columns: minmax(0, 1fr);
@@ -9071,6 +9166,7 @@ a.cs-card:hover {
     overflow: auto hidden;
     padding: 0 0 2px;
   }
+  .ar-glossary > div { grid-template-columns: minmax(0, 1fr); }
   .ar-title { font-size: 27px; }
   .is-article .cs-top-meta { display: none; }
 }

@@ -147,6 +147,20 @@ lado. O botão "Ver em passos" / "Ler como artigo" troca o jeito, e a escolha fi
   que o app numera); sem ele, a figura fica sem legenda;
 - `"aside": "…"` num passo (opcional): uma nota curta depois da figura (uma ressalva, um termo, uma dica), que não repete
   o texto do passo.
+- `"more": [{ "title": "…", "body": ["…"] }]` em **2 a 4 passos**: um aprofundamento de 60 a 130 palavras, com o que o passo
+  não disse. Escolha um tipo: um exemplo resolvido com números, o código completo, uma tabela que compara, ou como funciona
+  por dentro. Continue a história da aula. O `body` aceita o mesmo HTML do passo, e `<table class='compare'>` e `<pre><code>`
+  vão cada um no seu item da lista. No modo passos ele aparece fechado, em "Aprofundar".
+
+E no nível da aula (fora de `steps`), o que fecha a leitura:
+
+- `"mistakes": [{ "wrong": "…", "right": "…" }]`: 2 ou 3 crenças erradas comuns e a correção;
+- `"recall": [{ "q": "…", "a": "…" }]`: 2 perguntas para responder de cabeça, com a resposta escondida;
+- `"glossary": [{ "term": "…", "def": "…" }]`: 4 a 6 termos da aula, cada um numa frase;
+- `"further": ["…"]` (opcional): uma leitura que **existe** e que você conhece. Na dúvida, não ponha.
+
+Refaça toda conta dos exemplos antes de gravar, e some o tempo de leitura em `minutes` (170 palavras por minuto). Nos `check`,
+`q`, `options` e `why` são texto puro: sem crase, asterisco ou HTML.
 
 ### Figuras além dos nós
 

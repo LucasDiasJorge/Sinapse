@@ -168,7 +168,7 @@ private fun LessonExcerpt(step: JsonObject, key: String, answered: Boolean) {
     if (open) {
         Text(step.str("title"), style = MaterialTheme.typography.titleMedium)
         step.obj("scene")?.let { SceneStage(it, animate = false) }
-        step.strings("body").forEach { HtmlText(lessonHtml(it)) }
+        step.strings("body").forEach { LessonProse(it, sizeSp = 15f) }
     }
 }
 

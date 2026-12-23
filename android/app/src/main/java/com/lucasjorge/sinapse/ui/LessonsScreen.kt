@@ -78,6 +78,7 @@ import com.lucasjorge.sinapse.data.Library
 import com.lucasjorge.sinapse.data.arr
 import com.lucasjorge.sinapse.data.long
 import com.lucasjorge.sinapse.data.obj
+import com.lucasjorge.sinapse.data.objects
 import com.lucasjorge.sinapse.data.str
 import com.lucasjorge.sinapse.data.strings
 import com.lucasjorge.sinapse.repository
@@ -331,7 +332,9 @@ internal fun lessonHtml(html: String): String =
         .replace(Regex("</t[dh]>\\s*<t[dh][^>]*>"), " │ ")
         .replace(Regex("</tr>"), "<br>")
         .replace(Regex("</?(table|thead|tbody|tr|td|th)[^>]*>"), "")
-        .replace(Regex("<span class=\"term\">(.*?)</span>"), "<b><i>$1</i></b>")
+        .replace(Regex("<span class=[\"']term[\"']>(.*?)</span>"), "<b><i>$1</i></b>")
+        // O Html do Android não conhece <code>, só <tt>.
+        .replace(Regex("<(/?)code[^>]*>"), "<$1tt>")
 
 @Composable
 fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit, onOpenItem: (String) -> Unit, onOpenProject: (String) -> Unit) {
@@ -399,6 +402,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
                 if (step == steps.size - 1) {
                     val next = Daily.nextAfter(library, lesson)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
+                    LessonReview(lesson)
                     LessonIdeas(lesson, library, onOpenProject)
                     LessonPracticeBox(lesson, library)
                     if (lesson.sourceItemId.isNotBlank() && library.item(lesson.sourceItemId) != null) {
@@ -502,7 +506,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
     Text(step.str("title"), style = MaterialTheme.typography.headlineSmall)
     // O diagrama animado do passo, como na versão de PC: os nós deslizam de um passo para o outro.
     if (lesson.steps.any { it.obj("scene") != null }) SceneStage(step.obj("scene"))
-    step.strings("body").forEach { HtmlText(lessonHtml(it), sizeSp = 16f, read = true) }
+    step.strings("body").forEach { LessonProse(it) }
 
     if (index == 0 && lesson.goals.isNotEmpty()) {
         Section("Nesta aula") {
@@ -545,7 +549,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("$icon $title", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                HtmlText(lessonHtml(callout.str("text")), sizeSp = 15f, color = MaterialTheme.colorScheme.onPrimaryContainer, read = true)
+                LessonProse(callout.str("text"), sizeSp = 15f, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -561,6 +565,11 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
     }
 
     Metrics(lesson, index)
+    step.objects("more").forEachIndexed { at, part ->
+        var open by rememberSaveable(lesson.id, index, at) { mutableStateOf(false) }
+        TextButton(onClick = { open = !open }) { Text((if (open) "▾ " else "▸ Aprofundar: ") + (if (open) "Esconder" else part.str("title"))) }
+        if (open) MorePart(part)
+    }
     step.obj("check")?.let { Check(it, key = "${lesson.id}-$index") }
 }
 
