@@ -264,4 +264,12 @@ class DailyTest {
         assertEquals(listOf("x?", "z?", "y?"), Daily.ranked(scenarios, hardFirst = true).map { it.q })
         assertEquals(listOf("y?"), Daily.ranked(scenarios, level = 1).map { it.q })
     }
+
+    @Test
+    fun `quem erra le o porque daquela opcao antes da explicacao`() {
+        val question = Question("a#0", "a", "A", 0, "?", listOf("x", "y", "z"), 1, "porque", wrong = listOf("não x", "", "não z"))
+        assertEquals("não x\n\nporque", question.whyOf(0))
+        assertEquals("porque", question.whyOf(1))
+        assertEquals("porque", question.copy(wrong = emptyList()).whyOf(2))
+    }
 }

@@ -112,7 +112,7 @@ fun QuestionScreen(key: String, initialChoice: Int, onBack: () -> Unit, onLesson
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (right) Sinapse.tokens.ok else Sinapse.tokens.danger,
                             )
-                            QuestionBody(question.why, MaterialTheme.typography.bodyLarge)
+                            QuestionBody(question.whyOf(picked), MaterialTheme.typography.bodyLarge)
                         }
                     }
                     if (question.fix.isNotEmpty()) ExampleCard("Como fica", question.fix, right = true)

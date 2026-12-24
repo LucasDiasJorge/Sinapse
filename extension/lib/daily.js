@@ -148,7 +148,7 @@ export function allQuestions(lessons) {
     (lesson.steps || []).forEach((step, index) => {
       const check = step?.check;
       if (!check?.q || !Array.isArray(check.options) || check.options.length < 2) return;
-      out.push({ key: questionKey(lesson.id, index), lessonId: lesson.id, lessonTitle: lesson.title, step: index, q: check.q, options: check.options, answer: check.answer, why: check.why || '', difficulty: difficultyOf(check, lesson) });
+      out.push({ key: questionKey(lesson.id, index), lessonId: lesson.id, lessonTitle: lesson.title, step: index, q: check.q, options: check.options, answer: check.answer, why: check.why || '', ...(Array.isArray(check.wrong) ? { wrong: check.wrong } : {}), difficulty: difficultyOf(check, lesson) });
     });
   }
   return out;

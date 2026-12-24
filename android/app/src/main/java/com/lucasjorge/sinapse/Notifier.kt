@@ -160,7 +160,7 @@ object Notifier {
     fun showAnswer(context: Context, question: Question, choice: Int) {
         val right = choice == question.answer
         val correct = QuestionText.plain(question.options.getOrNull(question.answer).orEmpty())
-        val why = QuestionText.plain(question.why)
+        val why = QuestionText.plain(question.whyOf(choice))
         val title = if (right) "✓ Isso!" else "✗ A certa é a ${LETTERS[question.answer]}"
         val body = (if (right) why else "${LETTERS[question.answer]}) $correct\n\n$why") + "\n\nQuer mais perguntas assim?"
         val id = idOf(question)

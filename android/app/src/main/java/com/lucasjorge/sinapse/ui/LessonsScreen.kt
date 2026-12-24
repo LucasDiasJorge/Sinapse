@@ -75,6 +75,7 @@ import com.lucasjorge.sinapse.data.Daily
 import com.lucasjorge.sinapse.data.TrailState
 import com.lucasjorge.sinapse.data.Lesson
 import com.lucasjorge.sinapse.data.Library
+import com.lucasjorge.sinapse.data.QuestionText
 import com.lucasjorge.sinapse.data.arr
 import com.lucasjorge.sinapse.data.long
 import com.lucasjorge.sinapse.data.obj
@@ -625,12 +626,13 @@ internal fun Check(check: JsonObject, key: String) {
             }
             Surface(onClick = { if (picked < 0) picked = index }, shape = RoundedCornerShape(10.dp), color = color, modifier = Modifier.fillMaxWidth()) {
                 // Texto simples: um TextView com links pegaria o toque da opção.
-                Text(androidx.core.text.HtmlCompat.fromHtml(text, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                Text(QuestionText.plain(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
             }
         }
         if (picked >= 0) {
             Text(if (picked == answer) "✓ Isso mesmo." else "✕ Não é essa.", style = MaterialTheme.typography.titleSmall, color = if (picked == answer) Sinapse.tokens.ok else Sinapse.tokens.danger)
-            HtmlText(lessonHtml(check.str("why")), sizeSp = 14f)
+            check.strings("wrong").getOrNull(picked)?.takeIf { it.isNotEmpty() }?.let { HtmlText(lessonHtml(it), sizeSp = 15f) }
+            HtmlText(lessonHtml(check.str("why")), sizeSp = 15f)
         }
     }
 }

@@ -1,9 +1,9 @@
 // A aula como artigo: todos os passos numa página que rola, numa coluna de leitura, com o índice ao lado. Cada passo
 // vira uma seção numerada com o texto, a figura (a cena do passo, parada e recortada, com as métricas e a legenda de
 // step.figure.caption), o quadro de destaque, a nota (step.aside), os aprofundamentos (step.more) e o teste rápido; no fim,
-// os erros comuns, as perguntas para lembrar, o vocabulário e as leituras. Tudo isso é opcional. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
+// o exercício com a solução, os erros comuns, as perguntas para lembrar, o vocabulário, as leituras e as fontes. Tudo isso é opcional. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
 import { html } from '../../lib/dom.js';
-import { CALLOUTS, CHAPTERS } from '../../lib/course.js';
+import { CALLOUTS, CHAPTERS, isWebUrl } from '../../lib/course.js';
 import { createScene } from './scene.js';
 
 /**
@@ -30,14 +30,7 @@ export function articleHtml(lesson, h) {
       ${callout ? html`<div class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${h.text(step.callout.text)}</div></div>` : ''}
       ${step.aside ? html`<aside class="ar-note"><b>Nota.</b> ${h.text(step.aside)}</aside>` : ''}
       ${(step.more || []).map((part) => html`<section class="ar-more"><h3>${part.title}</h3><div class="ar-prose cs-body">${part.body.map(h.part)}</div></section>`)}
-      ${step.check
-        ? html`<div class="cs-check" data-answer="${String(step.check.answer)}">
-            <h3>Teste rápido</h3>
-            <p class="cs-check-q">${step.check.q}</p>
-            <div class="cs-check-options">${step.check.options.map((option, i) => html`<button type="button" class="cs-option" data-option="${String(i)}">${option}</button>`)}</div>
-            <p class="cs-check-why" hidden>${step.check.why}</p>
-          </div>`
-        : ''}
+      ${checkHtml(step.check)}
     </section>`;
   });
   return html`<article class="ar">
@@ -50,19 +43,48 @@ export function articleHtml(lesson, h) {
       ${h.before}
     </header>
     ${sections}
-    ${reviewHtml(lesson, h.text)}
+    ${reviewHtml(lesson, h)}
     <div class="ar-extras">${h.extras}</div>
   </article>`;
 }
 
+/** O teste rápido de um passo. Escolher uma opção (views/course.js) mostra por que ela erra (check.wrong) e a explicação. */
+export function checkHtml(check) {
+  if (!check) return '';
+  return html`<div class="cs-check" data-answer="${String(check.answer)}">
+    <h3>Teste rápido</h3>
+    <p class="cs-check-q">${check.q}</p>
+    <div class="cs-check-options">${check.options.map((option, i) => html`<button type="button" class="cs-option" data-option="${String(i)}">${option}</button>`)}</div>
+    <div class="cs-check-why" role="status" hidden>
+      ${(check.wrong || []).map((reason, i) => (reason ? html`<p data-miss="${String(i)}" hidden>${reason}</p>` : ''))}
+      <p>${check.why}</p>
+    </div>
+  </div>`;
+}
+
+/** O exercício do fim: a situação, uma dica fechada e, em cada pergunta, a resposta fechada. */
+function exerciseHtml(exercise, { part, text }) {
+  const prose = (blocks) => html`<div class="ar-prose cs-body">${blocks.map(part)}</div>`;
+  return html`<section class="ar-exercise">
+    <p class="ar-eyebrow">Exercício</p>
+    <h2>${exercise.title}</h2>
+    ${exercise.intro?.length ? prose(exercise.intro) : ''}
+    ${exercise.hint ? html`<details class="ar-hint"><summary>💡 Uma dica</summary><p>${text(exercise.hint)}</p></details>` : ''}
+    <ol class="ar-tasks">${exercise.items.map((item) => html`<li>${prose(item.q)}<details class="ar-recall"><summary>Ver a resposta</summary>${prose(item.a)}</details></li>`)}</ol>
+  </section>`;
+}
+
 /**
- * O fim da aula, para fixar: erros comuns, perguntas para responder de cabeça, vocabulário e leituras. Cada parte é
- * opcional. text: HTML limpo de um texto.
+ * O fim da aula, para fixar: exercício, erros comuns, perguntas para responder de cabeça, vocabulário, leituras e
+ * fontes. Cada parte é opcional. h: { part, text }, como em articleHtml.
  */
-export function reviewHtml(lesson, text) {
-  const { mistakes = [], recall = [], glossary = [], further = [] } = lesson;
-  if (!mistakes.length && !recall.length && !glossary.length && !further.length) return '';
+export function reviewHtml(lesson, h) {
+  const { text } = h;
+  const { exercise, mistakes = [], recall = [], glossary = [], further = [] } = lesson;
+  const sources = (lesson.sources || []).filter((source) => isWebUrl(source.url));
+  if (!exercise && ![mistakes, recall, glossary, further, sources].some((list) => list.length)) return '';
   return html`<section class="ar-review" aria-label="Para fixar">
+    ${exercise ? exerciseHtml(exercise, h) : ''}
     ${mistakes.length
       ? html`<h2>Erros comuns</h2><ul class="ar-mistakes">${mistakes.map((m) => html`<li><p class="ar-wrong"><span aria-hidden="true">✗</span><span><b class="sr-only">Errado: </b>${text(m.wrong)}</span></p><p class="ar-right"><span aria-hidden="true">✓</span><span><b class="sr-only">Certo: </b>${text(m.right)}</span></p></li>`)}</ul>`
       : ''}
@@ -71,6 +93,9 @@ export function reviewHtml(lesson, text) {
       : ''}
     ${glossary.length ? html`<h2>Vocabulário</h2><dl class="ar-glossary">${glossary.map((g) => html`<div><dt>${text(g.term)}</dt><dd>${text(g.def)}</dd></div>`)}</dl>` : ''}
     ${further.length ? html`<h2>Para ir além</h2><ul class="ar-further">${further.map((f) => html`<li>${text(f)}</li>`)}</ul>` : ''}
+    ${sources.length
+      ? html`<h2>Fontes</h2><p class="muted">Para conferir e ir mais fundo.</p><ul class="ar-sources">${sources.map((s) => html`<li><a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title}</a>${s.note ? html`<p>${text(s.note)}</p>` : ''}</li>`)}</ul>`
+      : ''}
   </section>`;
 }
 

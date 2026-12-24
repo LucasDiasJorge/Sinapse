@@ -144,6 +144,24 @@ function pairProblems(lesson, key, fields) {
   return list.flatMap((item, i) => (fields.every((field) => isText(item?.[field])) ? [] : [`${lesson.id}: ${key}[${i}] precisa de ${fields.join(' e ')}`]));
 }
 
+/** Só http e https: é o que vira link na tela. */
+export const isWebUrl = (url) => typeof url === 'string' && /^https?:\/\/[^\s"<>]+$/.test(url);
+
+const isTextList = (list) => Array.isArray(list) && list.length > 0 && list.every(isText);
+
+/** O exercício: { title, intro?: [textos], hint?, items: [{ q: [textos], a: [textos] }] }. */
+function exerciseProblems(lesson) {
+  const { exercise } = lesson;
+  if (exercise == null) return [];
+  const out = [];
+  if (!isText(exercise.title)) out.push(`${lesson.id}: exercise sem title`);
+  if (exercise.intro != null && !isTextList(exercise.intro)) out.push(`${lesson.id}: exercise.intro precisa ser uma lista de textos`);
+  if (exercise.hint != null && !isText(exercise.hint)) out.push(`${lesson.id}: exercise.hint precisa ser texto`);
+  if (!Array.isArray(exercise.items) || !exercise.items.length) out.push(`${lesson.id}: exercise precisa de items`);
+  else exercise.items.forEach((item, i) => isTextList(item?.q) && isTextList(item?.a) ? null : out.push(`${lesson.id}: exercise.items[${i}] precisa de q e a (listas de textos)`));
+  return out;
+}
+
 /**
  * Confere uma aula: devolve a lista de problemas (vazia se está tudo certo). Pega capítulo ou quadro desconhecido,
  * ligação para nó que não existe no passo, fluxo por ligação que não existe, objetivo apontando para fora da aula,
@@ -158,6 +176,8 @@ export function validateLesson(lesson) {
   if (lesson.layout != null && !LAYOUTS.includes(lesson.layout)) problems.push(`${lesson.id}: layout desconhecido ${lesson.layout}; use ${LAYOUTS.join(' ou ')}`);
   problems.push(...pairProblems(lesson, 'mistakes', ['wrong', 'right']), ...pairProblems(lesson, 'glossary', ['term', 'def']), ...pairProblems(lesson, 'recall', ['q', 'a']));
   if (lesson.further != null && !(Array.isArray(lesson.further) && lesson.further.every(isText))) problems.push(`${lesson.id}: further precisa ser uma lista de textos`);
+  problems.push(...pairProblems(lesson, 'sources', ['title', 'url']), ...exerciseProblems(lesson));
+  for (const source of Array.isArray(lesson.sources) ? lesson.sources : []) if (isText(source?.url) && !isWebUrl(source.url)) problems.push(`${lesson.id}: a fonte "${source.title}" precisa de um endereço http(s)`);
   const steps = lesson.steps || [];
   if (steps.length < 2) problems.push(`${lesson.id}: precisa de pelo menos dois passos`);
   const metricKeys = new Set((lesson.metrics || []).map((m) => m.key));
@@ -194,8 +214,9 @@ export function validateLesson(lesson) {
       if (!links[flow.link]) problems.push(`${where(index)}: fluxo pela ligação que não existe ${flow.link}`);
     }
     if (step.check) {
-      const { options = [], answer } = step.check;
+      const { options = [], answer, wrong } = step.check;
       if (!step.check.q || options.length < 2 || !(answer >= 0 && answer < options.length)) problems.push(`${where(index)}: pergunta incompleta`);
+      if (wrong != null && !(Array.isArray(wrong) && wrong.length === options.length && wrong.every((reason, i) => typeof reason === 'string' && !!reason.trim() === (i !== answer)))) problems.push(`${where(index)}: check.wrong precisa de um texto por opção errada, na ordem das opções, e "" na certa`);
     }
   });
   return problems;
