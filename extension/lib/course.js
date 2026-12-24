@@ -113,6 +113,19 @@ export function missingBefore(lesson, lessons, progress = {}) {
   return (lesson?.requires || []).map((id) => lessons.find((other) => other.id === id)).filter((other) => other && lessonState(progress[other.id]) !== 'done');
 }
 
+/**
+ * O aquecimento: uma pergunta para lembrar (recall) de cada aula que esta pede, até três. Qual pergunta sai depende do id
+ * desta aula: duas aulas que pedem a mesma costumam trazer perguntas diferentes. → [{ lesson, q, a }]
+ */
+export function warmUp(lesson, lessons) {
+  const seed = [...(lesson?.id || '')].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
+  return (lesson?.requires || [])
+    .map((id) => lessons.find((other) => other.id === id))
+    .filter((other) => other?.recall?.length)
+    .slice(0, 3)
+    .map((other) => ({ lesson: other, ...other.recall[seed % other.recall.length] }));
+}
+
 /** A aula ainda espera por outra. Uma já começada não espera mais. É um aviso: dá para abrir do mesmo jeito. */
 export const isWaiting = (lesson, lessons, progress = {}) => lessonState(progress[lesson.id]) === 'new' && missingBefore(lesson, lessons, progress).length > 0;
 
@@ -162,6 +175,17 @@ function exerciseProblems(lesson) {
   return out;
 }
 
+/** O palpite antes de ler: { q, options, answer, step (o passo que responde, a partir de 0), why }. */
+function guessProblems(lesson) {
+  const { guess } = lesson;
+  if (guess == null) return [];
+  const { options, answer, step } = guess;
+  const out = [];
+  if (!isText(guess.q) || !isText(guess.why) || !isTextList(options) || options.length < 2 || !Number.isInteger(answer) || !options[answer]) out.push(`${lesson.id}: guess precisa de q, why, options (duas ou mais) e answer (a posição da certa)`);
+  if (!Number.isInteger(step) || !lesson.steps?.[step]) out.push(`${lesson.id}: guess aponta para o passo ${step}, que não existe`);
+  return out;
+}
+
 /**
  * Confere uma aula: devolve a lista de problemas (vazia se está tudo certo). Pega capítulo ou quadro desconhecido,
  * ligação para nó que não existe no passo, fluxo por ligação que não existe, objetivo apontando para fora da aula,
@@ -176,7 +200,7 @@ export function validateLesson(lesson) {
   if (lesson.layout != null && !LAYOUTS.includes(lesson.layout)) problems.push(`${lesson.id}: layout desconhecido ${lesson.layout}; use ${LAYOUTS.join(' ou ')}`);
   problems.push(...pairProblems(lesson, 'mistakes', ['wrong', 'right']), ...pairProblems(lesson, 'glossary', ['term', 'def']), ...pairProblems(lesson, 'recall', ['q', 'a']));
   if (lesson.further != null && !(Array.isArray(lesson.further) && lesson.further.every(isText))) problems.push(`${lesson.id}: further precisa ser uma lista de textos`);
-  problems.push(...pairProblems(lesson, 'sources', ['title', 'url']), ...exerciseProblems(lesson));
+  problems.push(...pairProblems(lesson, 'sources', ['title', 'url']), ...exerciseProblems(lesson), ...guessProblems(lesson));
   for (const source of Array.isArray(lesson.sources) ? lesson.sources : []) if (isText(source?.url) && !isWebUrl(source.url)) problems.push(`${lesson.id}: a fonte "${source.title}" precisa de um endereço http(s)`);
   const steps = lesson.steps || [];
   if (steps.length < 2) problems.push(`${lesson.id}: precisa de pelo menos dois passos`);

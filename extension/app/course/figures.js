@@ -4,6 +4,8 @@
 // elemento com a mesma chave continua e muda de lugar e tamanho por transição de CSS (x, y, width, height, d,
 // transform), o novo aparece e o que saiu some. É o mesmo efeito dos nós: o olho acompanha o que mudou.
 
+import { sampleLink, samplePath } from './labels.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const f = (n) => Number(n).toFixed(1);
 const px = (n) => `${f(n)}px`;
@@ -12,7 +14,7 @@ const toneClass = (tone, fallback = '') => (tone || fallback ? `tone-${tone || f
 const cls = (...parts) => parts.filter(Boolean).join(' ');
 
 const rect = (key, layer, className, x, y, w, h, extra = {}) => ({ key, layer, tag: 'rect', cls: className, style: { x: px(x), y: px(y), width: px(Math.max(0, w)), height: px(Math.max(0, h)) }, ...extra });
-const text = (key, layer, className, x, y, content, extra = {}) => ({ key, layer, tag: 'text', cls: className, style: { transform: `translate(${px(x)}, ${px(y)})` }, text: String(content ?? ''), ...extra });
+const text = (key, layer, className, x, y, content, extra = {}) => ({ key, layer, tag: 'text', cls: className, at: { x, y }, style: { transform: `translate(${px(x)}, ${px(y)})` }, text: String(content ?? ''), ...extra });
 const path = (key, layer, className, d, extra = {}) => ({ key, layer, tag: 'path', cls: className, style: { d: `path('${d}')` }, ...extra });
 const circle = (key, layer, className, cx, cy, r, extra = {}) => ({ key, layer, tag: 'circle', cls: className, style: { cx: px(cx), cy: px(cy), r: px(r) }, ...extra });
 
@@ -134,13 +136,15 @@ function timelineItems(timeline, view, prefix) {
       out.push(rect(key, 'mid', cls('cs-tl-bar', tone, item.style && `is-${item.style}`), a, y - barH / 2, b - a, barH, { attrs: { rx: 6 }, enter: { width: '0px' } }));
       if (item.label) {
         const inside = (b - a) > String(item.label).length * 9.4 + 16;
-        out.push(text(`${key}:t`, 'top', cls('cs-tl-label', inside && 'is-inside'), (a + b) / 2, inside ? y + 5 : y - barH / 2 - 8, item.label));
+        out.push(text(`${key}:t`, 'top', cls('cs-tl-label', inside && 'is-inside'), (a + b) / 2, inside ? y + 5 : y - barH / 2 - 8, item.label, inside ? {} : { path: sampleLink({ x: a, y }, null, { x: b, y }) }));
       }
     } else if (item.type === 'dot') {
       const y = laneY.get(item.lane);
       const x = X(item.at);
       out.push(circle(key, 'mid', cls('cs-tl-dot', tone), x, y, 6.5));
-      if (item.label) out.push(text(`${key}:t`, 'top', 'cs-tl-label', x, item.below ? y + 26 : y - 14, item.label));
+      // O rótulo parte da borda do ponto, e não do centro, para não encostar nele.
+      const edge = item.below ? y + 6.5 : y - 6.5;
+      if (item.label) out.push(text(`${key}:t`, 'top', 'cs-tl-label', x, item.below ? y + 26 : y - 14, item.label, { path: sampleLink({ x: x - 30, y: edge }, null, { x: x + 30, y: edge }), below: item.below }));
     } else if (item.type === 'msg') {
       const ya = laneY.get(item.from);
       const yb = laneY.get(item.to);
@@ -150,17 +154,12 @@ function timelineItems(timeline, view, prefix) {
       const sa = { x: xa, y: ya + dir * 7 };
       const sb = { x: xb, y: yb - dir * 9 };
       const marker = `url(#${prefix}-m-${item.tone || 'accent'})`;
-      out.push(path(key, 'mid', cls('cs-tl-msg', tone, item.style && `is-${item.style}`), `M${f(sa.x)} ${f(sa.y)}L${f(sb.x)} ${f(sb.y)}`, { attrs: { 'marker-end': marker } }));
-      if (item.label) {
-        const mx = (sa.x + sb.x) / 2;
-        const my = (sa.y + sb.y) / 2;
-        // Seta íngreme: o rótulo vai ao lado dela; seta comprida e deitada: em cima, no meio.
-        const side = Math.abs(sb.x - sa.x) < Math.abs(sb.y - sa.y) * 1.2;
-        out.push(text(`${key}:t`, 'top', cls('cs-tl-label', 'is-msg', side && 'is-side'), side ? mx + 10 : mx, side ? my + 5 : my - 8, item.label));
-      }
+      out.push(path(key, 'mid', cls('cs-tl-msg', tone, item.style && `is-${item.style}`), `M${f(sa.x)} ${f(sa.y)}L${f(sb.x)} ${f(sb.y)}`, { attrs: { 'marker-end': marker }, points: sampleLink(sa, null, sb) }));
+      // Com path, o palco (scene.js) acha um lugar livre ao longo da seta.
+      if (item.label) out.push(text(`${key}:t`, 'top', 'cs-tl-label is-msg', (sa.x + sb.x) / 2, (sa.y + sb.y) / 2 - 8, item.label, { path: sampleLink(sa, null, sb) }));
     } else if (item.type === 'mark') {
       const x = X(item.at);
-      out.push(path(key, 'back', cls('cs-tl-mark', tone), `M${f(x)} ${f(top - 14)}V${f(bottom + 6)}`));
+      out.push(path(key, 'back', cls('cs-tl-mark', tone), `M${f(x)} ${f(top - 14)}V${f(bottom + 6)}`, { points: sampleLink({ x, y: top - 14 }, null, { x, y: bottom + 6 }) }));
       if (item.label) out.push(text(`${key}:t`, 'top', cls('cs-tl-mark-label', tone), x, top - 22, item.label));
     }
   });
@@ -221,17 +220,22 @@ function chartItems(chart, view) {
       for (let v = Math.ceil(a / s) * s; v <= b + s / 1e6; v += s) out2.push(Number(v.toPrecision(10)));
       return out2;
     })();
-    for (const tick of ticks) out.push(text(`g:xt:${tick}`, 'top', 'cs-chart-tick is-x', X(tick), y1 + 19, formatValue(tick, chart.xunit || '')));
+    // Um tique é um número ou { at, label }.
+    for (const tick of ticks) {
+      const at = Number(tick?.at ?? tick);
+      out.push(text(`g:xt:${at}`, 'top', 'cs-chart-tick is-x', X(at), y1 + 19, tick?.label ?? formatValue(at, chart.xunit || '')));
+    }
     for (const s of series) {
       const points = s.points || [];
       if (!points.length) continue;
       const tone = toneClass(s.tone, 'accent');
       const d = points.map((p, i) => `${i ? 'L' : 'M'}${f(X(p[0]))} ${f(Y(p[1]))}`).join('');
-      out.push(path(`g:s:${s.id}`, 'mid', cls('cs-series', tone, s.style && `is-${s.style}`), d));
+      const line = samplePath(points.map((p) => ({ x: X(p[0]), y: Y(p[1]) })));
+      out.push(path(`g:s:${s.id}`, 'mid', cls('cs-series', tone, s.style && `is-${s.style}`), d, { points: line }));
       if (s.dots) points.forEach((p, i) => out.push(circle(`g:s:${s.id}:${i}`, 'mid', cls('cs-series-dot', tone), X(p[0]), Y(p[1]), 3.6)));
       if (s.label) {
         const last = points.at(-1);
-        out.push(text(`g:s:${s.id}:t`, 'top', cls('cs-series-label', tone), X(last[0]) - 4, Y(last[1]) - 12, s.label));
+        out.push(text(`g:s:${s.id}:t`, 'top', cls('cs-series-label', tone), X(last[0]) - 4, Y(last[1]) - 12, s.label, { path: line, end: 'end' }));
       }
     }
   }
@@ -239,17 +243,17 @@ function chartItems(chart, view) {
     const y = Y(ref.value);
     const tone = toneClass(ref.tone, 'warn');
     const key = `g:r:${ref.id || ref.label}`;
-    out.push(path(key, 'back', cls('cs-ref', tone), `M${f(x0)} ${f(y)}H${f(x1)}`));
-    if (ref.label) out.push(text(`${key}:t`, 'top', cls('cs-ref-label', ref.at === 'left' && 'is-mark', tone), ref.at === 'left' ? x0 + 6 : x1 - 4, ref.below ? y + 17 : y - 7, ref.label));
+    out.push(path(key, 'back', cls('cs-ref', tone), `M${f(x0)} ${f(y)}H${f(x1)}`, { points: sampleLink({ x: x0, y }, null, { x: x1, y }, 48) }));
+    if (ref.label) out.push(text(`${key}:t`, 'top', cls('cs-ref-label', ref.at === 'left' && 'is-mark', tone), ref.at === 'left' ? x0 + 6 : x1 - 4, ref.below ? y + 17 : y - 7, ref.label, { path: sampleLink({ x: x0, y }, null, { x: x1, y }), end: ref.at === 'left' ? 'start' : 'end', below: ref.below }));
   }
   if (X) {
     for (const mark of chart.marks || []) {
       const x = X(mark.at);
       const tone = toneClass(mark.tone, 'warn');
       const key = `g:m:${mark.id || mark.label}`;
-      out.push(path(key, 'back', cls('cs-ref', 'is-mark', tone), `M${f(x)} ${f(y0 - 4)}V${f(y1)}`));
+      out.push(path(key, 'back', cls('cs-ref', 'is-mark', tone), `M${f(x)} ${f(y0 - 4)}V${f(y1)}`, { points: sampleLink({ x, y: y0 - 4 }, null, { x, y: y1 }) }));
       const left = x > x0 + (x1 - x0) * 0.6;
-      if (mark.label) out.push(text(`${key}:t`, 'top', cls('cs-ref-label', !left && 'is-mark', tone), left ? x - 6 : x + 6, y0 + 10 + (mark.row || 0) * 18, mark.label));
+      if (mark.label) out.push(text(`${key}:t`, 'top', cls('cs-ref-label', !left && 'is-mark', tone), left ? x - 6 : x + 6, y0 + 10 + (mark.row || 0) * 18, mark.label, { path: sampleLink({ x, y: y0 + 4 + (mark.row || 0) * 18 }, null, { x, y: y1 }), end: 'start' }));
     }
   }
   return out;
@@ -306,6 +310,7 @@ export function reconcileFigures(layers, items, { animate, fadeOut }) {
     if (item.fit) node.dataset.fit = String(item.fit);
     else delete node.dataset.fit;
     node.finalStyle = item.style;
+    item.node = node;
     if (fresh && animate) {
       applyStyle(node, { ...item.style, ...(item.enter || {}) });
       node.classList.add('is-entering');

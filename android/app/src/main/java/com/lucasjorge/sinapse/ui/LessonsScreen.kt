@@ -352,6 +352,8 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         val saved = library.course[id]
         if (saved == null || saved.step != step || (step == steps.size - 1 && saved.done == 0L)) repository.lessonStep(id, step, steps.size)
     }
+    // O palpite vale para o artigo e para os passos, e some ao sair da aula.
+    var guess by rememberSaveable(id) { mutableIntStateOf(-1) }
     // Cada passo começa do alto, e não de onde o anterior parou.
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
@@ -396,10 +398,10 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpenLesson: (String) -> Unit,
         },
     ) { padding ->
         if (article) {
-            LessonArticle(lesson, library, list, Modifier.padding(padding), onStep = { step = it }, onGoTo = ::goTo, onBack = onBack, onOpenLesson = onOpenLesson, onOpenItem = onOpenItem, onOpenProject = onOpenProject)
+            LessonArticle(lesson, library, list, Modifier.padding(padding), onStep = { step = it }, onGoTo = ::goTo, onBack = onBack, onOpenLesson = onOpenLesson, onOpenItem = onOpenItem, onOpenProject = onOpenProject, guess = guess, onGuess = { guess = it })
         } else Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StepContent(lesson, step, library, onGoTo = { step = it }, onOpenLesson = onOpenLesson)
+                StepContent(lesson, step, library, onGoTo = { step = it }, onOpenLesson = onOpenLesson, guess = guess, onGuess = { guess = it })
                 if (step == steps.size - 1) {
                     val next = Daily.nextAfter(library, lesson)
                     if (next != null) Button(shape = ControlShape, onClick = { onOpenLesson(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Próxima aula: ${next.title}") }
@@ -497,7 +499,7 @@ private fun StepsSheet(steps: List<JsonObject>, current: Int, onPick: (Int) -> U
 }
 
 @Composable
-private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (Int) -> Unit, onOpenLesson: (String) -> Unit) {
+private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (Int) -> Unit, onOpenLesson: (String) -> Unit, guess: Int, onGuess: (Int) -> Unit) {
     val step = lesson.steps[index]
     if (index == 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Tag("⏱ ${lesson.minutes} min")
@@ -545,6 +547,11 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
         }
     }
 
+    if (index == 0) {
+        WarmUp(lesson, library, onOpenLesson)
+        GuessBox(lesson, guess, onGuess, onGoTo)
+    }
+
     step.obj("callout")?.let { callout ->
         val (title, icon) = CALLOUTS[callout.str("kind")] ?: ("Nota" to "💡")
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
@@ -571,6 +578,7 @@ private fun StepContent(lesson: Lesson, index: Int, library: Library, onGoTo: (I
         TextButton(onClick = { open = !open }) { Text((if (open) "▾ " else "▸ Aprofundar: ") + (if (open) "Esconder" else part.str("title"))) }
         if (open) MorePart(part)
     }
+    GuessAnswer(lesson, index, guess)
     step.obj("check")?.let { Check(it, key = "${lesson.id}-$index") }
 }
 

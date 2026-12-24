@@ -45,9 +45,9 @@ function noteDocs() {
 
 const exerciseTexts = (exercise) => (exercise ? [exercise.title, ...(exercise.intro || []), exercise.hint || '', ...exercise.items.flatMap((item) => [...item.q, ...item.a])] : []);
 
-/** O que a aula tem além dos passos: exercício, erros comuns, perguntas para lembrar, vocabulário e fontes. */
+/** O que a aula tem além dos passos: palpite, exercício, erros comuns, perguntas para lembrar, vocabulário e fontes. */
 const lessonExtras = (lesson) =>
-  [...exerciseTexts(lesson.exercise), ...(lesson.mistakes || []).flatMap((m) => [m.wrong, m.right]), ...(lesson.recall || []).flatMap((r) => [r.q, r.a]), ...(lesson.glossary || []).map((g) => `${g.term}: ${g.def}`), ...(lesson.sources || []).map((s) => `${s.title}: ${s.note || ''}`)].map(htmlToText);
+  [lesson.guess?.q || '', lesson.guess?.why || '', ...exerciseTexts(lesson.exercise), ...(lesson.mistakes || []).flatMap((m) => [m.wrong, m.right]), ...(lesson.recall || []).flatMap((r) => [r.q, r.a]), ...(lesson.glossary || []).map((g) => `${g.term}: ${g.def}`), ...(lesson.sources || []).map((s) => `${s.title}: ${s.note || ''}`)].map(htmlToText);
 
 function lessonsAsDocs() {
   const out = [];

@@ -45,30 +45,35 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
-import com.lucasjorge.sinapse.data.arr
+import com.lucasjorge.sinapse.data.Area
+import com.lucasjorge.sinapse.data.Pt
 import com.lucasjorge.sinapse.data.bool
 import com.lucasjorge.sinapse.data.double
 import com.lucasjorge.sinapse.data.obj
 import com.lucasjorge.sinapse.data.objects
+import com.lucasjorge.sinapse.data.sampleLink
 import com.lucasjorge.sinapse.data.str
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -99,59 +104,188 @@ private data class SNode(
 private data class SLink(val id: String, val from: String, val to: String, val label: String, val style: String, val bend: Float)
 private data class SFlow(val link: String, val back: Boolean, val tone: String, val n: Int, val dur: Float)
 
-private class Parsed(val nodes: Map<String, SNode>, val links: Map<String, SLink>, val flows: List<SFlow>, val raw: JsonObject?, val view: Rect = Rect(0f, 0f, STAGE_W, STAGE_H))
+/** labels: onde fica o meio do rótulo de cada ligação, a partir do meio dela; plot: as figuras, já montadas. */
+private class Parsed(
+    val nodes: Map<String, SNode>, val links: Map<String, SLink>, val flows: List<SFlow>, val raw: JsonObject?,
+    val view: Rect = Rect(0f, 0f, STAGE_W, STAGE_H), val labels: Map<String, Offset> = emptyMap(), val plot: Plot? = null, val tall: Boolean = false,
+)
 
-private fun nodeWidth(ink: Ink, n: SNode): Float =
-    if (n.w > 0) n.w else (max(ink.width(n.label, 15f, true), ink.width(n.sub, 11.5f)) + 44f + 14f).coerceIn(MIN_NODE_W, MAX_NODE_W)
+private val SNode.slim get() = w > 0f && w < 100f
+
+private fun nodeWidth(ink: Ink, n: SNode): Float {
+    val text = max(ink.width(n.label, 15f, true), ink.width(n.sub, 11.5f))
+    if (n.slim) return max(n.w, min(ink.width(n.label, 15f, true) + 14f, 120f))
+    return max(n.w, (text + 44f + 14f).coerceIn(MIN_NODE_W, MAX_NODE_W))
+}
+
+/** Os tamanhos de palco de uma figura sozinha na tela, do mais estreito (texto maior no celular) ao mais largo. */
+private val FIGURE_SIZES = listOf(500f to 330f, 600f to 350f, 740f to 380f)
 
 /**
- * O palco do passo para uma tela estreita: aproxima os nós na horizontal até onde não se encostam (e os textos das
- * ligações continuam cabendo) e corta as margens vazias. Com figuras ou áreas, que dependem do palco, fica inteiro.
+ * Monta o passo para uma tela estreita. Um gráfico ou uma linha do tempo sem mais nada usa o palco mais estreito em que
+ * os textos cabem. O resto é aproximado (ou afastado) na horizontal até onde nada se encosta, e, com turnable, um fluxo
+ * largo demais fica em pé. Por fim, os rótulos vão para lugares livres e as margens vazias são cortadas.
  */
-private fun fit(p: Parsed, ink: Ink): Parsed {
-    val figure = listOf("chart", "timeline", "cells").any { p.raw?.obj(it) != null } || zonesOf(p.raw).isNotEmpty()
-    if (figure || p.nodes.isEmpty()) return p
+private fun fit(p: Parsed, ink: Ink, turnable: Boolean): Parsed {
+    val scene = p.raw ?: return p
+    val chart = scene.obj("chart")
+    val timeline = scene.obj("timeline")
+    val alone = p.nodes.isEmpty() && groups(scene, "cells").isEmpty() && groups(scene, "zones").isEmpty() && (chart == null) != (timeline == null)
+    if (alone && (chart ?: timeline)?.obj("box") == null) {
+        var best: Plot? = null
+        var least = Int.MAX_VALUE
+        for ((w, h) in FIGURE_SIZES) {
+            val plot = Plot(ink)
+            val whole = Area(0f, 0f, w, h)
+            chart?.let { plot.chart(it, whole) }
+            timeline?.let { plot.timeline(it, whole) }
+            plot.settle(view = whole)
+            val clashes = plot.clashes()
+            if (clashes < least) { best = plot; least = clashes }
+            if (clashes == 0) break
+        }
+        return Parsed(p.nodes, p.links, p.flows, p.raw, crop(emptyList(), best!!), plot = best)
+    }
+
     val widths = p.nodes.mapValues { nodeWidth(ink, it.value) }
-    val list = p.nodes.values.toList()
-    var squeeze = 0.4f
+    val flat = build(p, ink, widths, turn = false)
+    // Células e gráficos só se leem deitados; um fluxo de caixas pode ficar em pé, se assim o texto crescer bastante.
+    if (!turnable || p.nodes.size < 3 || chart != null || timeline != null || groups(scene, "cells").isNotEmpty()) return flat
+    val tall = build(p, ink, widths, turn = true)
+    val crowded = tall.nodes.values.toList().let { list -> list.indices.any { a -> (a + 1 until list.size).any { b -> area(list[a], widths).grow(3f).common(area(list[b], widths)) > 0f } } }
+    // O nome de uma área cortado ou embaixo de um nó: melhor deitado.
+    val lost = tall.plot?.words.orEmpty().any { word -> word.cut || tall.nodes.values.any { area(it, widths).common(word.area) > 4f } }
+    return if (!crowded && !lost && tall.zoom() > flat.zoom() * 1.2f) tall else flat
+}
+
+/** Quantos dp vale uma unidade do desenho na largura de um celular. */
+private fun Parsed.zoom() = min(370f / view.width, maxHeight() / view.height)
+
+/** A altura máxima do diagrama na página: o que foi posto em pé pode ser mais alto. */
+private fun Parsed.maxHeight() = if (tall) 440f else 300f
+
+private fun area(n: SNode, widths: Map<String, Float>) = widths.getValue(n.id).let { Area(n.x - it / 2, n.y - NODE_H / 2, it, NODE_H) }
+
+/** Monta nós, ligações e figuras. turn: troca x por y, e o que ia da esquerda para a direita vai de cima para baixo. */
+private fun build(p: Parsed, ink: Ink, widths: Map<String, Float>, turn: Boolean): Parsed {
+    val scene = p.raw
+    val chart = scene?.obj("chart")
+    val timeline = scene?.obj("timeline")
+    val spots = p.nodes.mapValues { (_, n) -> if (turn) n.copy(x = n.y, y = n.x) else n }
+    val links = if (turn) p.links.mapValues { it.value.copy(bend = -it.value.bend) } else p.links
+    val sy = if (turn) stretch(spots.values.toList(), links, scene) else 1f
+    val sx = if (chart != null || timeline != null) 1f else squeeze(spots.values.toList(), links, scene, widths, ink, sy, turn)
+    val nodes = spots.mapValues { it.value.copy(x = it.value.x * sx, y = it.value.y * sy) }
+    val plot = Plot(ink)
+    plot.zones(scene, sx, sy, turn)
+    plot.cells(scene, sx)
+    val whole = Area(10f, 10f, STAGE_W - 20f, STAGE_H - 20f)
+    timeline?.let { plot.timeline(it, whole) }
+    chart?.let { plot.chart(it, whole) }
+    val places = ArrayList<Area>()
+    nodes.values.forEach { n ->
+        places += area(n, widths)
+        if (n.badge.isNotEmpty()) (ink.width(n.badge, 11f, true) + 14f).let { bw -> places += Area(n.x + widths.getValue(n.id) / 2 - 2f - bw, n.y - NODE_H / 2 - 14f, bw, 20f) }
+    }
+    plot.solid += places
+    val paths = links.values.mapNotNull { l ->
+        val a = nodes[l.from] ?: return@mapNotNull null
+        val b = nodes[l.to] ?: return@mapNotNull null
+        val geo = geometry(a, widths.getValue(a.id), b, widths.getValue(b.id), l.bend)
+        l to sampleLink(Pt(geo.a.x, geo.a.y), geo.ctrl?.let { Pt(it.x, it.y) }, Pt(geo.b.x, geo.b.y))
+    }
+    plot.lines += paths.map { it.second }
+    val named = paths.filter { it.first.label.isNotEmpty() }
+    val tags = plot.settle(named.map { (l, path) -> linkTag(ink, l.label, path) })
+    val labels = named.mapIndexed { i, (l, path) -> l.id to path[path.size / 2].let { m -> Offset(tags[i].x + tags[i].w / 2 - m.x, tags[i].y + tags[i].h / 2 - m.y) } }.toMap()
+    places += tags
+    paths.forEach { (_, path) -> path.forEach { places += Area(it.x, it.y, 0f, 0f) } }
+    return Parsed(nodes, links, p.flows, p.raw, crop(places, plot), labels, plot, turn)
+}
+
+/**
+ * O recorte em volta do desenho. Com um ou dois nós, sem a largura mínima eles ficariam enormes. Se algo cairia embaixo
+ * do ícone de ampliar, no canto, sobra uma faixa para ele.
+ */
+private fun crop(places: List<Area>, plot: Plot): Rect {
+    val all = (places + listOfNotNull(plot.bounds())).reduceOrNull { a, b -> min(a.x, b.x).let { x -> min(a.y, b.y).let { y -> Area(x, y, max(a.right, b.right) - x, max(a.bottom, b.bottom) - y) } } }
+        ?: return Rect(0f, 0f, STAGE_W, STAGE_H)
+    val grow = max(0f, 360f - all.w - 24f) / 2
+    val view = Rect(all.x - 12f - grow, all.y - 12f, all.right + 12f + grow, all.bottom + 12f)
+    val unit = view.width / 370f
+    val corner = Area(view.right - 32f * unit, view.bottom - 30f * unit, 32f * unit, 30f * unit)
+    val taken = (places + plot.words.map { it.area }).filter { it.common(corner) > 0f }.maxOfOrNull { it.bottom } ?: return view
+    return Rect(view.left, view.top, view.right, max(view.bottom, taken + 28f * unit))
+}
+
+/** Em pé: o quanto esticar ou encolher a altura para sobrar espaço entre uma fileira e outra. */
+private fun stretch(list: List<SNode>, links: Map<String, SLink>, scene: JsonObject?): Float {
+    var scale = 0.3f
+    for (i in list.indices) for (j in i + 1 until list.size) {
+        val (a, b) = list[i] to list[j]
+        val dy = abs(a.y - b.y)
+        if (dy < 40f) continue // a mesma fileira
+        val link = links.values.firstOrNull { (it.from == a.id && it.to == b.id) || (it.from == b.id && it.to == a.id) }
+        val badge = (if (a.y > b.y) a else b).badge.isNotEmpty()
+        scale = max(scale, (NODE_H + (if (link == null) 18f else if (link.label.isEmpty() || abs(a.x - b.x) < 8f) 42f else 54f) + (if (badge) 14f else 0f)) / dy)
+    }
+    // Dentro de uma área, o primeiro nó deixa espaço para o nome dela.
+    groups(scene, "zones").forEach { z ->
+        val top = z.f("x", 380f) - z.f("w", 300f) / 2
+        val bottom = top + z.f("w", 300f)
+        list.filter { it.y > top && it.y < bottom }.forEach { n ->
+            scale = max(scale, max((NODE_H / 2 + 34f + (if (n.badge.isNotEmpty()) 12f else 0f)) / (n.y - top), (NODE_H / 2 + 10f) / (bottom - n.y)))
+        }
+    }
+    return min(scale, 1.5f)
+}
+
+/** O quanto dá para aproximar tudo na horizontal (ou é preciso afastar) sem que nós, áreas e células se encostem. */
+private fun squeeze(list: List<SNode>, links: Map<String, SLink>, scene: JsonObject?, widths: Map<String, Float>, ink: Ink, sy: Float, turn: Boolean): Float {
+    var scale = 0.35f
+    fun need(distance: Float, wanted: Float) {
+        if (distance > 0f) scale = max(scale, wanted / distance)
+    }
+    // Uma distância que hoje já é curta não precisa crescer.
+    fun keep(distance: Float, wanted: Float) = need(distance, min(distance, wanted))
     for (i in list.indices) for (j in i + 1 until list.size) {
         val (a, b) = list[i] to list[j]
         val dx = abs(a.x - b.x)
-        if (abs(a.y - b.y) >= NODE_H + 10f || dx < 1f) continue
-        val half = (widths.getValue(a.id) + widths.getValue(b.id)) / 2
-        val link = p.links.values.firstOrNull { (it.from == a.id && it.to == b.id) || (it.from == b.id && it.to == a.id) }
-        val wanted = if (link == null) 14f else max(40f, ink.width(link.label, 12f) + 24f)
-        squeeze = max(squeeze, min(1f, (half + min(dx - half, wanted)) / dx))
+        if (abs(a.y - b.y) * sy >= NODE_H + 8f || dx < 1f) continue
+        val link = links.values.firstOrNull { (it.from == a.id && it.to == b.id) || (it.from == b.id && it.to == a.id) }
+        // O rótulo que não couber entre os dois sobe; a distância não precisa ser toda dele.
+        val gap = if (link == null) 14f else max(if (turn) 28f else 34f, min(ink.width(link.label, 12f) + 20f, 90f).coerceAtMost(dx - (widths.getValue(a.id) + widths.getValue(b.id)) / 2))
+        need(dx, (widths.getValue(a.id) + widths.getValue(b.id)) / 2 + gap)
     }
-    val nodes = p.nodes.mapValues { it.value.copy(x = it.value.x * squeeze) }
-    var box: Rect? = null
-    fun add(left: Float, top: Float, right: Float, bottom: Float) {
-        val b = box
-        box = if (b == null) Rect(left, top, right, bottom) else Rect(min(b.left, left), min(b.top, top), max(b.right, right), max(b.bottom, bottom))
+    val rows = groups(scene, "cells")
+    rows.forEach { row ->
+        val size = CellSize(row, 1f)
+        need(size.w, max(30f, cellNeed(ink, row)).coerceAtMost(size.w * 1.15f))
+        row.objects("pointers").zipWithNext { a, b ->
+            val gap = abs(a.double("at") - b.double("at")).toFloat() * (size.w + size.gap)
+            if ((a.str("side") == "above") == (b.str("side") == "above")) keep(gap, (ink.width(a.str("label"), 13f, true) + ink.width(b.str("label"), 13f, true)) / 2 + 10f)
+        }
     }
-    nodes.values.forEach { n ->
-        val w = widths.getValue(n.id)
-        add(n.x - w / 2, n.y - NODE_H / 2 - (if (n.badge.isEmpty()) 0f else 14f), n.x + w / 2, n.y + NODE_H / 2)
-        if (n.badge.isNotEmpty()) add(n.x + w / 2 - 16f - ink.width(n.badge, 11f, true), n.y, n.x, n.y)
+    // Uma faixa (área ou fileira) e os nós: o de dentro continua dentro, o de fora continua fora.
+    fun apart(x: Float, w: Float, top: Float, bottom: Float) = list.forEach { n ->
+        if ((n.y - top) * sy + NODE_H / 2 < 0 || (n.y - bottom) * sy - NODE_H / 2 > 0) return@forEach
+        val away = abs(n.x - x)
+        val inside = away <= w / 2
+        need(abs(away - w / 2), min(widths.getValue(n.id) / 2 + 9f, abs(away - w / 2) * (if (inside) 2f else 1.4f)))
     }
-    p.links.values.forEach { l ->
-        val a = nodes[l.from] ?: return@forEach
-        val b = nodes[l.to] ?: return@forEach
-        val geo = geometry(a, widths.getValue(a.id), b, widths.getValue(b.id), l.bend)
-        for (s in 0..4) geo.at(s / 4f).let { add(it.x, it.y, it.x, it.y) }
-        if (l.label.isNotEmpty()) geo.at(0.5f).let { m -> (ink.width(l.label, 12f) / 2 + 7f).let { add(m.x - it, m.y - 24f, m.x + it, m.y) } }
+    groups(scene, "zones").forEach { z ->
+        val (x, y) = (z.f("x", 380f) to z.f("y", 200f)).let { if (turn) it.second to it.first else it }
+        val (w, h) = (z.f("w", 300f) to z.f("h", 200f)).let { if (turn) it.second to it.first else it }
+        apart(x, w, y - h / 2, y + h / 2)
+        need(w, min(w * 1.5f, ink.width(z.str("label").uppercase(), 12.5f, true) + 30f))
     }
-    // Com um ou dois nós, sem esta largura mínima eles ficariam enormes.
-    val tight = box!!.inflate(16f)
-    val grow = max(0f, 380f - tight.width) / 2
-    return Parsed(nodes, p.links, p.flows, p.raw, Rect(tight.left - grow, tight.top, tight.right + grow, tight.bottom))
-}
-
-/** As áreas da cena, escritas como objeto (por id, como no PC) ou como lista. */
-private fun zonesOf(scene: JsonObject?): List<JsonObject> = when (val zones = scene?.get("zones")) {
-    is JsonObject -> zones.values.filterIsInstance<JsonObject>()
-    is JsonArray -> zones.filterIsInstance<JsonObject>()
-    else -> emptyList()
+    rows.forEach { row -> CellSize(row, 1f).let { apart(it.left + it.total / 2, it.total, row.f("y", 200f) - row.f("ch", 40f) / 2 - 24f, row.f("y", 200f) + row.f("ch", 40f) / 2) } }
+    // Duas fileiras lado a lado.
+    for (i in rows.indices) for (j in i + 1 until rows.size) {
+        val (a, b) = CellSize(rows[i], 1f) to CellSize(rows[j], 1f)
+        if (abs(rows[i].f("y", 200f) - rows[j].f("y", 200f)) <= 60f) keep(max(a.left, b.left) - min(a.left + a.total, b.left + b.total), 14f)
+    }
+    return min(scale, 1.9f)
 }
 
 private fun JsonObject.f(key: String, fallback: Float = 0f) = double(key, fallback.toDouble()).toFloat()
@@ -183,30 +317,48 @@ private fun toneColor(tone: String): Color = when (tone) {
     else -> MaterialTheme.colorScheme.primary
 }
 
-private class Ink(val measurer: TextMeasurer, val family: FontFamily?, val density: Density) {
+private const val LINE = 1.25f
+
+internal class Ink(val measurer: TextMeasurer, val family: FontFamily?, val density: Density) {
     fun style(size: Float, color: Color, bold: Boolean) = TextStyle(
         fontFamily = family,
         fontSize = with(density) { size.toSp() },
         color = color,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         letterSpacing = TextUnit.Unspecified,
+        // O desenho é ampliado depois de medido: sem isto, a largura das letras seria arredondada no tamanho pequeno.
+        textMotion = TextMotion.Animated,
+        // A OpenDyslexic tem linhas muito altas; aqui a altura é a mesma para qualquer fonte.
+        lineHeight = with(density) { (size * LINE).toSp() },
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 
     fun width(s: String, size: Float, bold: Boolean = false): Float =
-        measurer.measure(s, style(size, Color.Black, bold), softWrap = false, maxLines = 1).size.width.toFloat()
+        if (s.isEmpty()) 0f else measurer.measure(s, style(size, Color.Black, bold), softWrap = false, maxLines = 1).size.width.toFloat()
+
+    /** O texto medido para caber em maxW: diminui a letra até 72% e só então corta. */
+    fun fitted(s: String, size: Float, bold: Boolean, maxW: Float, lines: Int, align: TextAlign): TextLayoutResult {
+        val room = maxW.coerceAtLeast(8f)
+        val whole = width(s, size, bold)
+        // Em mais de uma linha, quem manda é a palavra mais comprida.
+        val need = if (lines == 1 || whole <= room) whole else max(s.split(' ').maxOf { width(it, size, bold) }, whole / lines * 1.12f)
+        val fit = if (need <= room) size else size * max(0.72f, room / need * 0.99f)
+        val wrap = lines > 1 && whole > room
+        return measurer.measure(s, style(fit, Color.Unspecified, bold).copy(textAlign = align), TextOverflow.Ellipsis, softWrap = wrap, maxLines = if (wrap) lines else 1, constraints = Constraints(maxWidth = ceil(room).toInt()))
+    }
 }
 
-/** Escreve um texto de uma linha; anchor: 0 centro, -1 começa em x, 1 termina em x. */
-private fun DrawScope.txt(ink: Ink, s: String, x: Float, y: Float, size: Float, color: Color, bold: Boolean = false, maxW: Float = 330f, anchor: Int = 0, alpha: Float = 1f) {
+/** Escreve um texto; anchor: 0 centro, -1 começa em x, 1 termina em x. */
+private fun DrawScope.txt(ink: Ink, s: String, x: Float, y: Float, size: Float, color: Color, bold: Boolean = false, maxW: Float = 330f, anchor: Int = 0, alpha: Float = 1f, lines: Int = 1) {
     if (s.isEmpty()) return
-    val r = ink.measurer.measure(s, ink.style(size, color, bold), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxW.toInt().coerceAtLeast(8)))
+    val r = ink.fitted(s, size, bold, maxW, lines, if (anchor == 0) TextAlign.Center else TextAlign.Start)
     val w = r.size.width.toFloat()
     val left = when (anchor) { 0 -> x - w / 2; -1 -> x; else -> x - w }
     drawText(r, color = color, topLeft = Offset(left, y - r.size.height / 2f), alpha = alpha)
 }
 
 @Composable
-fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boolean = true) {
+fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boolean = true, turnable: Boolean = false) {
     var shown by remember { mutableStateOf(scene) }
     var before by remember { mutableStateOf<JsonObject?>(null) }
     val t = remember { Animatable(1f) }
@@ -222,12 +374,12 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boole
     var time by remember { mutableLongStateOf(if (animate) 0L else -1L) }
     if (animate) LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
 
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val family = MaterialTheme.typography.bodyMedium.fontFamily
     val density = LocalDensity.current
     val ink = remember(measurer, family, density) { Ink(measurer, family, density) }
-    val cur = remember(shown, ink) { fit(parse(shown), ink) }
-    val prev = remember(before, ink) { fit(parse(before), ink) }
+    val cur = remember(shown, ink, turnable) { fit(parse(shown), ink, turnable) }
+    val prev = remember(before, ink, turnable) { fit(parse(before), ink, turnable) }
     var full by remember { mutableStateOf(false) }
     val colors = SceneColors(
         surface = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -263,8 +415,7 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boole
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(glassFill(true)).border(glassBorder(), RoundedCornerShape(14.dp))
             .clickable(onClickLabel = "Ampliar o diagrama", role = Role.Button) { full = true },
     ) {
-        // Um diagrama em pé (poucos nós, um embaixo do outro) não passa de 300 dp de altura.
-        Canvas(Modifier.fillMaxWidth().height(min(300f, maxWidth.value * view.height / view.width).dp)) { frame(view, turn = false) }
+        Canvas(Modifier.fillMaxWidth().height(min(cur.maxHeight(), maxWidth.value * view.height / view.width).dp)) { frame(view, turn = false) }
         Icon(Icons.Outlined.OpenInFull, "Ampliar o diagrama", tint = Sinapse.tokens.textDim, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(18.dp))
     }
 
@@ -272,7 +423,7 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boole
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(color = Sinapse.tokens.bg, modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxSize().clickable(onClickLabel = "Fechar") { full = false }) {
-                    val portrait = maxHeight > maxWidth
+                    val portrait = maxHeight > maxWidth && cur.view.width > cur.view.height
                     Canvas(Modifier.fillMaxSize().padding(if (portrait) 16.dp else 8.dp)) { frame(cur.view, turn = portrait) }
                     IconButton(onClick = { full = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Outlined.Close, "Fechar") }
                 }
@@ -281,7 +432,10 @@ fun SceneStage(scene: JsonObject?, modifier: Modifier = Modifier, animate: Boole
     }
 }
 
-private class SceneColors(val surface: Color, val text: Color, val muted: Color, val line: Color, val accent: Color, val bg: Color)
+private class SceneColors(val surface: Color, val text: Color, val muted: Color, val line: Color, val accent: Color, val bg: Color) {
+    /** A cor de um papel do desenho; null para um tom da aula. */
+    fun role(name: String): Color? = when (name) { "text" -> text; "muted" -> muted; "line" -> line; "bg" -> bg; else -> null }
+}
 
 private fun tone(tones: Map<String, Color>, name: String, fallback: Color) = tones[name] ?: fallback
 
@@ -289,8 +443,9 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
     val isNew = prev.raw == null
     val e = t * t * (3 - 2 * t)
 
-    // Áreas ficam atrás de tudo.
-    zonesOf(cur.raw).forEach { z -> drawZone(ink, c, tones, z, if (isNew) 1f else e) }
+    // Áreas, grades e eixos ficam atrás de tudo.
+    val paint = { role: String -> c.role(role) ?: tone(tones, role, c.accent) }
+    cur.plot?.drawBack(this, paint, if (isNew) 1f else e)
 
     // Nós: os que continuam deslizam; os novos entram; os que saem somem.
     val ids = LinkedHashSet<String>().apply { addAll(prev.nodes.keys); addAll(cur.nodes.keys) }
@@ -319,7 +474,7 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
         val alpha = (if (isNew || (inCur && prev.links.containsKey(id))) 1f else if (inCur) e else 1f - e) * min(a.alpha, b.alpha)
         val geo = geometry(a.node, a.w, b.node, b.w, link.bend)
         geometry[id] = geo
-        drawLink(ink, c, tones, link, geo, alpha)
+        drawLink(ink, c, tones, link, geo, (if (inCur) cur else prev).labels[id] ?: Offset(0f, -14f), alpha)
     }
 
     // Parado: a ligação com pedidos fica na cor deles, com a seta no sentido em que andam.
@@ -350,9 +505,7 @@ private fun DrawScope.drawStage(ink: Ink, c: SceneColors, tones: Map<String, Col
 
     // Figuras: aparecem com o passo.
     val alpha = if (isNew) 1f else e
-    cur.raw?.obj("chart")?.let { drawChart(ink, c, tones, it, alpha) }
-    cur.raw?.obj("timeline")?.let { drawTimeline(ink, c, tones, it, alpha) }
-    cur.raw?.obj("cells")?.let { cells -> cells.values.filterIsInstance<JsonObject>().forEach { drawCells(ink, c, tones, it, alpha) } }
+    cur.plot?.drawFront(this, paint, alpha)
 }
 
 private class Geo(val a: Offset, val ctrl: Offset?, val b: Offset) {
@@ -380,7 +533,7 @@ private fun geometry(a: SNode, aw: Float, b: SNode, bw: Float, bend: Float): Geo
     return Geo(start, ctrl, end)
 }
 
-private fun DrawScope.drawLink(ink: Ink, c: SceneColors, tones: Map<String, Color>, link: SLink, geo: Geo, alpha: Float) {
+private fun DrawScope.drawLink(ink: Ink, c: SceneColors, tones: Map<String, Color>, link: SLink, geo: Geo, label: Offset, alpha: Float) {
     val color = when (link.style) {
         "fail" -> tone(tones, "danger", c.accent)
         else -> c.line
@@ -409,9 +562,9 @@ private fun DrawScope.drawLink(ink: Ink, c: SceneColors, tones: Map<String, Colo
         drawLine(color, Offset(mid.x + r, mid.y - r), Offset(mid.x - r, mid.y + r), strokeWidth = 3f)
     }
     if (link.label.isNotEmpty()) {
-        val w = ink.width(link.label, 12f) + 14f
-        drawRoundRect(c.bg.copy(alpha = 0.92f * alpha), Offset(mid.x - w / 2, mid.y - 24f), Size(w, 20f), CornerRadius(8f))
-        txt(ink, link.label, mid.x, mid.y - 14f, 12f, c.muted.copy(alpha = alpha), maxW = 200f)
+        val w = min(220f, ink.width(link.label, 12f)) + 6f
+        drawRoundRect(c.bg.copy(alpha = 0.7f * alpha), Offset(mid.x + label.x - w / 2, mid.y + label.y - LINK_LABEL_H / 2), Size(w, LINK_LABEL_H), CornerRadius(6f))
+        txt(ink, link.label, mid.x + label.x, mid.y + label.y, 12f, c.muted.copy(alpha = alpha), maxW = 220f, alpha = alpha)
     }
 }
 
@@ -437,11 +590,15 @@ private fun DrawScope.drawNode(ink: Ink, c: SceneColors, tones: Map<String, Colo
     drawRoundRect(c.surface.copy(alpha = alpha), Offset(left, top), Size(w, NODE_H), CornerRadius(13f))
     if (n.tone.isNotEmpty()) drawRoundRect(tint.copy(alpha = 0.14f * alpha), Offset(left, top), Size(w, NODE_H), CornerRadius(13f))
     drawRoundRect(tint.copy(alpha = (if (n.tone.isEmpty()) 0.7f else 1f) * alpha), Offset(left, top), Size(w, NODE_H), CornerRadius(13f), style = Stroke(if (n.tone.isEmpty()) 1.5f else 2f))
-    txt(ink, ICONS[n.kind] ?: "▢", left + 22f, n.y, 22f, c.text, alpha = alpha)
-    val textW = w - 44f - 8f
-    val dy = if (n.sub.isNotEmpty()) -10f else 0f
-    txt(ink, n.label, left + 44f, n.y + dy, 15f, c.text.copy(alpha = alpha), bold = true, maxW = textW, anchor = -1, alpha = alpha)
-    if (n.sub.isNotEmpty()) txt(ink, n.sub, left + 44f, n.y + 11f, 11.5f, c.muted.copy(alpha = alpha), maxW = textW, anchor = -1, alpha = alpha)
+    // Num nó estreito (uma letra ou um número numa árvore), só o texto, no meio.
+    if (!n.slim) txt(ink, ICONS[n.kind] ?: "▢", left + 22f, n.y, 22f, c.text, alpha = alpha)
+    val (textX, textW, anchor) = if (n.slim) Triple(n.x, w - 10f, 0) else Triple(left + 44f, w - 44f - 8f, -1)
+    // Uma descrição comprida quebra em duas linhas, em vez de ficar minúscula.
+    val long = ink.width(n.sub, 11.5f) * 0.85f > textW
+    val wide = ink.width(n.label, 15f, true) * 0.8f > textW
+    val dy = if (n.sub.isEmpty()) 0f else if (long) -15f else -9f
+    txt(ink, n.label, textX, n.y + dy, if (wide) 12.5f else 15f, c.text.copy(alpha = alpha), bold = true, maxW = textW, anchor = anchor, alpha = alpha, lines = if (wide && !long) 2 else 1)
+    if (n.sub.isNotEmpty()) txt(ink, n.sub, textX, n.y + (if (long) 9f else if (wide) 17f else 11f), if (long) 10.5f else 11.5f, c.muted.copy(alpha = alpha), maxW = textW, anchor = anchor, alpha = alpha, lines = if (long) 2 else 1)
     if (n.load >= 0f) {
         val lw = (w - 24f)
         val col = if (n.load > 0.85f) tone(tones, "danger", c.accent) else if (n.load > 0.6f) tone(tones, "warn", c.accent) else tone(tones, "ok", c.accent)
@@ -459,210 +616,6 @@ private fun DrawScope.drawNode(ink: Ink, c: SceneColors, tones: Map<String, Colo
         val bx = n.x + w / 2 - bw / 2 - 2f
         val by = top - 4f
         drawRoundRect(tint.copy(alpha = alpha), Offset(bx - bw / 2, by - 10f), Size(bw, 20f), CornerRadius(10f))
-        txt(ink, n.badge, bx, by, 11f, Color.White.copy(alpha = alpha), bold = true, maxW = 190f, alpha = alpha)
-    }
-}
-
-private fun DrawScope.drawZone(ink: Ink, c: SceneColors, tones: Map<String, Color>, z: JsonObject, alpha: Float) {
-    val x = z.f("x", 380f); val y = z.f("y", 200f); val w = z.f("w", 300f); val h = z.f("h", 200f)
-    val color = tone(tones, z.str("tone", "ink"), c.muted)
-    val tl = Offset(x - w / 2, y - h / 2)
-    drawRoundRect(color.copy(alpha = 0.07f * alpha), tl, Size(w, h), CornerRadius(16f))
-    val effect = if (z.str("style") == "dashed") PathEffect.dashPathEffect(floatArrayOf(9f, 7f)) else null
-    drawRoundRect(color.copy(alpha = 0.6f * alpha), tl, Size(w, h), CornerRadius(16f), style = Stroke(1.6f, pathEffect = effect))
-    val bottom = z.str("labelAt") == "bottom"
-    txt(ink, z.str("label"), tl.x + 14f, if (bottom) tl.y + h - 14f else tl.y + 15f, 12.5f, color.copy(alpha = alpha), bold = true, maxW = w - 28f, anchor = -1, alpha = alpha)
-}
-
-private fun JsonObject.box(): FloatArray {
-    val b = obj("box")
-    return floatArrayOf(b?.f("x", 380f) ?: 380f, b?.f("y", 200f) ?: 200f, b?.f("w", 740f) ?: 740f, b?.f("h", 380f) ?: 380f)
-}
-
-private fun numbers(a: JsonArray): List<Double> = a.map { (it as? JsonPrimitive)?.doubleOrNull ?: 0.0 }
-
-private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
-
-private fun DrawScope.drawChart(ink: Ink, c: SceneColors, tones: Map<String, Color>, chart: JsonObject, alpha: Float) {
-    val (cx, cy, bw, bh) = chart.box().let { listOf(it[0], it[1], it[2], it[3]) }
-    val left = cx - bw / 2; val top = cy - bh / 2
-    val title = chart.str("title")
-    val unit = chart.str("unit")
-    val plotL = left + 58f; val plotR = left + bw - 24f
-    val plotT = top + (if (title.isNotEmpty()) 44f else 22f); val plotB = top + bh - 50f
-    txt(ink, title, left + 8f, top + 16f, 13.5f, c.text.copy(alpha = alpha), bold = true, maxW = bw - 16f, anchor = -1, alpha = alpha)
-    val refs = chart.arr("refs").filterIsInstance<JsonObject>()
-    val bars = chart.arr("bars").filterIsInstance<JsonObject>()
-    val series = chart.arr("series").filterIsInstance<JsonObject>()
-    val isLine = chart.str("type") == "line"
-    val values = if (isLine) series.flatMap { s -> s.arr("points").map { (it as? JsonArray)?.getOrNull(1)?.let { v -> (v as? JsonPrimitive)?.doubleOrNull } ?: 0.0 } } else bars.map { it.double("value") }
-    val maxV = chart.double("max", Double.NaN).takeUnless { it.isNaN() } ?: (max(values.maxOrNull() ?: 1.0, refs.maxOfOrNull { it.double("value") } ?: 0.0) * 1.18)
-    val minV = chart.double("min", 0.0)
-    val span = max(1e-9, maxV - minV)
-    fun yOf(v: Double) = plotB - ((v - minV) / span).toFloat() * (plotB - plotT)
-
-    // Eixos e grade.
-    for (i in 0..4) {
-        val v = minV + span * i / 4
-        val y = yOf(v)
-        drawLine(c.line.copy(alpha = 0.25f * alpha), Offset(plotL, y), Offset(plotR, y), strokeWidth = 1f)
-        txt(ink, fmt(v), plotL - 8f, y, 11f, c.muted.copy(alpha = alpha), anchor = 1, maxW = 50f, alpha = alpha)
-    }
-    chart.str("y").takeIf { it.isNotEmpty() }?.let { txt(ink, it, left + 8f, top + bh - 12f, 11f, c.muted.copy(alpha = alpha), anchor = -1, maxW = 120f, alpha = alpha) }
-    chart.str("x").takeIf { it.isNotEmpty() }?.let { txt(ink, it, plotR, top + bh - 12f, 11f, c.muted.copy(alpha = alpha), anchor = 1, maxW = 260f, alpha = alpha) }
-
-    if (!isLine && bars.isNotEmpty()) {
-        val slot = (plotR - plotL) / bars.size
-        val gap = chart.double("gap", 0.28)
-        val barW = slot * (1f - gap.toFloat())
-        bars.forEachIndexed { i, b ->
-            val col = tone(tones, b.str("tone", "accent"), c.accent)
-            val x = plotL + slot * i + (slot - barW) / 2
-            val y = yOf(b.double("value"))
-            drawRoundRect(col.copy(alpha = 0.9f * alpha), Offset(x, y), Size(barW, max(2f, plotB - y)), CornerRadius(6f))
-            if (chart.bool("values") || !chart.containsKey("values")) txt(ink, fmt(b.double("value")) + unit, x + barW / 2, y - 11f, 12f, c.text.copy(alpha = alpha), bold = true, maxW = slot + 20f, alpha = alpha)
-            txt(ink, b.str("label"), x + barW / 2, plotB + 14f, 11.5f, c.muted.copy(alpha = alpha), maxW = slot + 10f, alpha = alpha)
-            b.str("note").takeIf { it.isNotEmpty() }?.let { txt(ink, it, x + barW / 2, plotB + 30f, 10.5f, col.copy(alpha = alpha), maxW = slot + 14f, alpha = alpha) }
-        }
-    }
-    if (isLine) {
-        val allX = series.flatMap { s -> s.arr("points").map { ((it as? JsonArray)?.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: 0.0 } }
-        val minX = allX.minOrNull() ?: 0.0
-        val spanX = max(1e-9, (allX.maxOrNull() ?: 1.0) - minX)
-        fun xOf(v: Double) = plotL + ((v - minX) / spanX).toFloat() * (plotR - plotL)
-        chart.arr("xticks").filterIsInstance<JsonObject>().forEach { tk -> txt(ink, tk.str("label"), xOf(tk.double("at")), plotB + 14f, 11f, c.muted.copy(alpha = alpha), maxW = 80f, alpha = alpha) }
-        series.forEach { s ->
-            val col = tone(tones, s.str("tone", "accent"), c.accent)
-            val pts = s.arr("points").map { p -> val a = p as? JsonArray; Offset(xOf((a?.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: 0.0), yOf((a?.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: 0.0)) }
-            val path = Path()
-            pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
-            drawPath(path, col.copy(alpha = alpha), style = Stroke(3f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            if (s.bool("dots")) pts.forEach { drawCircle(col.copy(alpha = alpha), 4.5f, it) }
-            pts.lastOrNull()?.let { txt(ink, s.str("label"), it.x - 6f, it.y - 14f, 11.5f, col.copy(alpha = alpha), bold = true, anchor = 1, maxW = 160f, alpha = alpha) }
-        }
-    }
-    // Linhas de referência (metas e limites) e marcas.
-    refs.forEach { r ->
-        val col = tone(tones, r.str("tone", "warn"), c.accent)
-        val y = yOf(r.double("value"))
-        drawLine(col.copy(alpha = alpha), Offset(plotL, y), Offset(plotR, y), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-        val below = r.bool("below")
-        txt(ink, r.str("label"), if (r.str("at") == "left") plotL + 6f else plotR - 6f, y + if (below) 12f else -11f, 11.5f, col.copy(alpha = alpha), bold = true, anchor = if (r.str("at") == "left") -1 else 1, maxW = 260f, alpha = alpha)
-    }
-    chart.arr("marks").filterIsInstance<JsonObject>().forEach { m ->
-        val col = tone(tones, m.str("tone", "ink"), c.muted)
-        val x = if (isLine) {
-            val xs = series.flatMap { s -> s.arr("points").map { ((it as? JsonArray)?.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: 0.0 } }
-            val mn = xs.minOrNull() ?: 0.0
-            plotL + ((m.double("at") - mn) / max(1e-9, (xs.maxOrNull() ?: 1.0) - mn)).toFloat() * (plotR - plotL)
-        } else plotL + (plotR - plotL) / max(1, bars.size) * (m.double("at").toFloat() + 0.5f)
-        drawLine(col.copy(alpha = alpha), Offset(x, plotT), Offset(x, plotB), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
-        txt(ink, m.str("label"), x, plotT - 8f + m.double("row").toFloat() * 14f, 11.5f, col.copy(alpha = alpha), bold = true, maxW = 160f, alpha = alpha)
-    }
-}
-
-private fun DrawScope.drawTimeline(ink: Ink, c: SceneColors, tones: Map<String, Color>, tl: JsonObject, alpha: Float) {
-    val (cx, cy, bw, bh) = tl.box().let { listOf(it[0], it[1], it[2], it[3]) }
-    val left = cx - bw / 2; val top = cy - bh / 2
-    val lanes = tl.arr("lanes").filterIsInstance<JsonObject>()
-    if (lanes.isEmpty()) return
-    val span = numbers(tl.arr("span")).let { if (it.size >= 2) it[0] to it[1] else 0.0 to 10.0 }
-    val trackL = left + 128f; val trackR = left + bw - 18f
-    val rowsT = top + 46f; val rowsB = top + bh - 40f
-    val laneH = (rowsB - rowsT) / lanes.size
-    fun xOf(v: Double) = trackL + ((v - span.first) / max(1e-9, span.second - span.first)).toFloat() * (trackR - trackL)
-    val laneY = lanes.mapIndexed { i, l -> l.str("id") to rowsT + laneH * i + laneH / 2 }.toMap()
-    lanes.forEachIndexed { i, l ->
-        val y = rowsT + laneH * i + laneH / 2
-        drawLine(c.line.copy(alpha = 0.3f * alpha), Offset(trackL, y), Offset(trackR, y), strokeWidth = 1f)
-        txt(ink, l.str("label"), left + 8f, y - (if (l.str("sub").isNotEmpty()) 7f else 0f), 12.5f, c.text.copy(alpha = alpha), bold = true, maxW = 114f, anchor = -1, alpha = alpha)
-        l.str("sub").takeIf { it.isNotEmpty() }?.let { txt(ink, it, left + 8f, y + 9f, 10.5f, c.muted.copy(alpha = alpha), maxW = 114f, anchor = -1, alpha = alpha) }
-    }
-    // Eixo.
-    val axisY = rowsB + 10f
-    drawLine(c.line.copy(alpha = alpha), Offset(trackL, axisY), Offset(trackR, axisY), strokeWidth = 1.5f)
-    tl.arr("ticks").filterIsInstance<JsonObject>().forEach { tk ->
-        val x = xOf(tk.double("at"))
-        drawLine(c.line.copy(alpha = alpha), Offset(x, axisY - 4f), Offset(x, axisY + 4f), strokeWidth = 1.5f)
-        txt(ink, tk.str("label"), x, axisY + 16f, 11f, c.muted.copy(alpha = alpha), maxW = 70f, alpha = alpha)
-    }
-    txt(ink, tl.str("axis"), trackR, top + 16f, 11.5f, c.muted.copy(alpha = alpha), anchor = 1, maxW = 300f, alpha = alpha)
-    tl.arr("items").filterIsInstance<JsonObject>().forEach { it ->
-        val col = tone(tones, it.str("tone", "accent"), c.accent)
-        val style = it.str("style")
-        val a = alpha * (if (style == "faint") 0.45f else 1f)
-        when (it.str("type")) {
-            "bar" -> {
-                val y = laneY[it.str("lane")] ?: return@forEach
-                val x1 = xOf(it.double("from")); val x2 = xOf(it.double("to"))
-                val h = 24f
-                drawRoundRect(col.copy(alpha = 0.22f * a), Offset(x1, y - h / 2), Size(x2 - x1, h), CornerRadius(7f))
-                val eff = if (style == "dashed" || style == "fail") PathEffect.dashPathEffect(floatArrayOf(6f, 4f)) else null
-                drawRoundRect(col.copy(alpha = a), Offset(x1, y - h / 2), Size(x2 - x1, h), CornerRadius(7f), style = Stroke(1.8f, pathEffect = eff))
-                txt(ink, it.str("label"), (x1 + x2) / 2, y, 11f, c.text.copy(alpha = a), maxW = max(24f, x2 - x1 - 8f), alpha = a)
-            }
-            "msg" -> {
-                val y1 = laneY[it.str("from")] ?: return@forEach
-                val y2 = laneY[it.str("to")] ?: return@forEach
-                val x1 = xOf(it.double("at")); val x2 = xOf(it.double("end", it.double("at") + 0.4))
-                val eff = if (style == "fail") PathEffect.dashPathEffect(floatArrayOf(6f, 5f)) else null
-                drawLine(col.copy(alpha = a), Offset(x1, y1), Offset(x2, y2), strokeWidth = 2.2f, pathEffect = eff)
-                drawCircle(col.copy(alpha = a), 4f, Offset(x2, y2))
-                txt(ink, it.str("label"), (x1 + x2) / 2 + 8f, (y1 + y2) / 2, 11f, col.copy(alpha = a), bold = true, anchor = -1, maxW = 150f, alpha = a)
-            }
-            "dot" -> {
-                val y = laneY[it.str("lane")] ?: return@forEach
-                val x = xOf(it.double("at"))
-                drawCircle(col.copy(alpha = a), 6f, Offset(x, y))
-                txt(ink, it.str("label"), x, y + if (it.bool("below")) 20f else -18f, 11f, col.copy(alpha = a), bold = true, maxW = 150f, alpha = a)
-            }
-            "mark" -> {
-                val x = xOf(it.double("at"))
-                drawLine(col.copy(alpha = a), Offset(x, rowsT - 4f), Offset(x, rowsB), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
-                txt(ink, it.str("label"), x, rowsT - 14f, 11.5f, col.copy(alpha = a), bold = true, maxW = 150f, alpha = a)
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawCells(ink: Ink, c: SceneColors, tones: Map<String, Color>, cells: JsonObject, alpha: Float) {
-    val items = cells.arr("items").filterIsInstance<JsonObject>()
-    if (items.isEmpty()) return
-    val x = cells.f("x", 380f); val y = cells.f("y", 200f)
-    var cw = cells.f("cw", 96f); val ch = cells.f("ch", 46f)
-    val gap = 6f
-    // A fileira precisa caber nos 760 do palco.
-    if (items.size * cw + (items.size - 1) * gap > 720f) cw = (720f - (items.size - 1) * gap) / items.size
-    val total = items.size * cw + (items.size - 1) * gap
-    val left = x - total / 2
-    val index = cells.double("index", Double.NaN)
-    txt(ink, cells.str("label"), left, y - ch / 2 - 22f, 12.5f, c.text.copy(alpha = alpha), bold = true, anchor = -1, maxW = total, alpha = alpha)
-    items.forEachIndexed { i, item ->
-        val cx = left + i * (cw + gap)
-        val col = if (item.str("tone").isEmpty()) c.line else tone(tones, item.str("tone"), c.accent)
-        val empty = item.bool("empty")
-        val tl = Offset(cx, y - ch / 2)
-        if (empty) {
-            drawRoundRect(c.line.copy(alpha = 0.6f * alpha), tl, Size(cw, ch), CornerRadius(9f), style = Stroke(1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))))
-        } else {
-            drawRoundRect(c.surface.copy(alpha = alpha), tl, Size(cw, ch), CornerRadius(9f))
-            if (item.str("tone").isNotEmpty()) drawRoundRect(col.copy(alpha = 0.16f * alpha), tl, Size(cw, ch), CornerRadius(9f))
-            drawRoundRect(col.copy(alpha = alpha), tl, Size(cw, ch), CornerRadius(9f), style = Stroke(if (item.bool("hot")) 3f else 1.6f))
-            val sub = item.str("sub")
-            txt(ink, item.str("t"), cx + cw / 2, y - if (sub.isNotEmpty()) 8f else 0f, 13.5f, c.text.copy(alpha = alpha * (if (item.bool("dim")) 0.45f else 1f)), bold = true, maxW = cw - 8f, alpha = alpha)
-            if (sub.isNotEmpty()) txt(ink, sub, cx + cw / 2, y + 11f, 10.5f, c.muted.copy(alpha = alpha), maxW = cw - 8f, alpha = alpha)
-        }
-        if (!index.isNaN()) txt(ink, fmt(index + i), cx + cw / 2, y + ch / 2 + 12f, 10.5f, c.muted.copy(alpha = alpha), maxW = cw, alpha = alpha)
-    }
-    cells.arr("pointers").filterIsInstance<JsonObject>().forEach { p ->
-        val at = p.double("at").toFloat()
-        val col = tone(tones, p.str("tone", "accent"), c.accent)
-        val px = left + at * (cw + gap) + cw / 2
-        val above = p.str("side") != "below"
-        val ty = if (above) y - ch / 2 - 4f else y + ch / 2 + 4f
-        val dir = if (above) -1f else 1f
-        val path = Path().apply { moveTo(px, ty); lineTo(px - 7f, ty + dir * 11f); lineTo(px + 7f, ty + dir * 11f); close() }
-        drawPath(path, col.copy(alpha = alpha))
-        txt(ink, p.str("label"), px, ty + dir * 24f, 11.5f, col.copy(alpha = alpha), bold = true, maxW = 120f, alpha = alpha)
+        txt(ink, n.badge, bx, by, 11f, (if (tint.luminance() > 0.45f) Color.Black else Color.White).copy(alpha = alpha), bold = true, maxW = 190f, alpha = alpha)
     }
 }

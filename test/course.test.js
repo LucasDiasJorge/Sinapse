@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { advanceProgress, courseSummary, lessonState, mergeCourseProgress, nextLesson, normalizeCourseProgress, parseLessonFile, validateLesson } from '../extension/lib/course.js';
+import { advanceProgress, courseSummary, lessonState, mergeCourseProgress, nextLesson, normalizeCourseProgress, parseLessonFile, validateLesson, warmUp } from '../extension/lib/course.js';
 import { BUILTIN_LESSONS } from '../extension/app/course/index.js';
 import { scene, flow, link, server } from '../extension/app/course/kit.js';
 import { findClaude, lessonPrompt, stageOf } from '../host/lessons.js';
@@ -176,7 +176,17 @@ test('conteúdo extra da aula: aceita os campos válidos e acusa os quebrados', 
   assert.equal(validateLesson(bad).length, 5);
 });
 
-test('exercício, fontes e opções erradas: acusa cada campo quebrado', () => {
+test('aquecimento: uma pergunta de cada aula pedida, até três, sempre a mesma para a mesma aula', () => {
+  const other = (id, recall) => ({ id, title: id, recall });
+  const two = (id) => other(id, [{ q: `${id}1`, a: 'x' }, { q: `${id}2`, a: 'x' }]);
+  const lessons = [two('a'), other('sem', undefined), two('b'), two('c'), two('d')];
+  const pick = (id, requires) => warmUp({ id, requires }, lessons).map((w) => w.q);
+  assert.deepEqual(pick('b', ['a', 'sem', 'sumiu', 'b', 'c', 'd']), ['a1', 'b1', 'c1']); // 'b' = 98, par: a primeira
+  assert.deepEqual(pick('a', ['b']), ['b2']); // 'a' = 97, ímpar: a segunda
+  assert.deepEqual(warmUp({ id: 'x' }, lessons), []);
+});
+
+test('exercício, fontes, palpite e opções erradas: acusa cada campo quebrado', () => {
   const base = { id: 'extra', title: 'Extra', level: 'iniciante', steps: [0, 1].map((i) => ({ short: `P${i}`, chapter: 'contexto', title: `Passo ${i}`, body: ['texto'], scene: { nodes: { a: { kind: 'box', x: 380, y: 200, label: 'A' } } } })) };
   const problems = (extra, check) => {
     const lesson = { ...structuredClone(base), ...extra };
@@ -187,6 +197,11 @@ test('exercício, fontes e opções erradas: acusa cada campo quebrado', () => {
   assert.equal(problems({ sources: [{ title: 'x' }] }), 1);
   assert.equal(problems({ exercise: { title: 'x', items: [] } }), 1);
   assert.equal(problems({ exercise: { title: 'x', items: [{ q: ['a'], a: [] }] } }), 1);
+  const guess = { q: '?', options: ['a', 'b'], answer: 1, step: 1, why: 'x' };
+  assert.equal(problems({ guess }), 0);
+  assert.equal(problems({ guess: { ...guess, answer: 2 } }), 1);
+  assert.equal(problems({ guess: { ...guess, step: 2 } }), 1);
+  assert.equal(problems({ guess: { ...guess, options: ['a'], answer: 0, why: '' } }), 1);
   assert.equal(problems({}, { wrong: ['', 'porque'] }), 0);
   assert.equal(problems({}, { wrong: ['porque', ''] }), 1);
   assert.equal(problems({}, { wrong: ['', 'porque', 'sobra'] }), 1);

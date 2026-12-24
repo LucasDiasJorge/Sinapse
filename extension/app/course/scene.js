@@ -4,6 +4,7 @@
 // pedidos ganham setas no lugar dos pontinhos.
 import { escapeHtml } from '../../lib/util.js';
 import { figureItems, fitText, reconcileFigures } from './figures.js';
+import { placeLabels, sampleLink } from './labels.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // As aulas são escritas num palco de 760 × 400; o desenho espalha os nós num palco mais largo, para sobrar espaço
@@ -55,7 +56,7 @@ function edgePoint(node, dx, dy, gap = 5) {
   return { x: node.x + dx * t, y: node.y + dy * t };
 }
 
-/** O caminho de uma ligação entre dois nós (reta, ou curva com bend), e o ponto do meio para o rótulo. */
+/** O caminho de uma ligação entre dois nós (reta, ou curva com bend), o ponto do meio e os pontos dela (para os rótulos). */
 function linkGeometry(a, b, bend = 0) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -63,9 +64,9 @@ function linkGeometry(a, b, bend = 0) {
   const control = { x: (a.x + b.x) / 2 + (dy / len) * bend, y: (a.y + b.y) / 2 - (dx / len) * bend };
   const start = edgePoint(a, control.x - a.x, control.y - a.y);
   const end = edgePoint(b, control.x - b.x, control.y - b.y);
-  if (!bend) return { d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)}L${end.x.toFixed(1)} ${end.y.toFixed(1)}`, mid: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 } };
+  if (!bend) return { d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)}L${end.x.toFixed(1)} ${end.y.toFixed(1)}`, mid: { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }, points: () => sampleLink(start, null, end) };
   const mid = { x: 0.25 * start.x + 0.5 * control.x + 0.25 * end.x, y: 0.25 * start.y + 0.5 * control.y + 0.25 * end.y };
-  return { d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)}Q${control.x.toFixed(1)} ${control.y.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`, mid };
+  return { d: `M${start.x.toFixed(1)} ${start.y.toFixed(1)}Q${control.x.toFixed(1)} ${control.y.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`, mid, points: () => sampleLink(start, control, end) };
 }
 
 function nodeClass(node) {
@@ -105,6 +106,21 @@ function fitNode(state) {
   fitBadge(state.group);
 }
 
+/** O tamanho de um texto do desenho: largura, altura, quanto sobe da linha de base e o alinhamento. */
+function textSize(node) {
+  const style = getComputedStyle(node);
+  const font = parseFloat(style.fontSize) || 12;
+  return { w: node.getComputedTextLength(), h: font * 1.2, rise: font * 0.95, anchor: style.textAnchor };
+}
+
+/** Leva o rótulo de uma figura para o lugar escolhido. */
+function placeText(item, rect, size) {
+  const x = rect.x + size.w * ({ middle: 0.5, end: 1 }[size.anchor] || 0);
+  item.style.transform = `translate(${x.toFixed(1)}px, ${(rect.y + size.rise).toFixed(1)}px)`;
+  item.node.finalStyle = item.style;
+  if (!item.node.classList.contains('is-entering')) item.node.style.setProperty('transform', item.style.transform);
+}
+
 /** Ajusta a pílula das etiquetas ao texto, que só tem largura depois de desenhado. */
 function fitBadge(group) {
   const badge = group.querySelector('.cs-badge');
@@ -140,6 +156,7 @@ export function createScene(host, { motion = true, label = '' } = {}) {
 
   const nodes = new Map(); // id → { group, x, y, w, h, from, to }
   const links = new Map(); // id → { path, label, data }
+  let figures = []; // as figuras do passo, com o elemento de cada uma
   let frame = 0;
   const timers = new Set();
   const later = (fn, ms) => {
@@ -159,10 +176,52 @@ export function createScene(host, { motion = true, label = '' } = {}) {
       const geometry = linkGeometry(a, b, state.data.bend || 0);
       state.path.setAttribute('d', geometry.d);
       if (state.label) {
-        state.label.setAttribute('x', geometry.mid.x.toFixed(1));
-        state.label.setAttribute('y', (geometry.mid.y - 7).toFixed(1));
+        const off = state.offset || { x: 0, y: -7 };
+        state.label.setAttribute('x', (geometry.mid.x + off.x).toFixed(1));
+        state.label.setAttribute('y', (geometry.mid.y + off.y).toFixed(1));
       }
     }
+  };
+
+  /**
+   * Escolhe o lugar de cada rótulo (das ligações e das mensagens da linha do tempo) com os nós já no lugar final. O das
+   * ligações fica guardado como distância ao meio da seta: enquanto os nós deslizam, ele acompanha.
+   */
+  const settleLabels = () => {
+    const boxes = [];
+    const lines = [];
+    const labels = [];
+    const at = (state) => ({ ...(state.to || state), w: state.w, h: state.h });
+    for (const state of nodes.values()) {
+      const { x, y, w, h } = at(state);
+      boxes.push({ x: x - w / 2, y: y - h / 2, w, h });
+      if (state.data.badge) {
+        const width = Number(state.group.querySelector('.cs-badge rect')?.getAttribute('width')) || 40;
+        boxes.push({ x: x + w / 2 - 6 - width, y: y - h / 2 - 9, w: width, h: 18 });
+      }
+    }
+    const items = figures.filter((item) => svg.contains(item.node));
+    for (const item of items) {
+      if (item.points) lines.push(item.points);
+      if (item.tag === 'rect' && !item.cls.includes('cs-zone')) boxes.push({ x: parseFloat(item.style.x), y: parseFloat(item.style.y), w: parseFloat(item.style.width), h: parseFloat(item.style.height) });
+      if (item.tag === 'circle' && item.cls.includes('cs-tl-dot')) boxes.push({ x: parseFloat(item.style.cx) - 6, y: parseFloat(item.style.cy) - 6, w: 12, h: 12 });
+      if (item.tag !== 'text' || !item.text) continue;
+      const size = textSize(item.node);
+      if (item.path) labels.push({ ...size, path: item.path, end: item.end, below: item.below, put: (rect) => placeText(item, rect, size) });
+      else boxes.push({ x: item.at.x - size.w * ({ middle: 0.5, end: 1 }[size.anchor] || 0), y: item.at.y - size.rise, w: size.w, h: size.h });
+    }
+    for (const state of links.values()) {
+      const [a, b] = [nodes.get(state.data.from), nodes.get(state.data.to)];
+      if (!a || !b) continue;
+      const geometry = linkGeometry(at(a), at(b), state.data.bend || 0);
+      const path = geometry.points();
+      lines.push(path);
+      if (!state.label) continue;
+      const size = textSize(state.label);
+      labels.push({ ...size, path, put: (rect) => (state.offset = { x: rect.x + size.w / 2 - geometry.mid.x, y: rect.y + size.rise - geometry.mid.y }) });
+    }
+    const places = placeLabels(labels, { boxes, lines, view: { x: 4, y: 4, w: VIEW.w - 8, h: VIEW.h - 8 } });
+    labels.forEach((label, i) => label.put(places[i]));
   };
 
   const fadeOut = (element) => {
@@ -179,7 +238,8 @@ export function createScene(host, { motion = true, label = '' } = {}) {
     cancelAnimationFrame(frame);
     // Figuras (áreas, células, linha do tempo, gráfico): sem animação, as transições de CSS ficam desligadas.
     svg.classList.toggle('is-instant', !animate);
-    reconcileFigures(figLayers, figureItems(scene, figView, prefix), { animate, fadeOut });
+    figures = figureItems(scene, figView, prefix);
+    reconcileFigures(figLayers, figures, { animate, fadeOut });
     if (!animate) {
       svg.getBoundingClientRect();
       if (motion) requestAnimationFrame(() => svg.classList.remove('is-instant'));
@@ -269,6 +329,7 @@ export function createScene(host, { motion = true, label = '' } = {}) {
         }
       }
     }
+    settleLabels();
     // O deslizar: os nós vão de from a to, e as ligações acompanham a cada quadro.
     const moving = [...nodes.values()].filter((s) => s.from.x !== s.to.x || s.from.y !== s.to.y);
     if (!animate || !moving.length) {
@@ -300,8 +361,9 @@ export function createScene(host, { motion = true, label = '' } = {}) {
       fitNode(state);
       place(state);
     }
-    drawLinks();
     for (const text of svg.querySelectorAll('.cs-fig text[data-fit]')) fitText(text);
+    settleLabels();
+    drawLinks();
   };
   document.fonts?.ready.then(() => svg.isConnected && refit());
   document.fonts?.addEventListener('loadingdone', refit);
