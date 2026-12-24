@@ -86,7 +86,7 @@ function draw(choice = -1) {
         return html`<button class="qz-option${tone}" type="button" data-choice="${String(index)}" ${answered ? 'disabled' : ''}><span class="qz-letter">${LETTERS[index]}</span><span>${rich(option)}</span></button>`;
       })}
     </div>
-    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${blocks(textBlocks(question.why))}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption>${blocks(exampleBlocks(question.fix))}</figure>` : ''}${ideaHtml()}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
+    ${answered ? html`<div class="qz-feedback"><b>${right ? '✓ Isso!' : `✗ A certa é a ${LETTERS[question.answer]}.`}</b>${!right && question.wrong?.[choice] ? blocks(textBlocks(question.wrong[choice])) : ''}${blocks(textBlocks(question.why))}</div>${question.fix ? html`<figure class="qz-code is-fix"><figcaption>Como fica</figcaption>${blocks(exampleBlocks(question.fix))}</figure>` : ''}${ideaHtml()}` : html`<p class="small faint">Teclas 1 a ${String(question.options.length)} respondem, e P pula. Pular não conta como erro.</p>`}
     <footer class="qz-foot">
       <button class="btn btn-ghost" type="button" data-act="lesson">📚 Ver na aula</button>
       <button class="btn" type="button" data-act="close">${answered ? 'Fechar' : 'Agora não'}</button>

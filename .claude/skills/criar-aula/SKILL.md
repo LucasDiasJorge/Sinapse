@@ -113,7 +113,7 @@ Cada passo:
   "callout": { "kind": "insight", "text": "frase curta" },   // opcional: insight | dica | alerta | proxima
   "changes": ["+ entrou", "~ mudou", "− saiu"],               // opcional: o que mudou neste passo
   "metrics": { "p95": 80 },                                   // valor de cada métrica neste passo (ou null)
-  "check": { "q": "pergunta", "options": ["a", "b", "c"], "answer": 1, "why": "por que" },  // obrigatório no recap
+  "check": { "q": "pergunta", "options": ["a", "b", "c"], "answer": 1, "why": "por que", "wrong": ["por que a falha", "", "por que c falha"] },  // obrigatório no recap
   "scene": { "nodes": { }, "links": { }, "flows": [ ] }
 }
 ```
@@ -157,7 +157,22 @@ E no nível da aula (fora de `steps`), o que fecha a leitura:
 - `"mistakes": [{ "wrong": "…", "right": "…" }]`: 2 ou 3 crenças erradas comuns e a correção;
 - `"recall": [{ "q": "…", "a": "…" }]`: 2 perguntas para responder de cabeça, com a resposta escondida;
 - `"glossary": [{ "term": "…", "def": "…" }]`: 4 a 6 termos da aula, cada um numa frase;
-- `"further": ["…"]` (opcional): uma leitura que **existe** e que você conhece. Na dúvida, não ponha.
+- `"exercise": { "title": "…", "intro": ["…"], "hint": "…", "items": [{ "q": ["…"], "a": ["…"] }] }`: 3 a 6 perguntas de
+  **aplicar** (prever a saída, achar o defeito, fazer a conta, escolher e justificar), da mais fácil à mais difícil. Cada
+  pergunta tem a **própria resposta**, que fica escondida. `intro`, `q` e `a` são listas de blocos, como `body`; `intro`
+  (a situação) e `hint` são opcionais;
+- `"sources": [{ "title": "Autor, Obra", "url": "https://…", "note": "o que tem lá" }]`: 3 ou 4 fontes **primárias**
+  (documentação oficial, RFC, artigo original, livro do autor, curso de universidade). Abra ou pesquise cada endereço
+  antes de gravar; o que você não achou não entra. Confira os fatos da aula contra elas;
+- `"further": ["…"]` (opcional): uma leitura sem link que **existe** e que você conhece. Na dúvida, não ponha.
+
+**Teste rápido que ensina.** Em `check.wrong`, diga por que **cada** opção errada erra, na ordem das opções, com `""` na
+certa. É texto simples, sem HTML, e aparece antes do `why` para quem escolheu aquela opção. As erradas são enganos que
+alguém cometeria de verdade; a certa não pode ser sempre a mais longa nem ficar sempre na mesma posição. Não cite opção
+por letra nem por posição.
+
+**Rode o código.** Todo trecho com resultado prometido (saída, erro, tamanho, plano de consulta) é executado antes de
+gravar, se a ferramenta existir aqui. O que não deu para rodar, diga no fim, para a pessoa saber.
 
 Refaça toda conta dos exemplos antes de gravar, e some o tempo de leitura em `minutes` (170 palavras por minuto). Nos `check`,
 `q`, `options` e `why` são texto puro: sem crase, asterisco ou HTML.

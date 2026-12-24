@@ -8400,13 +8400,15 @@ a.cs-card:hover {
   font-size: 13.5px;
   color: var(--text-dim);
 }
+.cs-check-why > p { margin: 6px 0 0; }
 .cs-check-why::before {
-  content: '✗ Não é essa. ';
+  display: block;
+  content: '✗ Não é essa.';
   font-weight: 700;
   color: var(--danger);
 }
 .cs-check-why.is-right::before {
-  content: '✓ Isso. ';
+  content: '✓ Isso.';
   color: var(--ok);
 }
 
@@ -9132,6 +9134,64 @@ a.cs-card:hover {
   cursor: pointer;
 }
 .ar-recall > p { margin: 0; padding: 0 18px 16px; }
+.ar-recall > .ar-prose { padding: 0 18px 4px; }
+/* o exercício: cada pergunta com a resposta dela, fechada */
+.ar-exercise { margin-top: 24px; }
+.ar-exercise > .ar-eyebrow { color: var(--accent-ink); }
+.ar-review .ar-exercise > h2 { margin-top: 0; }
+.ar-exercise .ar-prose.cs-body :is(p, li) { font-size: 16px; }
+.ar-tasks {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: tarefa;
+}
+.ar-tasks > li {
+  position: relative;
+  margin-bottom: 22px;
+  padding-left: 42px;
+  counter-increment: tarefa;
+}
+.ar-tasks > li::before {
+  content: counter(tarefa);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 26px;
+  text-align: center;
+}
+.ar-tasks .ar-recall { margin-top: 12px; }
+.ar-hint {
+  margin: 14px 0;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--chip);
+}
+.ar-hint > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.ar-hint > p { margin: 8px 0 0; }
+.ar-review > .ar-sources {
+  display: grid;
+  gap: 12px;
+}
+.ar-sources a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.ar-sources p {
+  margin: 2px 0 0;
+  color: var(--text-dim);
+}
 .ar-glossary { margin: 0; }
 .ar-glossary > div {
   display: grid;
@@ -9153,6 +9213,12 @@ a.cs-card:hover {
   .cs-lesson :not(pre) > code,
   .ar-sec h2,
   .cs-check { overflow-wrap: anywhere; }
+  .ar-tasks > li { padding-left: 0; }
+  .ar-tasks > li::before {
+    position: static;
+    display: block;
+    margin-bottom: 8px;
+  }
   .ar-glossary > div { grid-template-columns: minmax(0, 1fr); }
 }
 @container view (max-width: 900px) {

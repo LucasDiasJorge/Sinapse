@@ -166,11 +166,28 @@ test('layout e campos do artigo: aceita os válidos e acusa os quebrados', () =>
 test('conteúdo extra da aula: aceita os campos válidos e acusa os quebrados', () => {
   const base = { id: 'extra', title: 'Extra', level: 'iniciante', steps: [0, 1].map((i) => ({ short: `P${i}`, chapter: 'contexto', title: `Passo ${i}`, body: ['texto'], scene: { nodes: { a: { kind: 'box', x: 380, y: 200, label: 'A' } } } })) };
   const good = structuredClone(base);
-  Object.assign(good, { mistakes: [{ wrong: 'a', right: 'b' }], glossary: [{ term: 'a', def: 'b' }], recall: [{ q: 'a', a: 'b' }], further: ['livro'] });
+  Object.assign(good, { mistakes: [{ wrong: 'a', right: 'b' }], glossary: [{ term: 'a', def: 'b' }], recall: [{ q: 'a', a: 'b' }], further: ['livro'], sources: [{ title: 'RFC', url: 'https://www.rfc-editor.org/rfc/rfc9110', note: 'n' }], exercise: { title: 'Conte', intro: ['Situação'], hint: 'Pense', items: [{ q: ['1 + 1?'], a: ['2', '<ul><li>dois</li></ul>'] }] } });
+  good.steps[1].check = { q: '?', options: ['a', 'b', 'c'], answer: 1, why: 'x', wrong: ['não a', '', 'não c'] };
   good.steps[0].more = [{ title: 'Por dentro', body: ['um', '<pre><code>x</code></pre>'] }];
   assert.deepEqual(validateLesson(good), []);
   const bad = structuredClone(base);
   Object.assign(bad, { mistakes: [{ wrong: 'a' }], glossary: 'x', recall: [{ q: '', a: 'b' }], further: [1] });
   bad.steps[1].more = [{ title: 'sem corpo', body: [] }];
   assert.equal(validateLesson(bad).length, 5);
+});
+
+test('exercício, fontes e opções erradas: acusa cada campo quebrado', () => {
+  const base = { id: 'extra', title: 'Extra', level: 'iniciante', steps: [0, 1].map((i) => ({ short: `P${i}`, chapter: 'contexto', title: `Passo ${i}`, body: ['texto'], scene: { nodes: { a: { kind: 'box', x: 380, y: 200, label: 'A' } } } })) };
+  const problems = (extra, check) => {
+    const lesson = { ...structuredClone(base), ...extra };
+    if (check) lesson.steps[0].check = { q: '?', options: ['a', 'b'], answer: 0, why: 'x', ...check };
+    return validateLesson(lesson).length;
+  };
+  assert.equal(problems({ sources: [{ title: 'x', url: 'javascript:alert(1)' }] }), 1);
+  assert.equal(problems({ sources: [{ title: 'x' }] }), 1);
+  assert.equal(problems({ exercise: { title: 'x', items: [] } }), 1);
+  assert.equal(problems({ exercise: { title: 'x', items: [{ q: ['a'], a: [] }] } }), 1);
+  assert.equal(problems({}, { wrong: ['', 'porque'] }), 0);
+  assert.equal(problems({}, { wrong: ['porque', ''] }), 1);
+  assert.equal(problems({}, { wrong: ['', 'porque', 'sobra'] }), 1);
 });

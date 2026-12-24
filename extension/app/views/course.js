@@ -21,7 +21,7 @@ import { call, refreshLessons } from '../sync.js';
 import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, loadCatalog, sequenceOf, topicsOf } from '../course/catalog.js';
 import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
-import { articleHtml, mountFigures, reviewHtml } from '../course/article.js';
+import { articleHtml, checkHtml, mountFigures, reviewHtml } from '../course/article.js';
 import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
 import { trailState } from '../../lib/daily.js';
 
@@ -397,14 +397,7 @@ function stepText(lesson, index) {
       ? html`<div class="cs-changes"><h3>O que mudou</h3><ul>${step.changes.map((line) => html`<li class="is-${changeKind(line)}">${line.replace(/^[+~−-]\s*/, '')}</li>`)}</ul></div>`
       : ''}
     ${(step.more || []).map((part) => html`<details class="cs-more"><summary>Aprofundar: ${part.title}</summary><div class="cs-body">${part.body.map((p) => lessonHtml(lesson, BLOCK.test(p) ? p : `<p>${p}</p>`))}</div></details>`)}
-    ${step.check
-      ? html`<div class="cs-check" data-answer="${step.check.answer}">
-          <h3>Teste rápido</h3>
-          <p class="cs-check-q">${step.check.q}</p>
-          <div class="cs-check-options">${step.check.options.map((option, i) => html`<button type="button" class="cs-option" data-option="${i}">${option}</button>`)}</div>
-          <p class="cs-check-why" hidden>${step.check.why}</p>
-        </div>`
-      : ''}`;
+    ${checkHtml(step.check)}`;
 }
 
 function strip(lesson, current, seen) {
@@ -548,7 +541,7 @@ async function renderLesson(view, route) {
       $(`#ar-s${current}`)?.scrollIntoView({ block: 'start', behavior: instant || reducedMotion.matches ? 'instant' : 'smooth' });
       return;
     }
-    $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? [reviewHtml(lesson, (text) => lessonHtml(lesson, text)), ideasBox(lesson), practiceBox(lesson)] : ''}`);
+    $('.cs-text').innerHTML = String(html`${stepText(lesson, current)}${current === total - 1 ? [reviewHtml(lesson, { part: bodyPart, text: (text) => lessonHtml(lesson, text) }), ideasBox(lesson), practiceBox(lesson)] : ''}`);
     $('.cs-text').scrollTop = 0;
     $('.cs-strip').innerHTML = String(html`${strip(lesson, current, seen)}`);
     $('.cs-strip .is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -639,6 +632,8 @@ async function renderLesson(view, route) {
       }
       const why = box.querySelector('.cs-check-why');
       why.hidden = false;
+      const miss = why.querySelector(`[data-miss="${target.dataset.option}"]`);
+      if (miss) miss.hidden = false;
       why.classList.toggle('is-right', Number(target.dataset.option) === answer);
     }
   };
