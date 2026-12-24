@@ -47,6 +47,7 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
 - **Arco**: `contexto` → `problema` → `tecnica`/`solucao` (uma ou mais vezes) → `tradeoff` → `insight` (opcional) →
   `recap`. Entre 7 e 11 passos (5 a 7 se o material for curto ou raso). O último é sempre `recap`.
 - **Texto de cada passo**: 1 a 3 parágrafos de até ~80 palavras; um bloco de código, lista ou tabela quando ajudar.
+  Frase com mais de ~28 palavras vira duas; enumeração ("1) … 2) …", "a; b; e c") vira `<ol>` ou `<ul>`.
   HTML permitido: `<b> <i> <code> <span class="term"> <ul> <ol> <li> <pre><code>…</code></pre> <table class="compare">`.
   No resumo, as lições em `<ul class="takeaways"><li>…</li></ul>` (4 ou 5 itens).
 - **Fiel ao material**: o que a aula afirma vem dele ou é conhecimento consolidado que completa a explicação. Não
@@ -74,6 +75,7 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
   "createdBy": "claude-code",
   "metrics": [ { "key": "p95", "label": "Resposta (p95)", "unit": "ms", "better": "low" } ],
   "goals": [ { "text": "O que é uma transação compensatória", "step": 3 } ],
+  "guess": { "q": "O pagamento passou e o estoque falhou. O que acontece com o dinheiro?", "options": ["…", "…", "…"], "answer": 1, "step": 3, "why": "…" },
   "steps": [ /* passos, abaixo */ ],
   "projects": [ /* 2 ou 3 ideias de projeto, abaixo */ ]
 }
@@ -85,6 +87,11 @@ pergunte qual estudo usar (sem pergunta possível, escolha o primeiro sem aula).
   (`<dados>/aulas/*/*.json`; o nome do arquivo é o id, sem abrir as aulas) e cite só a dependência direta. Na dúvida,
   `[]`. É o que põe a aula nova no lugar certo da trilha.
 - `goals`: 3 a 5; `step` é o índice (a partir de 0) do passo que explica o objetivo.
+- `guess`: o **palpite antes de ler**. Uma pergunta que a pessoa consegue tentar sem saber a matéria, numa situação
+  concreta, sobre a ideia central da aula (e não um detalhe ou um termo). `options`: 3 respostas plausíveis, de tamanho
+  parecido; a certa não pode ser sempre a mais longa nem ficar sempre na mesma posição. `answer` é o índice da certa,
+  `step` o índice do passo (a partir de 0, nunca o primeiro) que a explica, e `why` a explicação, em 1 a 3 frases. O app
+  guarda o palpite e só o corrige na seção de `step`.
 
 - `projects`: 2 ou 3 ideias do que construir para usar o que a aula ensina. Aparecem no fim da aula e depois das
   perguntas dela. Cada uma:
@@ -133,6 +140,7 @@ cresce com o texto até ~224 de largura).
   `mail`, `disk`. `tone`: `accent`, `ok`, `warn`, `danger`, `violet`.
 - **Ligação** (chave = id): `{ "from", "to", "label" (até ~22), "style": "dashed" | "fail" | "faint", "bend": número }`.
   `bend` curva a linha (positivo para a direita de quem vai de `from` a `to`), útil para não cruzar um nó no meio.
+  O app escolhe o lugar do rótulo para ele não cobrir caixa, texto nem linha; só precisa haver espaço entre os nós.
 - **Fluxo** (pontinhos andando numa ligação): `{ "link", "back": true (sentido contrário), "tone", "n" (1 a 12), "dur" (s) }`.
   Tons: `accent` pedido, `ok` resposta, `warn` lento/desatualizado, `danger` erro, `violet` mensagem/cópia.
   Muitos pontos e `dur` curto = muito tráfego; um ponto com `dur` longo = lento.
@@ -155,7 +163,9 @@ lado. O botão "Ver em passos" / "Ler como artigo" troca o jeito, e a escolha fi
 E no nível da aula (fora de `steps`), o que fecha a leitura:
 
 - `"mistakes": [{ "wrong": "…", "right": "…" }]`: 2 ou 3 crenças erradas comuns e a correção;
-- `"recall": [{ "q": "…", "a": "…" }]`: 2 perguntas para responder de cabeça, com a resposta escondida;
+- `"recall": [{ "q": "…", "a": "…" }]`: 2 perguntas para responder de cabeça, com a resposta escondida. Elas também viram o
+  **aquecimento** das aulas que pedem esta em `requires`: cada uma precisa fazer sentido sozinha, sem "a aula" nem "o
+  exemplo";
 - `"glossary": [{ "term": "…", "def": "…" }]`: 4 a 6 termos da aula, cada um numa frase;
 - `"exercise": { "title": "…", "intro": ["…"], "hint": "…", "items": [{ "q": ["…"], "a": ["…"] }] }`: 3 a 6 perguntas de
   **aplicar** (prever a saída, achar o defeito, fazer a conta, escolher e justificar), da mais fácil à mais difícil. Cada

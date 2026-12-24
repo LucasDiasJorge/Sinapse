@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +79,8 @@ fun LessonArticle(
     onOpenLesson: (String) -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenProject: (String) -> Unit,
+    guess: Int,
+    onGuess: (Int) -> Unit,
 ) {
     val steps = lesson.steps
     val report by rememberUpdatedState(onStep)
@@ -103,8 +106,8 @@ fun LessonArticle(
             state = list,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 40.dp),
         ) {
-            item(key = "head") { ArticleHead(lesson, library, onGoTo, onOpenLesson) }
-            itemsIndexed(steps, key = { index, _ -> "s$index" }) { index, _ -> ArticleSection(lesson, index) }
+            item(key = "head") { ArticleHead(lesson, library, onGoTo, onOpenLesson, guess, onGuess) }
+            itemsIndexed(steps, key = { index, _ -> "s$index" }) { index, _ -> ArticleSection(lesson, index, guess) }
             item(key = "end") {
                 Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LessonReview(lesson)
@@ -123,7 +126,7 @@ fun LessonArticle(
 }
 
 @Composable
-private fun ArticleHead(lesson: Lesson, library: Library, onGoTo: (Int) -> Unit, onOpenLesson: (String) -> Unit) {
+private fun ArticleHead(lesson: Lesson, library: Library, onGoTo: (Int) -> Unit, onOpenLesson: (String) -> Unit, guess: Int, onGuess: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (lesson.topic.isNotBlank()) Text(lesson.topic, style = MaterialTheme.typography.labelLarge, color = Sinapse.tokens.accentInk)
         Text(lesson.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
@@ -158,11 +161,13 @@ private fun ArticleHead(lesson: Lesson, library: Library, onGoTo: (Int) -> Unit,
                 }
             }
         }
+        WarmUp(lesson, library, onOpenLesson)
+        GuessBox(lesson, guess, onGuess, onGoTo)
     }
 }
 
 @Composable
-private fun ArticleSection(lesson: Lesson, index: Int) {
+private fun ArticleSection(lesson: Lesson, index: Int, guess: Int) {
     val step = lesson.steps[index]
     val (chapter, color) = chapterOf(step)
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -200,6 +205,7 @@ private fun ArticleSection(lesson: Lesson, index: Int) {
             )
         }
         step.objects("more").forEach { MorePart(it) }
+        GuessAnswer(lesson, index, guess)
         step.obj("check")?.let { Check(it, key = "${lesson.id}-$index") }
     }
 }
@@ -241,7 +247,7 @@ private fun Exercise(exercise: JsonObject, lessonId: String) {
 
 /** Um cartão que abre e fecha. Só o título recebe o toque: o texto de dentro pode ser selecionado e o código, rolado. */
 @Composable
-private fun Fold(key: String, title: String, content: @Composable () -> Unit) {
+internal fun Fold(key: String, title: String, content: @Composable () -> Unit) {
     var open by rememberSaveable(key) { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(14.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -326,7 +332,13 @@ internal fun LessonReview(lesson: Lesson) {
 @Composable
 private fun ReviewTitle(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp).semantics { heading() })
 
-private fun plainHtml(html: String) = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
+internal fun plainHtml(html: String) = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
+
+private val PLACES = Regex("""\b(à|na|da|pela) (esquerda|direita)\b|\b(em|de|na parte de) cima\b|\bembaixo\b|\bde baixo\b|\b(linha|fileira|coluna) (de|do|da)\b""", RegexOption.IGNORE_CASE)
+
+/** O texto do passo aponta lugares do desenho ("à esquerda", "em cima")? Então o desenho não pode ser virado. */
+internal fun saysWhere(step: JsonObject): Boolean =
+    PLACES.containsMatchIn((step.strings("body") + listOf(step.obj("figure")?.str("caption"), step.obj("callout")?.str("html"), step.obj("callout")?.str("text"))).joinToString(" "))
 
 /** A cena do passo parada, os números numa linha e a legenda. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -338,7 +350,7 @@ private fun ArticleFigure(lesson: Lesson, index: Int) {
     val previous = lesson.steps.getOrNull(index - 1)?.obj("metrics")
     val caption = step.obj("figure")?.str("caption").orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SceneStage(scene, animate = false)
+        SceneStage(scene, animate = false, turnable = remember(step) { !saysWhere(step) })
         val shown = lesson.metrics.filter { values?.get(it.str("key")) != null && values[it.str("key")] !is JsonNull }
         if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shown.forEach { metric ->

@@ -330,7 +330,19 @@ class Lesson(val json: JsonObject, val path: String) {
     val metrics get() = json.objects("metrics")
     val sourceItemId get() = json.obj("source")?.str("itemId").orEmpty()
     val sourceTitle get() = json.obj("source")?.str("title").orEmpty()
+
+    /** O palpite antes de ler, ou null (também quando a pergunta está incompleta). */
+    val guess: Guess? by lazy {
+        json.obj("guess")?.let { Guess(it.str("q"), it.strings("options"), it.long("answer", -1).toInt(), it.long("step", -1).toInt(), it.str("why")) }
+            ?.takeIf { it.q.isNotBlank() && it.options.size > 1 && it.answer in it.options.indices && it.step in steps.indices }
+    }
 }
+
+/** Uma pergunta sobre a ideia central, feita antes de ler. step: o passo que a responde, a partir de 0. */
+data class Guess(val q: String, val options: List<String>, val answer: Int, val step: Int, val why: String)
+
+/** Uma pergunta para lembrar (recall) de uma aula anterior. */
+data class WarmUpQuestion(val lesson: Lesson, val q: String, val a: String)
 
 /** resetAt (só quando houve): quando a aula foi recomeçada; o progresso de antes dele não volta na mesclagem. */
 data class LessonProgress(val step: Int, val seen: Int, val done: Long, val updatedAt: Long, val resetAt: Long = 0) {
@@ -476,6 +488,18 @@ data class Library(
     fun isWaiting(lesson: Lesson) = lessonState(lesson.id) == "new" && missingBefore(lesson).isNotEmpty()
 
     companion object {
+        /**
+         * warmUp da extensão: uma pergunta para lembrar de cada aula que esta pede, até três. Qual pergunta sai depende do
+         * id desta aula, então duas aulas que pedem a mesma costumam trazer perguntas diferentes.
+         */
+        fun warmUp(lesson: Lesson, lessons: List<Lesson>): List<WarmUpQuestion> {
+            val seed = lesson.id.sumOf { it.code }
+            return lesson.requires.mapNotNull { id -> lessons.firstOrNull { it.id == id } }
+                .mapNotNull { other -> other.json.objects("recall").takeIf { it.isNotEmpty() }?.let { other to it[seed % it.size] } }
+                .take(3)
+                .map { (other, r) -> WarmUpQuestion(other, r.str("q"), r.str("a")) }
+        }
+
         /** pushed: o último push de cada repositório que o celular leu do GitHub. */
         fun from(files: Map<String, String>, pushed: Map<String, Long> = emptyMap(), contributions: Map<String, Int> = emptyMap()): Library {
             val items = ArrayList<Item>()

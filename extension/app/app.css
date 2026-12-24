@@ -8412,6 +8412,52 @@ a.cs-card:hover {
   color: var(--ok);
 }
 
+/* o palpite antes de ler, e a resposta dele na seção que a explica */
+.cs-option.is-picked {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+/* no modo passos, "Antes desta aula" e "Nesta aula" têm fundo: o texto não encosta na borda */
+.cs-text :is(.cs-goals, .cs-changes) {
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.cs-guess-note {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  color: var(--text-dim);
+}
+.cs-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cs-guess-answer :is(.ar-right, .ar-wrong) {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.cs-guess-answer > p:last-child { margin: 0; }
+.cs-before .cs-warm { margin: 16px 0 2px; }
+.cs-before .muted { margin: 0 0 10px; }
+.cs-warm-from {
+  display: block;
+  margin-top: 8px;
+  color: var(--accent-ink);
+  font-size: 14px;
+  text-decoration: underline;
+}
+.ar-head :is(.cs-goals, .cs-guess) + :is(.cs-goals, .cs-guess) { margin-top: 14px; }
+.ar-head .cs-guess {
+  padding: 16px 20px;
+  border-radius: 12px;
+}
+
 /* palco */
 .cs-stage {
   display: flex;
@@ -9206,6 +9252,13 @@ a.cs-card:hover {
 .ar-review .ar-further { padding-left: 20px; list-style: disc; }
 /* tela estreita: a tabela larga rola dentro dela, e um nome de código comprido quebra a linha */
 @container view (max-width: 640px) {
+  .cs-foot-hint { display: none; }
+  .cs-foot-next { flex: 1; min-width: 0; }
+  .cs-foot-next .btn {
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .cs-lesson table.compare {
     display: block;
     overflow-x: auto;

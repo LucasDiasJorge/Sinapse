@@ -12,7 +12,7 @@ import { ideaCard } from '../../lib/idea-card.js';
 import { ideaProject, ideaTasks, lessonIdeas } from '../../lib/ideas.js';
 import { perfProfile } from '../../lib/performance.js';
 import { typeById } from '../../lib/taxonomy.js';
-import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, isWaiting, LEVELS, lessonState, missingBefore, nextLesson, resetProgress } from '../../lib/course.js';
+import { advanceProgress, CALLOUTS, CHAPTERS, courseSummary, isWaiting, LEVELS, lessonState, missingBefore, nextLesson, resetProgress, warmUp } from '../../lib/course.js';
 import * as store from '../store.js';
 import { emptyState } from '../components.js';
 import { setImmersive } from '../shell.js';
@@ -22,6 +22,7 @@ import { allLessons, areaById, areas, findLesson, lessonErrors, lessonsOfArea, l
 import { batchCandidates, batchState, cancelQueue, jobOf, onJobsChange, openBatchDialog, openCreateDialog, runningJobs } from '../course/jobs.js';
 import { createScene } from '../course/scene.js';
 import { articleHtml, checkHtml, mountFigures, reviewHtml } from '../course/article.js';
+import { guessAnswerHtml, guessHtml, pickGuess } from '../course/guess.js';
 import { loadPlan, refreshPlanFiles } from '../../lib/plan-store.js';
 import { trailState } from '../../lib/daily.js';
 
@@ -202,14 +203,22 @@ export function mountCourseHome(container) {
   };
 }
 
-/** "Antes desta aula", no primeiro passo: as que ela pede, com as que você já viu marcadas. */
+/** "Antes desta aula", no primeiro passo: as que ela pede, com as que você já viu marcadas, e uma pergunta de cada uma. */
 function beforeBox(lesson) {
   const before = (lesson.requires || []).map(findLesson).filter(Boolean);
   if (!before.length) return '';
   return html`<div class="cs-goals cs-before"><h3>Antes desta aula</h3><ul>${before.map((other) => {
     const state = lessonState(progressOf()[other.id]);
     return html`<li><span class="cs-goal-mark">${STATE_MARK[state]}</span> <a href="#/aula/${other.id}">${other.title}</a></li>`;
-  })}</ul></div>`;
+  })}</ul>${warmUpBox(lesson)}</div>`;
+}
+
+/** O aquecimento: perguntas das aulas anteriores, para responder de cabeça antes de começar. */
+function warmUpBox(lesson) {
+  const questions = warmUp(lesson, allLessons());
+  if (!questions.length) return '';
+  return html`<h3 class="cs-warm">Aquecimento</h3><p class="muted">Responda de cabeça. Se travar, vale rever a aula.</p>
+    ${questions.map(({ lesson: from, q, a }) => html`<details class="ar-recall"><summary><span>${lessonHtml(from, q)}</span></summary><p>${lessonHtml(from, a)}<a class="cs-warm-from" href="#/aula/${from.id}">Rever: ${from.title}</a></p></details>`)}`;
 }
 
 /** As aulas que combinam com a busca da aba Estudar, como linhas. */
@@ -390,6 +399,7 @@ function stepText(lesson, index) {
     ${index === 0 && lesson.goals?.length
       ? html`<div class="cs-goals"><h3>Nesta aula</h3><ol>${lesson.goals.map((goal) => html`<li><button type="button" data-step="${goal.step}">${goal.text}</button></li>`)}</ol></div>`
       : ''}
+    ${index === 0 ? guessHtml(lesson) : ''}
     ${callout
       ? html`<aside class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${lessonHtml(lesson, step.callout.text)}</div></aside>`
       : ''}
@@ -397,6 +407,7 @@ function stepText(lesson, index) {
       ? html`<div class="cs-changes"><h3>O que mudou</h3><ul>${step.changes.map((line) => html`<li class="is-${changeKind(line)}">${line.replace(/^[+~−-]\s*/, '')}</li>`)}</ul></div>`
       : ''}
     ${(step.more || []).map((part) => html`<details class="cs-more"><summary>Aprofundar: ${part.title}</summary><div class="cs-body">${part.body.map((p) => lessonHtml(lesson, BLOCK.test(p) ? p : `<p>${p}</p>`))}</div></details>`)}
+    ${guessAnswerHtml(lesson, index)}
     ${checkHtml(step.check)}`;
 }
 
@@ -569,7 +580,7 @@ async function renderLesson(view, route) {
 
   const onClick = async (event) => {
     if (event.target.closest('.cs-mode')) localStorage.setItem(MODE_KEY, articleMode ? 'passos' : 'artigo');
-    const target = event.target.closest('[data-step], [data-go], [data-option], [data-action], [data-idea-act]');
+    const target = event.target.closest('[data-step], [data-go], [data-guess], [data-option], [data-action], [data-idea-act]');
     if (!target) return;
     if (target.dataset.step != null) show(Number(target.dataset.step));
     else if (target.dataset.go === 'prev') show(current - 1);
@@ -621,6 +632,12 @@ async function renderLesson(view, route) {
       } catch (error) {
         toast(`Não deu para excluir: ${error.message}`, { type: 'error' });
       }
+    } else if (target.dataset.guess != null) {
+      pickGuess(lesson.id, Number(target.dataset.guess));
+      $('[data-guess-box]').outerHTML = String(guessHtml(lesson));
+      $(`[data-guess="${target.dataset.guess}"]`).focus({ preventScroll: true });
+      const answer = $('[data-guess-answer]');
+      if (answer) answer.outerHTML = String(guessAnswerHtml(lesson, lesson.guess.step));
     } else if (target.dataset.option != null) {
       const box = target.closest('.cs-check');
       const answer = Number(box.dataset.answer);

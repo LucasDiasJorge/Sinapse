@@ -4,6 +4,7 @@
 // o exercício com a solução, os erros comuns, as perguntas para lembrar, o vocabulário, as leituras e as fontes. Tudo isso é opcional. Só monta o HTML e as figuras; o progresso, os cliques e o menu continuam em views/course.js.
 import { html } from '../../lib/dom.js';
 import { CALLOUTS, CHAPTERS, isWebUrl } from '../../lib/course.js';
+import { guessAnswerHtml, guessHtml } from './guess.js';
 import { createScene } from './scene.js';
 
 /**
@@ -30,6 +31,7 @@ export function articleHtml(lesson, h) {
       ${callout ? html`<div class="cs-callout kind-${step.callout.kind}"><span class="cs-callout-icon" aria-hidden="true">${callout.icon}</span><div><b>${callout.label}.</b> ${h.text(step.callout.text)}</div></div>` : ''}
       ${step.aside ? html`<aside class="ar-note"><b>Nota.</b> ${h.text(step.aside)}</aside>` : ''}
       ${(step.more || []).map((part) => html`<section class="ar-more"><h3>${part.title}</h3><div class="ar-prose cs-body">${part.body.map(h.part)}</div></section>`)}
+      ${guessAnswerHtml(lesson, index)}
       ${checkHtml(step.check)}
     </section>`;
   });
@@ -41,6 +43,7 @@ export function articleHtml(lesson, h) {
       <p class="ar-meta">${String(lesson.minutes)} min de leitura · ${String(lesson.steps.length)} seções</p>
       ${lesson.goals?.length ? html`<div class="cs-goals"><h3>Nesta aula</h3><ol>${lesson.goals.map((goal) => html`<li><button type="button" data-step="${String(goal.step)}">${goal.text}</button></li>`)}</ol></div>` : ''}
       ${h.before}
+      ${guessHtml(lesson)}
     </header>
     ${sections}
     ${reviewHtml(lesson, h)}

@@ -65,12 +65,13 @@ private fun TextView.style(color: Color, sizeSp: Float, dyslexic: Boolean, accen
     setTextColor(color.toArgb())
     setLinkTextColor(accent.toArgb())
     setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-    setLineSpacing(0f, if (read) 1.4f else 1.25f)
     typeface = when {
         dyslexic -> ResourcesCompat.getFont(context, R.font.opendyslexic)
         read -> ResourcesCompat.getFont(context, R.font.literata)
         else -> Typeface.DEFAULT
     }
+    // A altura da linha vem do tamanho da letra, como no PC, e não da altura da fonte: a da OpenDyslexic já é 1,8 vez o tamanho.
+    setLineSpacing(textSize * (if (read) 1.75f else 1.55f) - paint.getFontMetricsInt(null), 1f)
     // Sem seleção nem links, o toque passa para quem está por trás (o cartão de flashcard, por exemplo).
     if (selectable) {
         movementMethod = LinkMovementMethod.getInstance()

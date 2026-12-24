@@ -1,8 +1,10 @@
 // Confere o desenho das figuras (linha do tempo, gráfico, células, áreas) sem abrir o navegador: monta os elementos com
 // o mesmo figureItems do palco e estima o tamanho de cada rótulo pela fonte (OpenDyslexic é larga, ~0,72 em por letra).
-// Aponta rótulo em cima de rótulo, rótulo em cima de um ponto da linha do tempo e rótulo saindo do palco: problemas que
-// o JSON válido não mostra e que só apareciam olhando a aula. É estimativa; trate como aviso, não como erro.
+// Os rótulos que o app move sozinho (labels.js) são conferidos no lugar para onde ele os leva. Aponta rótulo em cima de
+// rótulo, rótulo em cima de um ponto da linha do tempo e rótulo saindo do palco: problemas que o JSON válido não mostra
+// e que só apareciam olhando a aula. É estimativa; trate como aviso, não como erro.
 import { figureItems } from '../extension/app/course/figures.js';
+import { placeLabels } from '../extension/app/course/labels.js';
 
 const STAGE = { w: 760, h: 400 };
 const VIEW = { w: 900, h: 420 };
@@ -61,7 +63,27 @@ function textBox(item) {
   if (item.fit) w = Math.min(w, item.fit);
   const anchor = anchorOf(classes, base);
   const left = anchor === 'start' ? at.x : anchor === 'end' ? at.x - w : at.x - w / 2;
-  return { text: item.text, x0: left, x1: left + w, y0: at.y - size * 0.8, y1: at.y + size * 0.25 };
+  return { text: item.text, x0: left, x1: left + w, y0: at.y - size * 0.8, y1: at.y + size * 0.25, path: item.path, end: item.end, below: item.below };
+}
+
+/** O app procura um lugar livre para o rótulo que tem caminho (setas, séries, marcas): aqui também, com o tamanho estimado. */
+function moveLabels(texts, items) {
+  const box = (t) => ({ x: t.x0, y: t.y0, w: t.x1 - t.x0, h: t.y1 - t.y0 });
+  const free = texts.filter((t) => t.path);
+  const labels = free.map((t) => ({ ...box(t), path: t.path, end: t.end, below: t.below }));
+  const lines = items.map((item) => item.points).filter(Boolean);
+  const px = (item, ...keys) => keys.map((key) => parseFloat(item.style[key]));
+  const shapes = items.flatMap((item) => {
+    if (item.tag === 'rect' && !String(item.cls).includes('cs-zone')) {
+      const [x, y, w, h] = px(item, 'x', 'y', 'width', 'height');
+      return [{ x, y, w, h }];
+    }
+    if (item.tag !== 'circle' || !String(item.cls).includes('cs-tl-dot')) return [];
+    const [x, y] = px(item, 'cx', 'cy');
+    return [{ x: x - 6, y: y - 6, w: 12, h: 12 }];
+  });
+  placeLabels(labels, { boxes: [...texts.filter((t) => !t.path).map(box), ...shapes], lines, view: { x: 4, y: 4, w: view.w - 8, h: view.h - 8 } })
+    .forEach((r, i) => Object.assign(free[i], { x0: r.x, x1: r.x + r.w, y0: r.y, y1: r.y + r.h }));
 }
 
 const overlaps = (a, b, pad = 1) => a.x0 + pad < b.x1 && b.x0 + pad < a.x1 && a.y0 + pad < b.y1 && b.y0 + pad < a.y1;
@@ -71,6 +93,7 @@ export function layoutWarnings(scene) {
   if (!scene || !(scene.timeline || scene.chart || scene.cells || scene.zones)) return [];
   const items = figureItems(scene, view, 'check');
   const texts = items.filter((item) => item.tag === 'text').map(textBox).filter(Boolean);
+  moveLabels(texts, items);
   const dots = items
     .filter((item) => item.tag === 'circle' && String(item.cls).includes('cs-tl-dot'))
     .map((item) => {
