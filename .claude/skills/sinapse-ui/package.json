@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "description": "Kit de UI da Sinapse: CSS, fontes e runtime em TypeScript, sem dependências em execução.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"

@@ -863,4 +863,4 @@ O HTML dos artigos passa por um sanitizador antes de aparecer, e a CSP da extens
 
 ## Licença
 
-[MIT](LICENSE). As bibliotecas e fontes de terceiros mantêm as próprias licenças, na pasta de cada uma.
+[MIT](LICENSE). As bibliotecas e fontes de terceiros mantêm as próprias licenças, listadas em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

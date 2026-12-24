@@ -2,6 +2,7 @@
   "name": "estudoteca",
   "private": true,
   "description": "Extensão do Chrome: biblioteca de estudos de computação, com o Roadmap Dev Sênior.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "node --test",

@@ -19,7 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Third-party components keep their own licenses, included next to them:
-pdf.js and Readability (Apache-2.0), Mermaid (MIT) in extension/lib/vendor/,
-and the OpenDyslexic, Lexend, Literata and Atkinson Hyperlegible fonts (SIL OFL 1.1).
