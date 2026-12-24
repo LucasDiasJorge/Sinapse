@@ -37,12 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.text.HtmlCompat
@@ -215,14 +217,54 @@ internal fun MorePart(part: JsonObject) {
     }
 }
 
-/** O fim da aula, para fixar: erros comuns, perguntas para responder de cabeça, vocabulário e leituras. */
+/** O exercício do fim: a situação, uma dica fechada e, em cada pergunta, a resposta fechada. */
+@Composable
+private fun Exercise(exercise: JsonObject, lessonId: String) {
+    val hint = exercise.str("hint")
+    Text("Exercício", style = MaterialTheme.typography.labelLarge, color = Sinapse.tokens.accentInk, modifier = Modifier.padding(top = 16.dp))
+    Text(exercise.str("title"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+    exercise.strings("intro").forEach { LessonProse(it) }
+    if (hint.isNotEmpty()) Fold("$lessonId-dica", "💡 Uma dica") { LessonProse(hint) }
+    exercise.objects("items").forEachIndexed { index, item ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "${index + 1}",
+                style = MaterialTheme.typography.labelLarge,
+                color = Sinapse.tokens.accentInk,
+                modifier = Modifier.background(Sinapse.tokens.accentInk.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) { item.strings("q").forEach { LessonProse(it) } }
+        }
+        Fold("$lessonId-$index", "Ver a resposta") { item.strings("a").forEach { LessonProse(it) } }
+    }
+}
+
+/** Um cartão que abre e fecha. Só o título recebe o toque: o texto de dentro pode ser selecionado e o código, rolado. */
+@Composable
+private fun Fold(key: String, title: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(14.dp), color = glassFill(), border = glassBorder(), modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Text(
+                (if (open) "▾ " else "▸ ") + title,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp),
+            )
+            if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        }
+    }
+}
+
+/** O fim da aula, para fixar: exercício, erros comuns, perguntas para responder de cabeça, vocabulário, leituras e fontes. */
 @Composable
 internal fun LessonReview(lesson: Lesson) {
     val mistakes = lesson.json.objects("mistakes")
     val recall = lesson.json.objects("recall")
     val glossary = lesson.json.objects("glossary")
     val further = lesson.json.strings("further")
+    val sources = lesson.json.objects("sources").filter { it.str("url").startsWith("https://") || it.str("url").startsWith("http://") }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    lesson.json.obj("exercise")?.let { Exercise(it, lesson.id) }
     if (mistakes.isNotEmpty()) {
         ReviewTitle("Erros comuns")
         mistakes.forEach { m ->
@@ -266,6 +308,18 @@ internal fun LessonReview(lesson: Lesson) {
     if (further.isNotEmpty()) {
         ReviewTitle("Para ir além")
         further.forEach { HtmlText("• " + lessonHtml(it), color = dim) }
+    }
+    if (sources.isNotEmpty()) {
+        val context = LocalContext.current
+        ReviewTitle("Fontes")
+        Text("Para conferir e ir mais fundo.", style = MaterialTheme.typography.bodySmall, color = dim)
+        sources.forEach { source ->
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { openUrl(context, source.str("url")) }.heightIn(min = 48.dp).padding(vertical = 4.dp)) {
+                Text(source.str("title"), style = MaterialTheme.typography.titleSmall, color = Sinapse.tokens.accentInk, textDecoration = TextDecoration.Underline)
+                // Texto simples: um TextView pegaria o toque da linha.
+                if (source.str("note").isNotEmpty()) Text(plainHtml(source.str("note")), style = MaterialTheme.typography.bodyMedium, color = dim)
+            }
+        }
     }
 }
 

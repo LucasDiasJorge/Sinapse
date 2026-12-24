@@ -38,4 +38,11 @@ class LessonTextTest {
         assertEquals(200f, wide[0], 0.01f)
         assertEquals(126f, wide[1], 0.01f)
     }
+
+    @Test
+    fun `a lista numerada leva o numero no texto e a de marcadores fica igual`() {
+        val n = LessonText.NUMBER
+        assertEquals("<ol><li>${n}1. um</li><li>${n}2. dois</li></ol>", LessonText.numbered("<ol><li>um</li><li> dois</li></ol>"))
+        assertEquals("<ul><li>a</li></ul><ol><li>${n}1. b</li></ol><ol><li>${n}1. c</li></ol>", LessonText.numbered("<ul><li>a</li></ul><ol><li>b</li></ol><ol><li>c</li></ol>"))
+    }
 }

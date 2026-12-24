@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
+import android.text.SpannableStringBuilder
 import android.text.method.LinkMovementMethod
+import android.text.style.BulletSpan
+import android.text.style.LeadingMarginSpan
 import android.util.TypedValue
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,13 +36,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.text.HtmlCompat
 import com.lucasjorge.sinapse.R
 import com.lucasjorge.sinapse.data.Category
+import com.lucasjorge.sinapse.data.LessonText
 import io.noties.markwon.Markwon
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
@@ -135,14 +141,29 @@ fun AuroraMeter(progress: Float, modifier: Modifier = Modifier) {
     )
 }
 
+/** Listas: o marcador afastado do texto e, nas numeradas (LessonText.numbered), as outras linhas alinhadas depois do número. */
+private fun spacedLists(text: CharSequence, gap: Int, hang: Int): CharSequence {
+    val out = SpannableStringBuilder(text)
+    for (span in out.getSpans(0, out.length, BulletSpan::class.java).sortedByDescending { out.getSpanStart(it) }) {
+        val start = out.getSpanStart(span)
+        val numbered = out.getOrNull(start) == LessonText.NUMBER
+        val style: LeadingMarginSpan = if (numbered) LeadingMarginSpan.Standard(0, hang) else BulletSpan(gap)
+        out.setSpan(style, start, out.getSpanEnd(span), out.getSpanFlags(span))
+        out.removeSpan(span)
+        if (numbered) out.delete(start, start + 1)
+    }
+    return out
+}
+
 /** O HTML curto das aulas (<b>, <code>, <span class="term">, listas). */
 @Composable
 fun HtmlText(html: String, modifier: Modifier = Modifier, sizeSp: Float = 15f, color: Color = MaterialTheme.colorScheme.onSurface, read: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val dyslexic = LocalDyslexic.current
-    val spanned = remember(html) {
-        val prepared = html.replace(Regex("<li>\\s*"), "<li>").replace(Regex("\\s*\\n\\s*"), " ")
-        HtmlCompat.fromHtml(prepared, HtmlCompat.FROM_HTML_MODE_COMPACT).trimEnd()
+    val density = LocalDensity.current
+    val spanned = remember(html, density, sizeSp) {
+        val prepared = LessonText.numbered(html).replace(Regex("<li>\\s*"), "<li>").replace(Regex("\\s*\\n\\s*"), " ")
+        spacedLists(HtmlCompat.fromHtml(prepared, HtmlCompat.FROM_HTML_MODE_COMPACT).trimEnd(), with(density) { 10.dp.roundToPx() }, with(density) { (sizeSp * 1.25f).sp.roundToPx() })
     }
     AndroidView(
         modifier = modifier,

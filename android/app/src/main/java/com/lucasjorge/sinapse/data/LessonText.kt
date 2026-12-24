@@ -13,6 +13,9 @@ object LessonText {
     private val BLOCK = Regex("(?s)<pre[^>]*>(.*?)</pre>|<table[^>]*>(.*?)</table>")
     private val ROW = Regex("(?s)<tr[^>]*>(.*?)</tr>")
     private val CELL = Regex("(?s)<(t[hd])[^>]*>(.*?)</\\1>")
+    private val OL = Regex("(?s)<ol[^>]*>.*?</ol>")
+    private val LI = Regex("<li[^>]*>\\s*")
+    const val NUMBER = '\u2063'
     private val TAG = Regex("<[^>]+>")
     private val CONTAINERS = listOf("ul", "ol", "li", "p", "blockquote")
 
@@ -44,6 +47,12 @@ object LessonText {
             sumMin <= available -> min.zip(max) { a, b -> a + (b - a) * (available - sumMin) / (sumMax - sumMin) }
             else -> min.zip(max) { a, b -> minOf(b, maxOf(a, available * 0.42f)) }
         }
+    }
+
+    /** O Html do Android mostra <ol> sem os números: eles entram no texto, com uma marca que HtmlText tira. */
+    fun numbered(html: String): String = OL.replace(html) { list ->
+        var at = 0
+        LI.replace(list.value) { "<li>$NUMBER${++at}. " }
     }
 
     private fun prose(html: String) = html.trim().takeIf { it.isNotEmpty() }?.let { LessonBlock.Prose(it) }

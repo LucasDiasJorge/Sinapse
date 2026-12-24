@@ -30,8 +30,13 @@ data class Question(
     val fix: String = "",
     /** De 1 (muito fácil) a 5 (muito difícil); 0: um lote montado antes de existir a dificuldade. */
     val difficulty: Int = 0,
+    /** Por que cada opção errada erra, na ordem das opções; vazio: a pergunta não explica. */
+    val wrong: List<String> = emptyList(),
 ) {
     val isScenario get() = key.startsWith(SCENARIO_PREFIX)
+    /** O porquê desta escolha: o erro dela, se houver, e a explicação. */
+    fun whyOf(choice: Int): String =
+        listOfNotNull(wrong.getOrNull(choice)?.takeIf { choice != answer && it.isNotEmpty() }, why).joinToString("\n\n")
     val valid get() = key.isNotEmpty() && options.size >= 2 && answer in options.indices
 
     companion object {
@@ -55,6 +60,7 @@ data class Question(
             code = json.str("code"),
             fix = json.str("fix"),
             difficulty = json.long("difficulty").toInt().takeIf { it in 1..5 } ?: 0,
+            wrong = json.strings("wrong"),
         )
     }
 }
@@ -174,7 +180,7 @@ object Daily {
                 val check = step.obj("check") ?: return@mapIndexedNotNull null
                 val options = check.strings("options")
                 if (check.str("q").isEmpty() || options.size < 2) null
-                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson)).takeIf { it.valid }
+                else Question("${lesson.id}#$index", lesson.id, lesson.title, index, check.str("q"), options, check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson), wrong = check.strings("wrong")).takeIf { it.valid }
             }
         }
 
@@ -186,7 +192,7 @@ object Daily {
                 if (!key.startsWith("${lesson.id}#")) return@firstNotNullOfOrNull null
                 val index = key.substringAfterLast('#').toIntOrNull() ?: return@firstNotNullOfOrNull null
                 val check = lesson.steps.getOrNull(index)?.obj("check") ?: return@firstNotNullOfOrNull null
-                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson)).takeIf { it.valid }
+                Question(key, lesson.id, lesson.title, index, check.str("q"), check.strings("options"), check.long("answer").toInt(), check.str("why"), difficulty = Question.difficultyOf(check, lesson), wrong = check.strings("wrong")).takeIf { it.valid }
             }
 
     /** Os cenários de arquitetura (plano/perguntas.json); cada um aponta a aula que o explica. */
